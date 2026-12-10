@@ -1,0 +1,76 @@
+openapi: 3.0.3
+info:
+  title: Вектор API
+  version: 0.0.1
+  description: >
+    Публичный контракт между frontend и Go Backend.
+    Сейчас описаны только проверочные endpoint каркаса.
+    Маршруты анализа бизнес-процессов здесь намеренно отсутствуют:
+    их утверждают после полного кейса хакатона.
+servers:
+  - url: http://localhost:8080
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      summary: Проверка Go Backend
+      tags: [health]
+      responses:
+        "200":
+          description: Backend отвечает
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+              example:
+                status: ok
+                service: backend
+  /health/dependencies:
+    get:
+      operationId: getDependencyHealth
+      summary: Проверка вызова AI-компонента из Go Backend
+      tags: [health]
+      responses:
+        "200":
+          description: AI-компонент ответил
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DependencyHealth"
+              example:
+                status: ok
+                ai:
+                  status: ok
+                  service: ai
+        "503":
+          description: AI-компонент недоступен или вернул неожиданный ответ
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DependencyHealth"
+              example:
+                status: unavailable
+                error: ai core is unreachable
+components:
+  schemas:
+    HealthStatus:
+      type: object
+      required: [status, service]
+      properties:
+        status:
+          type: string
+          example: ok
+        service:
+          type: string
+          example: backend
+    DependencyHealth:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          description: ok, если AI ответил статусом ok; иначе unavailable
+        ai:
+          $ref: "#/components/schemas/HealthStatus"
+        error:
+          type: string
