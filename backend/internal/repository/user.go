@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/IvanZhutyaev/vector/backend/internal/model"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -27,11 +28,17 @@ func (r *UserRepository) Create(ctx context.Context, u *model.User) error {
 }
 
 func (r *UserRepository) GetByID(ctx context.Context, id string) (*model.User, error) {
+	if r.db == nil {
+		return nil, errors.New("database is unavailable")
+	}
 	u := &model.User{}
 	err := r.db.QueryRow(ctx, `
 		SELECT id, email, password_hash, first_name, last_name, role, status, created_at, updated_at
 		FROM users WHERE id = $1
 	`, id).Scan(&u.ID, &u.Email, &u.PasswordHash, &u.FirstName, &u.LastName, &u.Role, &u.Status, &u.CreatedAt, &u.UpdatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrUserNotFound
+	}
 	if err != nil {
 		return nil, err
 	}

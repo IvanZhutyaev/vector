@@ -1,0 +1,179 @@
+package repository
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+
+	"github.com/IvanZhutyaev/vector/backend/internal/model"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+var (
+	ErrTaskNotFound = errors.New("task not found")
+	ErrTaskState    = errors.New("task is not in the required state")
+)
+
+type TaskRepository struct {
+	db *pgxpool.Pool
+}
+
+func NewTaskRepository(db *pgxpool.Pool) *TaskRepository {
+	return &TaskRepository{db: db}
+}
+
+func (r *TaskRepository) Create(ctx context.Context, task *model.Task) error {
+	if r.db == nil {
+		return errors.New("database is unavailable")
+	}
+	kpiData := task.KPIData
+	if len(kpiData) == 0 {
+		kpiData = json.RawMessage(`[]`)
+	}
+	return r.db.QueryRow(ctx, `
+		INSERT INTO tasks (
+			customer_id, company_id, title, description, category, industry,
+			required_skills, technologies, budget_min, budget_max, currency,
+			deadline, complexity, kpi_data, status
+		)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::jsonb, $15)
+		RETURNING id, created_at, updated_at
+	`,
+		task.CustomerID, task.CompanyID, task.Title, task.Description, task.Category, task.Industry,
+		task.RequiredSkills, task.Technologies, task.BudgetMin, task.BudgetMax, task.Currency,
+		task.Deadline, task.Complexity, []byte(kpiData), task.Status,
+	).Scan(&task.ID, &task.CreatedAt, &task.UpdatedAt)
+}
+
+func (r *TaskRepository) GetByID(ctx context.Context, id string) (*model.Task, error) {
+	if r.db == nil {
+		return nil, errors.New("database is unavailable")
+	}
+	task, err := scanTask(r.db.QueryRow(ctx, `
+		SELECT id, customer_id, company_id, title, description, category, industry,
+		       required_skills, technologies, budget_min, budget_max, currency,
+		       deadline, complexity, kpi_data, status, created_at, updated_at
+		FROM tasks
+		WHERE id = $1
+	`, id))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrTaskNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return task, nil
+}
+
+func (r *TaskRepository) ListVisible(ctx context.Context, userID string, filter model.TaskListFilter) ([]*model.Task, int64, error) {
+	if r.db == nil {
+		return nil, 0, errors.New("database is unavailable")
+	}
+	var total int64
+	if err := r.db.QueryRow(ctx, `
+		SELECT COUNT(*)
+		FROM tasks
+		WHERE (customer_id = $1 OR status = 'PUBLISHED')
+		  AND ($2 = '' OR status = $2)
+		  AND ($3 = '' OR industry = $3)
+		  AND ($4 = '' OR category = $4)
+	`, userID, filter.Status, filter.Industry, filter.Category).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	rows, err := r.db.Query(ctx, `
+		SELECT id, customer_id, company_id, title, description, category, industry,
+		       required_skills, technologies, budget_min, budget_max, currency,
+		       deadline, complexity, kpi_data, status, created_at, updated_at
+		FROM tasks
+		WHERE (customer_id = $1 OR status = 'PUBLISHED')
+		  AND ($2 = '' OR status = $2)
+		  AND ($3 = '' OR industry = $3)
+		  AND ($4 = '' OR category = $4)
+		ORDER BY created_at DESC, id DESC
+		LIMIT $5 OFFSET $6
+	`, userID, filter.Status, filter.Industry, filter.Category, filter.Limit, filter.Offset)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+
+	tasks := make([]*model.Task, 0)
+	for rows.Next() {
+		task, err := scanTask(rows)
+		if err != nil {
+			return nil, 0, err
+		}
+		tasks = append(tasks, task)
+	}
+	return tasks, total, rows.Err()
+}
+
+func (r *TaskRepository) UpdateDraft(ctx context.Context, task *model.Task) error {
+	if r.db == nil {
+		return errors.New("database is unavailable")
+	}
+	command, err := r.db.Exec(ctx, `
+		UPDATE tasks
+		SET title = $2,
+		    description = $3,
+		    category = $4,
+		    industry = $5,
+		    required_skills = $6,
+		    technologies = $7,
+		    budget_min = $8,
+		    budget_max = $9,
+		    currency = $10,
+		    deadline = $11,
+		    complexity = $12,
+		    kpi_data = $13::jsonb,
+		    updated_at = NOW()
+		WHERE id = $1 AND status = 'DRAFT'
+	`, task.ID, task.Title, task.Description, task.Category, task.Industry,
+		task.RequiredSkills, task.Technologies, task.BudgetMin, task.BudgetMax,
+		task.Currency, task.Deadline, task.Complexity, []byte(task.KPIData))
+	if err != nil {
+		return err
+	}
+	if command.RowsAffected() == 0 {
+		return ErrTaskState
+	}
+	return nil
+}
+
+func (r *TaskRepository) Transition(ctx context.Context, id string, from, to model.TaskStatus) error {
+	if r.db == nil {
+		return errors.New("database is unavailable")
+	}
+	command, err := r.db.Exec(ctx, `
+		UPDATE tasks
+		SET status = $3, updated_at = NOW()
+		WHERE id = $1 AND status = $2
+	`, id, from, to)
+	if err != nil {
+		return err
+	}
+	if command.RowsAffected() == 0 {
+		return ErrTaskState
+	}
+	return nil
+}
+
+type taskScanner interface {
+	Scan(dest ...any) error
+}
+
+func scanTask(row taskScanner) (*model.Task, error) {
+	task := &model.Task{}
+	var kpiData []byte
+	err := row.Scan(
+		&task.ID, &task.CustomerID, &task.CompanyID, &task.Title, &task.Description, &task.Category, &task.Industry,
+		&task.RequiredSkills, &task.Technologies, &task.BudgetMin, &task.BudgetMax, &task.Currency,
+		&task.Deadline, &task.Complexity, &kpiData, &task.Status, &task.CreatedAt, &task.UpdatedAt,
+	)
+	if err != nil {
+		return nil, err
+	}
+	task.KPIData = append(json.RawMessage(nil), kpiData...)
+	return task, nil
+}

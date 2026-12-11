@@ -1,10 +1,11 @@
 openapi: 3.0.3
 info:
   title: Вектор API
-  version: 0.1.0
+  version: 0.2.0
   description: >
     Публичный контракт между frontend и Go Backend.
-    Версия 0.1.0: авторизация, компании, профили исполнителей.
+    Версия 0.2.0: авторизация, компании, профили исполнителей,
+    диагностика и управление задачами.
 servers:
   - url: http://localhost:8080
 paths:
@@ -396,6 +397,145 @@ paths:
           description: Диагностика не найдена
         "409":
           description: Диагностика уже завершена или отменена
+  /api/v1/tasks:
+    post:
+      operationId: createTask
+      summary: Создать черновик задачи
+      tags: [tasks]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTaskRequest"
+      responses:
+        "201":
+          description: Черновик создан
+        "400":
+          description: Ошибка валидации
+        "403":
+          description: Нужна роль заказчика или компания принадлежит другому пользователю
+        "404":
+          description: Компания или пользователь не найдены
+    get:
+      operationId: listTasks
+      summary: Список опубликованных задач и собственных задач
+      tags: [tasks]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: status
+          schema:
+            $ref: "#/components/schemas/TaskStatus"
+        - in: query
+          name: industry
+          schema: { type: string }
+        - in: query
+          name: category
+          schema: { type: string }
+        - in: query
+          name: limit
+          schema: { type: integer, default: 20, minimum: 1, maximum: 100 }
+        - in: query
+          name: offset
+          schema: { type: integer, default: 0, minimum: 0 }
+      responses:
+        "200":
+          description: Страница задач с метаданными пагинации
+  /api/v1/tasks/{id}:
+    get:
+      operationId: getTask
+      summary: Получить задачу
+      tags: [tasks]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Задача
+        "403":
+          description: Чужой черновик
+        "404":
+          description: Задача не найдена
+    patch:
+      operationId: updateTaskDraft
+      summary: Обновить черновик задачи
+      tags: [tasks]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskPatch"
+      responses:
+        "200":
+          description: Черновик обновлён
+        "400":
+          description: Ошибка валидации
+        "403":
+          description: Задача принадлежит другому заказчику
+        "404":
+          description: Задача не найдена
+        "409":
+          description: Редактировать можно только черновик
+  /api/v1/tasks/{id}/publish:
+    post:
+      operationId: publishTask
+      summary: Опубликовать задачу
+      tags: [tasks]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Задача опубликована
+        "400":
+          description: Для публикации заполните описание и обязательные навыки
+        "403":
+          description: Задача принадлежит другому заказчику
+        "404":
+          description: Задача не найдена
+        "409":
+          description: Некорректный переход статуса
+  /api/v1/tasks/{id}/cancel:
+    post:
+      operationId: cancelTask
+      summary: Отменить задачу до назначения исполнителя
+      tags: [tasks]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Задача отменена
+        "403":
+          description: Задача принадлежит другому заказчику
+        "404":
+          description: Задача не найдена
+        "409":
+          description: Задачу нельзя отменить в текущем статусе
   /api/v1/executors/me:
     get:
       operationId: getMyExecutorProfile
@@ -636,6 +776,99 @@ components:
         required_resources:
           type: array
           items: { type: string }
+    TaskStatus:
+      type: string
+      enum:
+        - DRAFT
+        - PUBLISHED
+        - MATCHING
+        - IN_REVIEW
+        - ASSIGNED
+        - PILOT_ACTIVE
+        - COMPLETED
+        - CANCELLED
+    CreateTaskRequest:
+      type: object
+      required: [company_id, title]
+      properties:
+        company_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+          maxLength: 200
+        description:
+          type: string
+        category:
+          type: string
+        industry:
+          type: string
+        required_skills:
+          type: array
+          items: { type: string }
+        technologies:
+          type: array
+          items: { type: string }
+        budget_min:
+          type: number
+          minimum: 0
+        budget_max:
+          type: number
+          minimum: 0
+        currency:
+          type: string
+          default: RUB
+          pattern: "^[A-Za-z]{3}$"
+        deadline:
+          type: string
+          format: date-time
+        complexity:
+          type: string
+          enum: ["", low, medium, high]
+        kpi_data:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+    TaskPatch:
+      type: object
+      minProperties: 1
+      properties:
+        title:
+          type: string
+          maxLength: 200
+        description:
+          type: string
+        category:
+          type: string
+        industry:
+          type: string
+        required_skills:
+          type: array
+          items: { type: string }
+        technologies:
+          type: array
+          items: { type: string }
+        budget_min:
+          type: number
+          minimum: 0
+        budget_max:
+          type: number
+          minimum: 0
+        currency:
+          type: string
+          pattern: "^[A-Za-z]{3}$"
+        deadline:
+          type: string
+          format: date-time
+        complexity:
+          type: string
+          enum: ["", low, medium, high]
+        kpi_data:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
 securitySchemes:
   bearerAuth:
     type: http

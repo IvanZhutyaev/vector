@@ -51,6 +51,7 @@ func main() {
 	companyRepo := repository.NewCompanyRepository(databasePool)
 	executorRepo := repository.NewExecutorRepository(databasePool)
 	diagnosticRepo := repository.NewDiagnosticRepository(databasePool)
+	taskRepo := repository.NewTaskRepository(databasePool)
 
 	// Сервисы
 	jwtSecret := os.Getenv("JWT_SECRET")
@@ -62,12 +63,14 @@ func main() {
 	companyService := service.NewCompanyService(companyRepo)
 	executorService := service.NewExecutorService(executorRepo)
 	diagnosticService := service.NewDiagnosticService(diagnosticRepo, companyRepo, client)
+	taskService := service.NewTaskService(taskRepo, companyRepo, userRepo)
 
 	// Хендлеры
 	authHandler := handler.NewAuthHandler(authService)
 	companyHandler := handler.NewCompanyHandler(companyService)
 	executorHandler := handler.NewExecutorHandler(executorService)
 	diagnosticHandler := handler.NewDiagnosticHandler(diagnosticService)
+	taskHandler := handler.NewTaskHandler(taskService)
 
 	// Middleware
 	authMiddleware := middleware.Auth([]byte(jwtSecret))
@@ -113,6 +116,14 @@ func main() {
 	mux.Handle("GET /api/v1/diagnostics/{id}/result", authMiddleware(http.HandlerFunc(diagnosticHandler.GetResult)))
 	mux.Handle("PATCH /api/v1/diagnostics/{id}/task-draft", authMiddleware(http.HandlerFunc(diagnosticHandler.UpdateTaskDraft)))
 	mux.Handle("POST /api/v1/diagnostics/{id}/cancel", authMiddleware(http.HandlerFunc(diagnosticHandler.Cancel)))
+
+	// Tasks
+	mux.Handle("POST /api/v1/tasks", authMiddleware(http.HandlerFunc(taskHandler.Create)))
+	mux.Handle("GET /api/v1/tasks", authMiddleware(http.HandlerFunc(taskHandler.List)))
+	mux.Handle("GET /api/v1/tasks/{id}", authMiddleware(http.HandlerFunc(taskHandler.Get)))
+	mux.Handle("PATCH /api/v1/tasks/{id}", authMiddleware(http.HandlerFunc(taskHandler.UpdateDraft)))
+	mux.Handle("POST /api/v1/tasks/{id}/publish", authMiddleware(http.HandlerFunc(taskHandler.Publish)))
+	mux.Handle("POST /api/v1/tasks/{id}/cancel", authMiddleware(http.HandlerFunc(taskHandler.Cancel)))
 
 	server := &http.Server{
 		Addr:              ":" + cfg.Port,
