@@ -1,0 +1,173 @@
+package handler
+
+import (
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+
+	"github.com/IvanZhutyaev/vector/backend/internal/service"
+	"github.com/IvanZhutyaev/vector/backend/internal/middleware"
+)
+
+type AuthHandler struct {
+	authService *service.AuthService
+}
+
+func NewAuthHandler(authService *service.AuthService) *AuthHandler {
+	return &AuthHandler{authService: authService}
+}
+
+type registerRequest struct {
+	Email     string `json:"email"`
+	Password  string `json:"password"`
+	FirstName string `json:"first_name"`
+	LastName  string `json:"last_name"`
+	Role      string `json:"role"`
+}
+
+type loginRequest struct {
+	Email    string `json:"email"`
+	Password string `json:"password"`
+}
+
+func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
+	var req registerRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_REQUEST", err.Error(), nil)
+		return
+	}
+	if req.Email == "" || req.Password == "" {
+		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "email and password required", nil)
+		return
+	}
+	if req.Role == "" {
+		req.Role = "customer"
+	}
+
+	u, tokens, err := h.authService.Register(r.Context(), req.Email, req.Password, req.FirstName, req.LastName, req.Role)
+	if err != nil {
+		if errors.Is(err, service.ErrUserAlreadyExists) {
+			writeError(w, http.StatusConflict, "EMAIL_EXISTS", err.Error(), nil)
+		} else {
+			slog.Error("register failed", "err", err)
+			writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "registration failed", nil)
+		}
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{
+		"success": true,
+		"data": map[string]any{
+			"user": map[string]any{
+				"id":    u.ID,
+				"email": u.Email,
+				"role":  u.Role,
+			},
+			"tokens": tokens,
+		},
+		"error": nil,
+	})
+}
+
+func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
+	var req loginRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_REQUEST", err.Error(), nil)
+		return
+	}
+
+	u, tokens, err := h.authService.Login(r.Context(), req.Email, req.Password)
+	if err != nil {
+		writeError(w, http.StatusUnauthorized, "INVALID_CREDENTIALS", err.Error(), nil)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"success": true,
+		"data": map[string]any{
+			"user": map[string]any{
+				"id":    u.ID,
+				"email": u.Email,
+				"role":  u.Role,
+			},
+			"tokens": tokens,
+		},
+		"error": nil,
+	})
+}
+
+func (h *AuthHandler) Refresh(w http.ResponseWriter, r *http.Request) {
+	// Упрощённый MVP: клиент присылает refresh_token в теле
+	var req struct {
+		RefreshToken string `json:"refresh_token"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_REQUEST", err.Error(), nil)
+		return
+	}
+	tokens, err := h.authService.Refresh(r.Context(), req.RefreshToken)
+	if err != nil {
+		writeError(w, http.StatusUnauthorized, "INVALID_REFRESH_TOKEN", err.Error(), nil)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"success": true,
+		"data":    tokens,
+		"error":   nil,
+	})
+}
+
+func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		RefreshToken string `json:"refresh_token"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_REQUEST", err.Error(), nil)
+		return
+	}
+	if err := h.authService.Logout(r.Context(), req.RefreshToken); err != nil {
+		writeError(w, http.StatusInternalServerError, "LOGOUT_FAILED", err.Error(), nil)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"success": true,
+		"data":    nil,
+		"error":   nil,
+	})
+}
+
+func (h *AuthHandler) Me(w http.ResponseWriter, r *http.Request) {
+	userID := r.Context().Value(middleware.UserIDKey).(string)
+	u, err := h.authService.GetMe(r.Context(), userID)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "USER_NOT_FOUND", err.Error(), nil)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"success": true,
+		"data": map[string]any{
+			"id":           u.ID,
+			"email":        u.Email,
+			"first_name":   u.FirstName,
+			"last_name":    u.LastName,
+			"role":         u.Role,
+			"status":       u.Status,
+			"created_at":   u.CreatedAt,
+			"updated_at":   u.UpdatedAt,
+		},
+		"error": nil,
+	})
+}
+
+func writeError(w http.ResponseWriter, status int, code, message string, details any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"success": false,
+		"data":    nil,
+		"error": map[string]any{
+			"code":    code,
+			"message": message,
+			"details": details,
+		},
+	})
+}

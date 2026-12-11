@@ -1,0 +1,554 @@
+package service
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"sort"
+	"strings"
+
+	"github.com/IvanZhutyaev/vector/backend/internal/model"
+	"github.com/IvanZhutyaev/vector/backend/internal/repository"
+)
+
+var (
+	ErrMatchingForbidden = errors.New("matching access is forbidden")
+	ErrMatchingInvalid   = errors.New("task cannot be matched")
+)
+
+type MatchingService struct {
+	tasks     *repository.TaskRepository
+	matches   *repository.MatchingRepository
+	evidence  *repository.ExecutorEvidenceRepository
+	users     *repository.UserRepository
+	executors *repository.ExecutorRepository
+	trust     *TrustService
+}
+
+type rankedMatchCandidate struct {
+	candidate model.MatchCandidate
+	score     float64
+	coverage  float64
+	details   model.MatchDetails
+}
+
+func NewMatchingService(
+	tasks *repository.TaskRepository,
+	matches *repository.MatchingRepository,
+	evidence *repository.ExecutorEvidenceRepository,
+	users *repository.UserRepository,
+	executors *repository.ExecutorRepository,
+	trust *TrustService,
+) *MatchingService {
+	return &MatchingService{
+		tasks: tasks, matches: matches, evidence: evidence, users: users, executors: executors, trust: trust,
+	}
+}
+
+func (s *MatchingService) MatchTask(ctx context.Context, userID, taskID string) (*model.MatchingResponse, error) {
+	task, err := s.tasks.GetByID(ctx, taskID)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.ensureCustomer(ctx, userID); err != nil {
+		return nil, err
+	}
+	if task.CustomerID != userID {
+		return nil, repository.ErrTaskForbidden
+	}
+	if task.Status != model.TaskStatusPublished {
+		return nil, repository.ErrTaskState
+	}
+	if len(task.RequiredSkills) == 0 {
+		return nil, fmt.Errorf("%w: task must define required_skills", ErrMatchingInvalid)
+	}
+
+	catalog, err := s.evidence.ListSkills(ctx)
+	if err != nil {
+		return nil, err
+	}
+	knownSkills := make(map[string]struct{}, len(catalog))
+	for _, skill := range catalog {
+		knownSkills[canonicalSkill(skill.Name)] = struct{}{}
+	}
+	unsupported := make([]string, 0)
+	for _, required := range task.RequiredSkills {
+		if _, ok := knownSkills[canonicalSkill(required)]; !ok {
+			unsupported = append(unsupported, required)
+		}
+	}
+	if len(unsupported) > 0 {
+		return &model.MatchingResponse{
+			TaskID: task.ID, TaskStatus: task.Status, Matches: []*model.Match{},
+			Message:           "Некоторые обязательные навыки отсутствуют в каталоге; обновите задачу или каталог.",
+			UnsupportedSkills: unsupported, Retryable: true,
+		}, nil
+	}
+
+	candidates, err := s.matches.ListCandidates(ctx, taskID)
+	if err != nil {
+		return nil, err
+	}
+	userIDs := make([]string, 0, len(candidates))
+	for _, candidate := range candidates {
+		userIDs = append(userIDs, candidate.UserID)
+	}
+	trustScores, err := s.trust.GetScoresByUserIDs(ctx, userIDs)
+	if err != nil {
+		return nil, err
+	}
+	for i := range candidates {
+		trustScore := trustScores[candidates[i].UserID]
+		candidates[i].TrustRating = &trustScore
+		candidates[i].TrustScore = trustScore.Score
+	}
+	ranked := rankCandidates(task, candidates)
+	if len(ranked) == 0 {
+		return &model.MatchingResponse{
+			TaskID: task.ID, TaskStatus: task.Status, Matches: []*model.Match{},
+			Message:   "Подходящих исполнителей не найдено: проверьте обязательные навыки, сведения профилей и подтверждённый юридический статус.",
+			Retryable: true,
+		}, nil
+	}
+
+	toSave := make([]*model.Match, 0, len(ranked))
+	for _, item := range ranked {
+		details, err := json.Marshal(item.details)
+		if err != nil {
+			return nil, fmt.Errorf("encode match details: %w", err)
+		}
+		toSave = append(toSave, &model.Match{
+			TaskID: task.ID, ExecutorID: item.candidate.ProfileID,
+			MatchScore: item.score, ScoreCoverage: item.coverage, Details: details,
+		})
+	}
+	if err := s.matches.SaveMatches(ctx, task.ID, userID, toSave); err != nil {
+		return nil, err
+	}
+	results, err := s.matches.ListForTask(ctx, task.ID)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.attachTrustScoresToMatches(ctx, results); err != nil {
+		return nil, err
+	}
+	return &model.MatchingResponse{
+		TaskID: task.ID, TaskStatus: model.TaskStatusMatching, Matches: results,
+		Message: "Созданы приглашения для наиболее релевантных исполнителей.",
+	}, nil
+}
+
+func (s *MatchingService) RespondToInvitation(ctx context.Context, userID, matchID, decision string) error {
+	if err := s.ensureExecutor(ctx, userID); err != nil {
+		return err
+	}
+	if decision != "accept" && decision != "decline" {
+		return fmt.Errorf("%w: decision must be accept or decline", ErrMatchingInvalid)
+	}
+	return s.matches.RespondToInvitation(ctx, userID, matchID, decision)
+}
+
+func (s *MatchingService) AssignExecutor(ctx context.Context, userID, taskID, matchID string) (*model.Task, error) {
+	if err := s.ensureCustomer(ctx, userID); err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(matchID) == "" {
+		return nil, fmt.Errorf("%w: match_id is required", ErrMatchingInvalid)
+	}
+	if err := s.matches.AssignExecutor(ctx, taskID, userID, matchID); err != nil {
+		return nil, err
+	}
+	return s.tasks.GetByID(ctx, taskID)
+}
+
+func (s *MatchingService) ListTaskMatches(ctx context.Context, userID, taskID string) ([]*model.Match, error) {
+	task, err := s.tasks.GetByID(ctx, taskID)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.ensureCustomer(ctx, userID); err != nil {
+		return nil, err
+	}
+	if task.CustomerID != userID {
+		return nil, repository.ErrTaskForbidden
+	}
+	matches, err := s.matches.ListForTask(ctx, taskID)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.attachTrustScoresToMatches(ctx, matches); err != nil {
+		return nil, err
+	}
+	return matches, nil
+}
+
+func (s *MatchingService) ListMyInvitations(ctx context.Context, userID string) ([]*model.MatchInvitation, error) {
+	if err := s.ensureExecutor(ctx, userID); err != nil {
+		return nil, err
+	}
+	invitations, err := s.matches.ListForExecutor(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	matches := make([]*model.Match, 0, len(invitations))
+	for _, invitation := range invitations {
+		matches = append(matches, &invitation.Match)
+	}
+	if err := s.attachTrustScoresToMatches(ctx, matches); err != nil {
+		return nil, err
+	}
+	return invitations, nil
+}
+
+func (s *MatchingService) attachTrustScoresToMatches(ctx context.Context, matches []*model.Match) error {
+	userIDs := make([]string, 0, len(matches))
+	for _, match := range matches {
+		userIDs = append(userIDs, match.Executor.UserID)
+	}
+	scores, err := s.trust.GetScoresByUserIDs(ctx, userIDs)
+	if err != nil {
+		return err
+	}
+	for _, match := range matches {
+		score := scores[match.Executor.UserID]
+		match.Executor.TrustRating = &score
+		match.Executor.TrustScore = score.Score
+	}
+	return nil
+}
+
+func (s *MatchingService) ensureCustomer(ctx context.Context, userID string) error {
+	user, err := s.users.GetByID(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if user.Role != model.RoleCustomer || (user.Status != model.StatusActive && user.Status != model.StatusDemo) {
+		return ErrMatchingForbidden
+	}
+	return nil
+}
+
+func (s *MatchingService) ensureExecutor(ctx context.Context, userID string) error {
+	user, err := s.users.GetByID(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if user.Role != model.RoleExecutor || (user.Status != model.StatusActive && user.Status != model.StatusDemo) {
+		return ErrMatchingForbidden
+	}
+	_, err = s.executors.GetByUserID(ctx, userID)
+	return err
+}
+
+func candidateEligible(task *model.Task, candidate model.MatchCandidate) bool {
+	if isKnownUnavailable(candidate.Availability) {
+		return false
+	}
+	if len(task.RequiredLegalForms) > 0 {
+		if !containsCanonical(task.RequiredLegalForms, candidate.LegalForm) ||
+			!strings.EqualFold(candidate.LegalVerificationStatus, "verified") {
+			return false
+		}
+	}
+	candidateSkills := make(map[string]struct{}, len(candidate.Skills))
+	for _, skill := range candidate.Skills {
+		candidateSkills[canonicalSkill(skill.Name)] = struct{}{}
+	}
+	for _, required := range task.RequiredSkills {
+		if _, ok := candidateSkills[canonicalSkill(required)]; !ok {
+			return false
+		}
+	}
+	return true
+}
+
+func rankCandidates(task *model.Task, candidates []model.MatchCandidate) []rankedMatchCandidate {
+	ranked := make([]rankedMatchCandidate, 0)
+	for _, candidate := range candidates {
+		if !candidateEligible(task, candidate) {
+			continue
+		}
+		score, coverage, details := scoreCandidate(task, candidate)
+		ranked = append(ranked, rankedMatchCandidate{
+			candidate: candidate, score: score, coverage: coverage, details: details,
+		})
+	}
+	sort.Slice(ranked, func(i, j int) bool {
+		if ranked[i].score != ranked[j].score {
+			return ranked[i].score > ranked[j].score
+		}
+		if ranked[i].coverage != ranked[j].coverage {
+			return ranked[i].coverage > ranked[j].coverage
+		}
+		return ranked[i].candidate.ProfileID < ranked[j].candidate.ProfileID
+	})
+	if len(ranked) > 3 {
+		ranked = ranked[:3]
+	}
+	return ranked
+}
+
+func scoreCandidate(task *model.Task, candidate model.MatchCandidate) (float64, float64, model.MatchDetails) {
+	criteria := map[string]model.MatchCriterion{}
+	score := 0.0
+	coverage := 0.0
+	add := func(name string, weight float64, value *float64, status string, evidence ...string) {
+		criteria[name] = model.MatchCriterion{Weight: weight, Score: value, Status: status, Evidence: evidence}
+		if value != nil {
+			score += weight * (*value / 100)
+			coverage += weight
+		}
+	}
+
+	skillEvidence := make([]string, 0, len(task.RequiredSkills))
+	unverifiedSkills := 0
+	candidateSkills := make(map[string]model.ExecutorSkillEvidence, len(candidate.Skills))
+	for _, skill := range candidate.Skills {
+		candidateSkills[canonicalSkill(skill.Name)] = skill
+	}
+	for _, required := range task.RequiredSkills {
+		claim := candidateSkills[canonicalSkill(required)]
+		label := required
+		if claim.Verified {
+			label += " (подтверждено)"
+		} else {
+			label += " (заявлено, не подтверждено)"
+			unverifiedSkills++
+		}
+		skillEvidence = append(skillEvidence, label)
+	}
+	skillScore := 100.0
+	add("skills", 30, &skillScore, "scored", skillEvidence...)
+
+	technologyScore, technologyEvidence, technologyStatus := technologyFit(task, candidate)
+	add("technology_stack", 20, technologyScore, technologyStatus, technologyEvidence...)
+
+	industryScore, industryEvidence, industryStatus := industryFit(task, candidate)
+	add("industry_experience", 15, industryScore, industryStatus, industryEvidence...)
+
+	similarScore, similarEvidence, similarStatus := similarProjectFit(task, candidate)
+	add("similar_verified_projects", 15, similarScore, similarStatus, similarEvidence...)
+
+	verifiedProjects := countVerifiedProjects(candidate.Projects)
+	resultsScore := math.Min(float64(verifiedProjects), 3) / 3 * 100
+	add("verified_results", 10, &resultsScore, "scored", fmt.Sprintf("Подтверждённых проектов: %d", verifiedProjects))
+
+	trustStatus, trustEvidence := "insufficient_data", []string{"Для расчёта Trust Score недостаточно подтверждённых данных."}
+	var trustScore *float64
+	if candidate.TrustRating != nil {
+		trustScore = candidate.TrustRating.Score
+		if trustScore != nil {
+			trustStatus = "scored"
+			trustEvidence = []string{
+				fmt.Sprintf("Trust Score: %.2f/100; статус: %s; покрытие данных: %.0f%%.",
+					*trustScore, candidate.TrustRating.Status, candidate.TrustRating.DataCoverage),
+			}
+		} else {
+			trustEvidence = []string{
+				fmt.Sprintf("Trust Score не рассчитан; статус: %s; покрытие данных: %.0f%%.",
+					candidate.TrustRating.Status, candidate.TrustRating.DataCoverage),
+			}
+		}
+	}
+	add("trust_history", 5, trustScore, trustStatus, trustEvidence...)
+	add("budget_and_timeline", 5, nil, "insufficient_data",
+		"Нет сопоставимого фиксированного предложения и оценки срока исполнения.")
+
+	limitations := []string{
+		"Заявленные навыки и проекты не считаются подтверждённой компетенцией без отдельной проверки.",
+		"Бюджет задачи нельзя корректно сравнить с почасовой ставкой без оценки трудозатрат.",
+	}
+	if trustScore == nil {
+		limitations = append(limitations, "Trust Score не влияет на ранжирование без достаточных подтверждённых данных.")
+	}
+	if unverifiedSkills > 0 {
+		limitations = append(limitations, "Часть обязательных навыков указана исполнителем и не подтверждена.")
+	}
+	if candidate.LegalForm != "" && !strings.EqualFold(candidate.LegalVerificationStatus, "verified") {
+		limitations = append(limitations, "Юридическая форма указана исполнителем и не подтверждена платформой.")
+	}
+	explanation := []string{"Профиль содержит все обязательные навыки; результат является предварительным."}
+	if technologyScore != nil {
+		explanation = append(explanation, "Технологический стек сопоставлен по заявленным навыкам и портфолио.")
+	}
+	if verifiedProjects > 0 {
+		explanation = append(explanation, fmt.Sprintf("В портфолио найдено %d подтверждённых проектов.", verifiedProjects))
+	}
+	if trustScore != nil {
+		explanation = append(explanation, fmt.Sprintf("Trust Score учитывается в истории доверия: %.2f/100.", *trustScore))
+	}
+	return round2(score), round2(coverage), model.MatchDetails{
+		Criteria: criteria, Explanation: explanation, Limitations: limitations,
+		ScoringModel: "weighted-attributes-v2; fixed weights 30/20/15/15/10/5/5; unavailable evidence earns no points",
+	}
+}
+
+func technologyFit(task *model.Task, candidate model.MatchCandidate) (*float64, []string, string) {
+	if len(task.Technologies) == 0 {
+		return nil, []string{"Задача не указала обязательные технологии."}, "not_applicable"
+	}
+	known := make(map[string][]string)
+	for _, skill := range candidate.Skills {
+		evidence := "заявленный навык"
+		if skill.Verified {
+			evidence = "подтверждённый навык"
+		}
+		known[canonicalSkill(skill.Name)] = append(known[canonicalSkill(skill.Name)], evidence)
+	}
+	for _, project := range candidate.Projects {
+		for _, technology := range project.Technologies {
+			evidence := "неподтверждённое портфолио"
+			if strings.EqualFold(project.VerificationStatus, "verified") {
+				evidence = "подтверждённое портфолио"
+			}
+			key := canonicalSkill(technology)
+			known[key] = append(known[key], evidence)
+		}
+	}
+	if len(known) == 0 {
+		return nil, []string{"В профиле нет данных о стеке."}, "insufficient_data"
+	}
+	matched := 0
+	evidence := make([]string, 0, len(task.Technologies))
+	for _, required := range task.Technologies {
+		if sources, ok := known[canonicalSkill(required)]; ok {
+			matched++
+			evidence = append(evidence, "Совпадает: "+required+" ("+strings.Join(sources, ", ")+")")
+		} else {
+			evidence = append(evidence, "Не найдено в профиле: "+required)
+		}
+	}
+	value := float64(matched) / float64(len(task.Technologies)) * 100
+	return &value, evidence, "scored"
+}
+
+func industryFit(task *model.Task, candidate model.MatchCandidate) (*float64, []string, string) {
+	if strings.TrimSpace(task.Industry) == "" {
+		return nil, []string{"Отрасль для задачи не указана."}, "not_applicable"
+	}
+	known := 0
+	matched := false
+	for _, project := range candidate.Projects {
+		if !strings.EqualFold(project.VerificationStatus, "verified") || strings.TrimSpace(project.Industry) == "" {
+			continue
+		}
+		known++
+		if canonicalLabel(project.Industry) == canonicalLabel(task.Industry) {
+			matched = true
+		}
+	}
+	if known == 0 {
+		return nil, []string{"В портфолио не указана отрасль проектов."}, "insufficient_data"
+	}
+	value := 0.0
+	evidence := []string{"Подтверждённое соответствие отрасли не найдено."}
+	if matched {
+		value = 100
+		evidence = []string{"Отрасль совпадает с отраслью проекта."}
+	}
+	return &value, evidence, "scored"
+}
+
+func similarProjectFit(task *model.Task, candidate model.MatchCandidate) (*float64, []string, string) {
+	if strings.TrimSpace(task.Industry) == "" && len(task.Technologies) == 0 {
+		return nil, []string{"Для оценки похожих проектов не заданы отрасль или технологии."}, "not_applicable"
+	}
+	if len(candidate.Projects) == 0 {
+		return nil, []string{"Проекты в портфолио не указаны."}, "insufficient_data"
+	}
+	best := -1.0
+	for _, project := range candidate.Projects {
+		if !strings.EqualFold(project.VerificationStatus, "verified") {
+			continue
+		}
+		value := 0.0
+		dimensions := 0
+		if strings.TrimSpace(task.Industry) != "" && strings.TrimSpace(project.Industry) != "" {
+			dimensions++
+			if canonicalLabel(task.Industry) == canonicalLabel(project.Industry) {
+				value += 100
+			}
+		}
+		if len(task.Technologies) > 0 && len(project.Technologies) > 0 {
+			dimensions++
+			projectTech := make(map[string]struct{}, len(project.Technologies))
+			for _, technology := range project.Technologies {
+				projectTech[canonicalSkill(technology)] = struct{}{}
+			}
+			matched := 0
+			for _, technology := range task.Technologies {
+				if _, ok := projectTech[canonicalSkill(technology)]; ok {
+					matched++
+				}
+			}
+			value += float64(matched) / float64(len(task.Technologies)) * 100
+		}
+		if dimensions > 0 {
+			value /= float64(dimensions)
+			if value > best {
+				best = value
+			}
+		}
+	}
+	if best < 0 {
+		return nil, []string{"В портфолио недостаточно отраслевых или технологических данных."}, "insufficient_data"
+	}
+	return &best, []string{fmt.Sprintf("Максимальное совпадение атрибутов портфолио: %.0f%%.", best)}, "scored"
+}
+
+func countVerifiedProjects(projects []model.ProjectEvidence) int {
+	count := 0
+	for _, project := range projects {
+		if strings.EqualFold(project.VerificationStatus, "verified") {
+			count++
+		}
+	}
+	return count
+}
+
+func containsCanonical(values []string, target string) bool {
+	canonical := canonicalLabel(target)
+	for _, value := range values {
+		if canonicalLabel(value) == canonical {
+			return true
+		}
+	}
+	return false
+}
+
+func isKnownUnavailable(value string) bool {
+	value = strings.NewReplacer("_", " ", "-", " ").Replace(value)
+	switch canonicalLabel(value) {
+	case "busy", "unavailable", "not available":
+		return true
+	default:
+		return false
+	}
+}
+
+func canonicalSkill(value string) string {
+	key := canonicalLabel(value)
+	switch key {
+	case "postgres":
+		return "postgresql"
+	case "fast api":
+		return "fastapi"
+	case "vue", "vue.js":
+		return "vue js"
+	case "large language model", "large language models":
+		return "llm"
+	default:
+		return key
+	}
+}
+
+func canonicalLabel(value string) string {
+	value = strings.NewReplacer("_", " ", "-", " ").Replace(value)
+	return strings.Join(strings.Fields(strings.ToLower(strings.TrimSpace(value))), " ")
+}
+
+func round2(value float64) float64 {
+	return math.Round(value*100) / 100
+}

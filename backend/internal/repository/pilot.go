@@ -1,0 +1,338 @@
+package repository
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+
+	"github.com/IvanZhutyaev/vector/backend/internal/model"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+var (
+	ErrPilotNotFound  = errors.New("pilot not found")
+	ErrPilotForbidden = errors.New("pilot access is forbidden")
+	ErrPilotState     = errors.New("pilot is not in the required state")
+	ErrPilotInvalid   = errors.New("invalid pilot")
+)
+
+type PilotRepository struct {
+	db *pgxpool.Pool
+}
+
+func NewPilotRepository(db *pgxpool.Pool) *PilotRepository {
+	return &PilotRepository{db: db}
+}
+
+func (r *PilotRepository) Create(ctx context.Context, customerID, taskID string, amount float64) (*model.Pilot, error) {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+
+	var ownerID, assignedExecutorID string
+	var taskStatus model.TaskStatus
+	var kpiSnapshot []byte
+	var currency string
+	err = tx.QueryRow(ctx, `
+		SELECT customer_id, COALESCE(assigned_executor_id::text, ''), status, kpi_data, currency
+		FROM tasks WHERE id = $1 FOR UPDATE
+	`, taskID).Scan(&ownerID, &assignedExecutorID, &taskStatus, &kpiSnapshot, &currency)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrTaskNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if ownerID != customerID {
+		return nil, ErrTaskForbidden
+	}
+	if taskStatus != model.TaskStatusAssigned || assignedExecutorID == "" {
+		return nil, ErrTaskState
+	}
+	if len(kpiSnapshot) <= 2 || string(kpiSnapshot) == "null" {
+		return nil, fmt.Errorf("%w: task must define at least one KPI before starting a pilot", ErrPilotInvalid)
+	}
+	var exists bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pilots WHERE task_id = $1)`, taskID).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if exists {
+		return nil, ErrPilotState
+	}
+
+	pilot := &model.Pilot{
+		TaskID: taskID, ExecutorID: assignedExecutorID, Status: model.PilotStatusActive,
+		KPISnapshot: append(json.RawMessage(nil), kpiSnapshot...), AgreedAmount: amount, Currency: currency,
+	}
+	err = tx.QueryRow(ctx, `
+		INSERT INTO pilots (task_id, customer_id, executor_id, status, kpi_snapshot, agreed_amount, currency)
+		VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7)
+		RETURNING id, created_at, updated_at
+	`, taskID, customerID, assignedExecutorID, pilot.Status, []byte(pilot.KPISnapshot), amount, currency).
+		Scan(&pilot.ID, &pilot.CreatedAt, &pilot.UpdatedAt)
+	if err != nil {
+		return nil, err
+	}
+	err = tx.QueryRow(ctx, `
+		INSERT INTO simulated_escrows (pilot_id, amount, currency, status)
+		VALUES ($1, $2, $3, $4)
+		RETURNING id, status, created_at, updated_at
+	`, pilot.ID, amount, currency, model.SimulatedEscrowHeld).
+		Scan(&pilot.SimulatedEscrow.ID, &pilot.SimulatedEscrow.Status, &pilot.SimulatedEscrow.CreatedAt, &pilot.SimulatedEscrow.UpdatedAt)
+	if err != nil {
+		return nil, err
+	}
+	pilot.SimulatedEscrow.Amount = amount
+	pilot.SimulatedEscrow.Currency = currency
+	pilot.SimulatedEscrow.Simulated = true
+	if _, err := tx.Exec(ctx, `
+		UPDATE tasks SET status = 'PILOT_ACTIVE', updated_at = NOW()
+		WHERE id = $1 AND status = 'ASSIGNED'
+	`, taskID); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return pilot, nil
+}
+
+func (r *PilotRepository) GetByTask(ctx context.Context, userID, taskID string) (*model.Pilot, error) {
+	pilot, err := scanPilot(r.db.QueryRow(ctx, `
+		SELECT p.id, p.task_id, p.executor_id, p.status, p.kpi_snapshot, p.results,
+		       p.customer_note, p.agreed_amount::float8, p.currency, p.created_at, p.updated_at,
+		       p.submitted_at, p.decided_at, p.deadline_exception_reason,
+		       e.id, e.amount::float8, e.currency, e.status, e.created_at, e.updated_at
+		FROM pilots p
+		JOIN simulated_escrows e ON e.pilot_id = p.id
+		JOIN tasks t ON t.id = p.task_id
+		JOIN executor_profiles ep ON ep.id = p.executor_id
+		WHERE p.task_id = $1 AND (t.customer_id = $2 OR ep.user_id = $2)
+	`, taskID, userID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrPilotNotFound
+	}
+	return pilot, err
+}
+
+func (r *PilotRepository) GetByID(ctx context.Context, userID, pilotID string) (*model.Pilot, error) {
+	pilot, err := scanPilot(r.db.QueryRow(ctx, `
+		SELECT p.id, p.task_id, p.executor_id, p.status, p.kpi_snapshot, p.results,
+		       p.customer_note, p.agreed_amount::float8, p.currency, p.created_at, p.updated_at,
+		       p.submitted_at, p.decided_at, p.deadline_exception_reason,
+		       e.id, e.amount::float8, e.currency, e.status, e.created_at, e.updated_at
+		FROM pilots p
+		JOIN simulated_escrows e ON e.pilot_id = p.id
+		JOIN tasks t ON t.id = p.task_id
+		JOIN executor_profiles ep ON ep.id = p.executor_id
+		WHERE p.id = $1 AND (t.customer_id = $2 OR ep.user_id = $2)
+	`, pilotID, userID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrPilotNotFound
+	}
+	return pilot, err
+}
+
+func (r *PilotRepository) Submit(ctx context.Context, userID, pilotID string, results []byte) error {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	var taskID string
+	err = tx.QueryRow(ctx, `SELECT task_id FROM pilots WHERE id = $1`, pilotID).Scan(&taskID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrPilotNotFound
+	}
+	if err != nil {
+		return err
+	}
+	var taskStatus model.TaskStatus
+	err = tx.QueryRow(ctx, `SELECT status FROM tasks WHERE id = $1 FOR UPDATE`, taskID).Scan(&taskStatus)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrTaskNotFound
+	}
+	if err != nil {
+		return err
+	}
+
+	var executorUserID, status string
+	err = tx.QueryRow(ctx, `
+		SELECT ep.user_id, p.status
+		FROM pilots p
+		JOIN executor_profiles ep ON ep.id = p.executor_id
+		WHERE p.id = $1
+		FOR UPDATE OF p
+	`, pilotID).Scan(&executorUserID, &status)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrPilotNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if executorUserID != userID {
+		return ErrPilotForbidden
+	}
+	if taskStatus != model.TaskStatusPilotActive ||
+		(status != string(model.PilotStatusActive) && status != string(model.PilotStatusRevisionRequested)) {
+		return ErrPilotState
+	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE pilots
+		SET status = 'SUBMITTED', results = $2::jsonb, submitted_at = NOW(),
+		    first_submitted_at = COALESCE(first_submitted_at, NOW()), updated_at = NOW()
+		WHERE id = $1
+	`, pilotID, results); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+func (r *PilotRepository) Decide(ctx context.Context, customerID, pilotID, decision, note, deadlineExceptionReason string) error {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	var taskID string
+	err = tx.QueryRow(ctx, `SELECT task_id FROM pilots WHERE id = $1`, pilotID).Scan(&taskID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrPilotNotFound
+	}
+	if err != nil {
+		return err
+	}
+	var ownerID string
+	var taskStatus model.TaskStatus
+	err = tx.QueryRow(ctx, `SELECT customer_id, status FROM tasks WHERE id = $1 FOR UPDATE`, taskID).Scan(&ownerID, &taskStatus)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrTaskNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if ownerID != customerID {
+		return ErrPilotForbidden
+	}
+	if taskStatus != model.TaskStatusPilotActive {
+		return ErrPilotState
+	}
+
+	var pilotStatus model.PilotStatus
+	err = tx.QueryRow(ctx, `SELECT status FROM pilots WHERE id = $1 FOR UPDATE`, pilotID).Scan(&pilotStatus)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrPilotNotFound
+	}
+	if err != nil {
+		return err
+	}
+
+	switch decision {
+	case "accept":
+		if pilotStatus != model.PilotStatusSubmitted {
+			return ErrPilotState
+		}
+		if _, err := tx.Exec(ctx, `
+			UPDATE pilots
+			SET status = 'ACCEPTED', deadline_exception_reason = $2,
+			    customer_note = CASE WHEN $3 <> '' THEN $3 ELSE customer_note END,
+			    decided_at = NOW(), updated_at = NOW()
+			WHERE id = $1
+		`, pilotID, deadlineExceptionReason, note); err != nil {
+			return err
+		}
+		if err := updateEscrowStatus(ctx, tx, pilotID, model.SimulatedEscrowReleased); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE tasks SET status = 'COMPLETED', updated_at = NOW() WHERE id = $1`, taskID); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO trust_events (pilot_id, task_id, executor_id, customer_id, event_type, event_data)
+			SELECT p.id, p.task_id, p.executor_id, p.customer_id, $2,
+			       jsonb_build_object(
+			           'kpi_snapshot', p.kpi_snapshot,
+			           'results', p.results,
+			           'deadline_exception_reason', p.deadline_exception_reason
+			       )
+			FROM pilots p
+			WHERE p.id = $1
+		`, pilotID, model.TrustEventPilotAccepted); err != nil {
+			return fmt.Errorf("record accepted pilot trust event: %w", err)
+		}
+	case "revise":
+		if pilotStatus != model.PilotStatusSubmitted {
+			return ErrPilotState
+		}
+		if _, err := tx.Exec(ctx, `
+			UPDATE pilots SET status = 'REVISION_REQUESTED', customer_note = $2, updated_at = NOW()
+			WHERE id = $1
+		`, pilotID, note); err != nil {
+			return err
+		}
+	case "cancel":
+		if pilotStatus == model.PilotStatusAccepted || pilotStatus == model.PilotStatusCancelled {
+			return ErrPilotState
+		}
+		if _, err := tx.Exec(ctx, `
+			UPDATE pilots SET status = 'CANCELLED', customer_note = $2, decided_at = NOW(), updated_at = NOW()
+			WHERE id = $1
+		`, pilotID, note); err != nil {
+			return err
+		}
+		if err := updateEscrowStatus(ctx, tx, pilotID, model.SimulatedEscrowRefunded); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE tasks SET status = 'CANCELLED', updated_at = NOW() WHERE id = $1`, taskID); err != nil {
+			return err
+		}
+	default:
+		return fmt.Errorf("unsupported pilot decision %q", decision)
+	}
+	return tx.Commit(ctx)
+}
+
+func updateEscrowStatus(ctx context.Context, tx pgx.Tx, pilotID string, status model.SimulatedEscrowStatus) error {
+	command, err := tx.Exec(ctx, `
+		UPDATE simulated_escrows SET status = $2, updated_at = NOW()
+		WHERE pilot_id = $1 AND status = 'HELD'
+	`, pilotID, status)
+	if err != nil {
+		return err
+	}
+	if command.RowsAffected() != 1 {
+		return ErrPilotState
+	}
+	return nil
+}
+
+type pilotScanner interface {
+	Scan(dest ...any) error
+}
+
+func scanPilot(row pilotScanner) (*model.Pilot, error) {
+	pilot := &model.Pilot{}
+	var snapshot, results []byte
+	err := row.Scan(
+		&pilot.ID, &pilot.TaskID, &pilot.ExecutorID, &pilot.Status, &snapshot, &results,
+		&pilot.CustomerNote, &pilot.AgreedAmount, &pilot.Currency, &pilot.CreatedAt, &pilot.UpdatedAt,
+		&pilot.SubmittedAt, &pilot.DecidedAt, &pilot.DeadlineExceptionReason,
+		&pilot.SimulatedEscrow.ID, &pilot.SimulatedEscrow.Amount, &pilot.SimulatedEscrow.Currency,
+		&pilot.SimulatedEscrow.Status, &pilot.SimulatedEscrow.CreatedAt, &pilot.SimulatedEscrow.UpdatedAt,
+	)
+	if err != nil {
+		return nil, err
+	}
+	pilot.KPISnapshot = append(json.RawMessage(nil), snapshot...)
+	if len(results) > 0 {
+		pilot.Results = append(json.RawMessage(nil), results...)
+	}
+	pilot.SimulatedEscrow.Simulated = true
+	return pilot, nil
+}

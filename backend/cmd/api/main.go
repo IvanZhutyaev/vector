@@ -12,7 +12,13 @@ import (
 
 	"github.com/IvanZhutyaev/vector/backend/internal/aiclient"
 	"github.com/IvanZhutyaev/vector/backend/internal/config"
+	"github.com/IvanZhutyaev/vector/backend/internal/db"
 	"github.com/IvanZhutyaev/vector/backend/internal/handler"
+	"github.com/IvanZhutyaev/vector/backend/internal/middleware"
+	"github.com/IvanZhutyaev/vector/backend/internal/migrate"
+	"github.com/IvanZhutyaev/vector/backend/internal/repository"
+	"github.com/IvanZhutyaev/vector/backend/internal/service"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func main() {
@@ -20,12 +26,131 @@ func main() {
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 	slog.SetDefault(logger)
 
+	database, err := db.New(cfg.DatabaseURL)
+	if err != nil {
+		slog.Warn("database setup failed", "err", err)
+	}
+
+	if database != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		if err := migrate.ApplyMigrations(ctx, database.Pool); err != nil {
+			slog.Warn("auto migration failed", "err", err)
+		}
+		defer database.Close()
+	}
+	var databasePool *pgxpool.Pool
+	if database != nil {
+		databasePool = database.Pool
+	}
+
 	client := aiclient.New(cfg.AIBaseURL)
-	health := handler.NewHealth(client)
+
+	// Репозитории
+	userRepo := repository.NewUserRepository(databasePool)
+	companyRepo := repository.NewCompanyRepository(databasePool)
+	executorRepo := repository.NewExecutorRepository(databasePool)
+	executorEvidenceRepo := repository.NewExecutorEvidenceRepository(databasePool)
+	matchingRepo := repository.NewMatchingRepository(databasePool)
+	pilotRepo := repository.NewPilotRepository(databasePool)
+	trustRepo := repository.NewTrustRepository(databasePool)
+	diagnosticRepo := repository.NewDiagnosticRepository(databasePool)
+	taskRepo := repository.NewTaskRepository(databasePool)
+
+	// Сервисы
+	jwtSecret := os.Getenv("JWT_SECRET")
+	if jwtSecret == "" {
+		jwtSecret = "dev-secret-change-me"
+		slog.Warn("using default JWT_SECRET, set JWT_SECRET env var")
+	}
+	authService := service.NewAuthService(userRepo, jwtSecret, 15*time.Minute, 7*24*time.Hour)
+	companyService := service.NewCompanyService(companyRepo)
+	trustService := service.NewTrustService(userRepo, executorRepo, trustRepo)
+	executorService := service.NewExecutorService(executorRepo, trustService)
+	executorEvidenceService := service.NewExecutorEvidenceService(executorEvidenceRepo, executorRepo, userRepo)
+	diagnosticService := service.NewDiagnosticService(diagnosticRepo, companyRepo, client)
+	taskService := service.NewTaskService(taskRepo, companyRepo, userRepo)
+	matchingService := service.NewMatchingService(taskRepo, matchingRepo, executorEvidenceRepo, userRepo, executorRepo, trustService)
+	pilotService := service.NewPilotService(pilotRepo, taskRepo, userRepo, executorRepo)
+
+	// Хендлеры
+	authHandler := handler.NewAuthHandler(authService)
+	companyHandler := handler.NewCompanyHandler(companyService)
+	executorHandler := handler.NewExecutorHandler(executorService)
+	executorEvidenceHandler := handler.NewExecutorEvidenceHandler(executorEvidenceService)
+	diagnosticHandler := handler.NewDiagnosticHandler(diagnosticService)
+	taskHandler := handler.NewTaskHandler(taskService)
+	matchingHandler := handler.NewMatchingHandler(matchingService)
+	pilotHandler := handler.NewPilotHandler(pilotService)
+	trustHandler := handler.NewTrustHandler(trustService)
+
+	// Middleware
+	authMiddleware := middleware.Auth([]byte(jwtSecret))
+
+	health := handler.NewHealth(client, database)
 
 	mux := http.NewServeMux()
+
+	// Публичные health (без изменений)
 	mux.HandleFunc("GET /health", health.Backend)
 	mux.HandleFunc("GET /health/dependencies", health.Dependencies)
+	mux.HandleFunc("GET /health/ready", health.Ready)
+
+	// Публичные auth
+	mux.HandleFunc("POST /api/v1/auth/register", authHandler.Register)
+	mux.HandleFunc("POST /api/v1/auth/login", authHandler.Login)
+	mux.HandleFunc("POST /api/v1/auth/refresh", authHandler.Refresh)
+	mux.HandleFunc("POST /api/v1/auth/logout", authHandler.Logout)
+
+	// Защищённые auth
+	mux.Handle("GET /api/v1/auth/me", authMiddleware(http.HandlerFunc(authHandler.Me)))
+
+	// Компании
+	mux.Handle("POST /api/v1/companies", authMiddleware(http.HandlerFunc(companyHandler.Create)))
+	mux.HandleFunc("GET /api/v1/companies", companyHandler.List)
+	mux.HandleFunc("GET /api/v1/companies/{id}", companyHandler.GetByID)
+	mux.Handle("GET /api/v1/companies/me", authMiddleware(http.HandlerFunc(companyHandler.GetMy)))
+	mux.Handle("PATCH /api/v1/companies/{id}", authMiddleware(http.HandlerFunc(companyHandler.Update)))
+
+	// Исполнители
+	mux.Handle("POST /api/v1/executors/profile", authMiddleware(http.HandlerFunc(executorHandler.Create)))
+	mux.HandleFunc("GET /api/v1/executors", executorHandler.List)
+	mux.HandleFunc("GET /api/v1/executors/{id}", executorHandler.GetByID)
+	mux.Handle("GET /api/v1/executors/me", authMiddleware(http.HandlerFunc(executorHandler.GetMe)))
+	mux.Handle("PATCH /api/v1/executors/profile/{id}", authMiddleware(http.HandlerFunc(executorHandler.Update)))
+	mux.HandleFunc("GET /api/v1/skills", executorEvidenceHandler.ListSkills)
+	mux.Handle("GET /api/v1/executors/me/skills", authMiddleware(http.HandlerFunc(executorEvidenceHandler.ListMySkills)))
+	mux.Handle("PUT /api/v1/executors/me/skills", authMiddleware(http.HandlerFunc(executorEvidenceHandler.ReplaceMySkills)))
+	mux.Handle("GET /api/v1/executors/me/projects", authMiddleware(http.HandlerFunc(executorEvidenceHandler.ListMyProjects)))
+	mux.Handle("POST /api/v1/executors/me/projects", authMiddleware(http.HandlerFunc(executorEvidenceHandler.CreateProject)))
+	mux.Handle("GET /api/v1/executors/me/matches", authMiddleware(http.HandlerFunc(matchingHandler.ListMyInvitations)))
+	mux.Handle("POST /api/v1/executors/me/matches/{matchId}/respond", authMiddleware(http.HandlerFunc(matchingHandler.RespondToInvitation)))
+	mux.Handle("GET /api/v1/executors/me/trust", authMiddleware(http.HandlerFunc(trustHandler.GetMySummary)))
+
+	// AI-диагностика
+	mux.Handle("POST /api/v1/diagnostics", authMiddleware(http.HandlerFunc(diagnosticHandler.Start)))
+	mux.Handle("GET /api/v1/diagnostics", authMiddleware(http.HandlerFunc(diagnosticHandler.List)))
+	mux.Handle("GET /api/v1/diagnostics/{id}", authMiddleware(http.HandlerFunc(diagnosticHandler.Get)))
+	mux.Handle("POST /api/v1/diagnostics/{id}/messages", authMiddleware(http.HandlerFunc(diagnosticHandler.AddMessage)))
+	mux.Handle("POST /api/v1/diagnostics/{id}/complete", authMiddleware(http.HandlerFunc(diagnosticHandler.Complete)))
+	mux.Handle("GET /api/v1/diagnostics/{id}/result", authMiddleware(http.HandlerFunc(diagnosticHandler.GetResult)))
+	mux.Handle("PATCH /api/v1/diagnostics/{id}/task-draft", authMiddleware(http.HandlerFunc(diagnosticHandler.UpdateTaskDraft)))
+	mux.Handle("POST /api/v1/diagnostics/{id}/cancel", authMiddleware(http.HandlerFunc(diagnosticHandler.Cancel)))
+
+	// Tasks
+	mux.Handle("POST /api/v1/tasks", authMiddleware(http.HandlerFunc(taskHandler.Create)))
+	mux.Handle("GET /api/v1/tasks", authMiddleware(http.HandlerFunc(taskHandler.List)))
+	mux.Handle("GET /api/v1/tasks/{id}", authMiddleware(http.HandlerFunc(taskHandler.Get)))
+	mux.Handle("PATCH /api/v1/tasks/{id}", authMiddleware(http.HandlerFunc(taskHandler.UpdateDraft)))
+	mux.Handle("POST /api/v1/tasks/{id}/publish", authMiddleware(http.HandlerFunc(taskHandler.Publish)))
+	mux.Handle("POST /api/v1/tasks/{id}/cancel", authMiddleware(http.HandlerFunc(taskHandler.Cancel)))
+	mux.Handle("POST /api/v1/tasks/{id}/match", authMiddleware(http.HandlerFunc(matchingHandler.MatchTask)))
+	mux.Handle("GET /api/v1/tasks/{id}/matches", authMiddleware(http.HandlerFunc(matchingHandler.ListTaskMatches)))
+	mux.Handle("POST /api/v1/tasks/{id}/assign", authMiddleware(http.HandlerFunc(matchingHandler.AssignExecutor)))
+	mux.Handle("POST /api/v1/tasks/{id}/pilot", authMiddleware(http.HandlerFunc(pilotHandler.Start)))
+	mux.Handle("GET /api/v1/tasks/{id}/pilot", authMiddleware(http.HandlerFunc(pilotHandler.GetByTask)))
+	mux.Handle("POST /api/v1/pilots/{pilotId}/submit", authMiddleware(http.HandlerFunc(pilotHandler.Submit)))
+	mux.Handle("POST /api/v1/pilots/{pilotId}/decision", authMiddleware(http.HandlerFunc(pilotHandler.Decide)))
 
 	server := &http.Server{
 		Addr:              ":" + cfg.Port,
@@ -37,6 +162,7 @@ func main() {
 		"port", cfg.Port,
 		"ai_base_url", cfg.AIBaseURL,
 		"database_configured", cfg.DatabaseURL != "",
+		"database_connected", database != nil,
 	)
 
 	go func() {

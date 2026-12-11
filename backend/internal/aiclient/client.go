@@ -19,6 +19,34 @@ type Client struct {
 	http    *http.Client
 }
 
+type DiagnosticMessageRequest struct {
+	DiagnosticID string `json:"diagnostic_id"`
+	Company      any    `json:"company,omitempty"`
+	Messages     []any  `json:"messages,omitempty"`
+	Message      string `json:"message"`
+}
+
+type DiagnosticMessageResponse struct {
+	Message string   `json:"message"`
+	Missing []string `json:"missing,omitempty"`
+	Ready   bool     `json:"ready"`
+	Source  string   `json:"source"`
+	Demo    bool     `json:"demo"`
+}
+
+type DiagnosticCompleteRequest struct {
+	DiagnosticID string `json:"diagnostic_id"`
+	Company      any    `json:"company,omitempty"`
+	Messages     []any  `json:"messages,omitempty"`
+}
+
+type DiagnosticCompleteResponse struct {
+	Result    json.RawMessage `json:"result"`
+	TaskDraft json.RawMessage `json:"task_draft"`
+	Source    string          `json:"source"`
+	Demo      bool            `json:"demo"`
+}
+
 func New(baseURL string) *Client {
 	return &Client{
 		baseURL: strings.TrimRight(baseURL, "/"),
@@ -50,4 +78,37 @@ func (c *Client) Health(ctx context.Context) (Health, error) {
 		return Health{}, fmt.Errorf("ai core status is %q", health.Status)
 	}
 	return health, nil
+}
+
+func (c *Client) DiagnosticMessage(ctx context.Context, req DiagnosticMessageRequest) (DiagnosticMessageResponse, error) {
+	return postJSON[DiagnosticMessageResponse](ctx, c, "/internal/diagnostics/messages", req)
+}
+
+func (c *Client) DiagnosticComplete(ctx context.Context, req DiagnosticCompleteRequest) (DiagnosticCompleteResponse, error) {
+	return postJSON[DiagnosticCompleteResponse](ctx, c, "/internal/diagnostics/complete", req)
+}
+
+func postJSON[T any](ctx context.Context, c *Client, path string, body any) (T, error) {
+	var result T
+	payload, err := json.Marshal(body)
+	if err != nil {
+		return result, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+path, strings.NewReader(string(payload)))
+	if err != nil {
+		return result, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	res, err := c.http.Do(req)
+	if err != nil {
+		return result, err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return result, fmt.Errorf("ai core returned %s", res.Status)
+	}
+	if err := json.NewDecoder(res.Body).Decode(&result); err != nil {
+		return result, fmt.Errorf("ai core returned an unreadable body: %w", err)
+	}
+	return result, nil
 }

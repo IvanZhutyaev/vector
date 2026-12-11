@@ -1,12 +1,11 @@
 openapi: 3.0.3
 info:
   title: Вектор API
-  version: 0.0.1
+  version: 0.6.0
   description: >
     Публичный контракт между frontend и Go Backend.
-    Сейчас описаны только проверочные endpoint каркаса.
-    Маршруты анализа бизнес-процессов здесь намеренно отсутствуют:
-    их утверждают после полного кейса хакатона.
+    Версия 0.6.0: Trust Score по подтверждённым пилотам и ответам на приглашения;
+    реальные платежи не подключены.
 servers:
   - url: http://localhost:8080
 paths:
@@ -43,14 +42,875 @@ paths:
                   status: ok
                   service: ai
         "503":
-          description: AI-компонент недоступен или вернул неожиданный ответ
+          description: AI-компонент недоступен
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/DependencyHealth"
-              example:
-                status: unavailable
-                error: ai core is unreachable
+  /health/ready:
+    get:
+      operationId: getReady
+      summary: Готовность базы данных
+      tags: [health]
+      responses:
+        "200":
+          description: Postgres доступен
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "503":
+          description: Postgres недоступен
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+  /api/v1/auth/register:
+    post:
+      operationId: authRegister
+      summary: Регистрация пользователя
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+      responses:
+        "201":
+          description: Пользователь создан
+        "400":
+          description: Ошибка валидации
+        "409":
+          description: Email занят
+  /api/v1/auth/login:
+    post:
+      operationId: authLogin
+      summary: Вход пользователя
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Успешный вход
+        "401":
+          description: Неверные учётные данные
+  /api/v1/auth/refresh:
+    post:
+      operationId: authRefresh
+      summary: Обновление access-токена
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RefreshRequest"
+      responses:
+        "200":
+          description: Новая пара токенов
+        "401":
+          description: Недействительный refresh-токен
+  /api/v1/auth/logout:
+    post:
+      operationId: authLogout
+      summary: Выход
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RefreshRequest"
+      responses:
+        "200":
+          description: Токен отозван
+  /api/v1/auth/me:
+    get:
+      operationId: authMe
+      summary: Текущий пользователь
+      tags: [auth]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Данные пользователя
+        "401":
+          description: Не авторизован
+  /api/v1/companies:
+    get:
+      operationId: listCompanies
+      summary: Список компаний
+      tags: [companies]
+      parameters:
+        - in: query
+          name: limit
+          schema: { type: integer, default: 20 }
+        - in: query
+          name: offset
+          schema: { type: integer, default: 0 }
+      responses:
+        "200":
+          description: Список компаний
+    post:
+      operationId: createCompany
+      summary: Создать компанию
+      tags: [companies]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCompanyRequest"
+      responses:
+        "201":
+          description: Компания создана
+  /api/v1/companies/{id}:
+    get:
+      operationId: getCompany
+      summary: Компания по ID
+      tags: [companies]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Компания
+        "404":
+          description: Не найдена
+    patch:
+      operationId: updateCompany
+      summary: Обновить компанию
+      tags: [companies]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCompanyRequest"
+      responses:
+        "200":
+          description: Обновлено
+        "403":
+          description: Не ваша компания
+  /api/v1/companies/me:
+    get:
+      operationId: getMyCompany
+      summary: Моя компания
+      tags: [companies]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Компания пользователя
+  /api/v1/executors:
+    get:
+      operationId: listExecutors
+      summary: Список исполнителей
+      tags: [executors]
+      responses:
+        "200":
+          description: Список профилей
+  /api/v1/executors/{id}:
+    get:
+      operationId: getExecutor
+      summary: Профиль исполнителя
+      tags: [executors]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Профиль
+  /api/v1/diagnostics:
+    post:
+      operationId: startDiagnostic
+      summary: Создать AI-диагностику
+      tags: [diagnostics]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StartDiagnosticRequest"
+      responses:
+        "201":
+          description: Диагностика создана
+        "403":
+          description: Компания принадлежит другому пользователю
+        "404":
+          description: Компания не найдена
+    get:
+      operationId: listDiagnostics
+      summary: Список диагностик текущего пользователя
+      tags: [diagnostics]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: limit
+          schema: { type: integer, default: 20, maximum: 100 }
+        - in: query
+          name: offset
+          schema: { type: integer, default: 0, minimum: 0 }
+      responses:
+        "200":
+          description: Список диагностик
+  /api/v1/diagnostics/{id}:
+    get:
+      operationId: getDiagnostic
+      summary: Получить диагностику и историю сообщений
+      tags: [diagnostics]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Диагностика с историей
+        "403":
+          description: Чужая диагностика
+        "404":
+          description: Диагностика не найдена
+  /api/v1/diagnostics/{id}/messages:
+    post:
+      operationId: addDiagnosticMessage
+      summary: Отправить сообщение в AI-диалог
+      tags: [diagnostics]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DiagnosticMessageRequest"
+      responses:
+        "201":
+          description: Ответ ассистента сохранён
+        "409":
+          description: Диагностика уже завершена или отменена
+  /api/v1/diagnostics/{id}/complete:
+    post:
+      operationId: completeDiagnostic
+      summary: Завершить диагностику и сформировать результат
+      tags: [diagnostics]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Структурированный результат диагностики
+        "422":
+          description: Ответ ИИ неполный
+        "409":
+          description: Диагностика уже завершена
+  /api/v1/diagnostics/{id}/result:
+    get:
+      operationId: getDiagnosticResult
+      summary: Получить результат и черновик ТЗ
+      tags: [diagnostics]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Результат и ТЗ
+        "409":
+          description: Диагностика ещё не завершена
+  /api/v1/diagnostics/{id}/task-draft:
+    patch:
+      operationId: updateDiagnosticTaskDraft
+      summary: Отредактировать черновик ТЗ
+      tags: [diagnostics]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskDraft"
+      responses:
+        "200":
+          description: Черновик обновлён
+        "409":
+          description: Черновик недоступен до завершения диагностики
+  /api/v1/diagnostics/{id}/cancel:
+    post:
+      operationId: cancelDiagnostic
+      summary: Отменить незавершённую диагностику
+      tags: [diagnostics]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Диагностика отменена
+        "403":
+          description: Чужая диагностика
+        "404":
+          description: Диагностика не найдена
+        "409":
+          description: Диагностика уже завершена или отменена
+  /api/v1/tasks:
+    post:
+      operationId: createTask
+      summary: Создать черновик задачи
+      tags: [tasks]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTaskRequest"
+      responses:
+        "201":
+          description: Черновик создан
+        "400":
+          description: Ошибка валидации
+        "403":
+          description: Нужна роль заказчика или компания принадлежит другому пользователю
+        "404":
+          description: Компания или пользователь не найдены
+    get:
+      operationId: listTasks
+      summary: Список опубликованных задач и собственных задач
+      tags: [tasks]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: status
+          schema:
+            $ref: "#/components/schemas/TaskStatus"
+        - in: query
+          name: industry
+          schema: { type: string }
+        - in: query
+          name: category
+          schema: { type: string }
+        - in: query
+          name: limit
+          schema: { type: integer, default: 20, minimum: 1, maximum: 100 }
+        - in: query
+          name: offset
+          schema: { type: integer, default: 0, minimum: 0 }
+      responses:
+        "200":
+          description: Страница задач с метаданными пагинации
+  /api/v1/tasks/{id}:
+    get:
+      operationId: getTask
+      summary: Получить задачу
+      tags: [tasks]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Задача
+        "403":
+          description: Чужой черновик
+        "404":
+          description: Задача не найдена
+    patch:
+      operationId: updateTaskDraft
+      summary: Обновить черновик задачи
+      tags: [tasks]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskPatch"
+      responses:
+        "200":
+          description: Черновик обновлён
+        "400":
+          description: Ошибка валидации
+        "403":
+          description: Задача принадлежит другому заказчику
+        "404":
+          description: Задача не найдена
+        "409":
+          description: Редактировать можно только черновик
+  /api/v1/tasks/{id}/publish:
+    post:
+      operationId: publishTask
+      summary: Опубликовать задачу
+      tags: [tasks]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Задача опубликована
+        "400":
+          description: Для публикации заполните описание и обязательные навыки
+        "403":
+          description: Задача принадлежит другому заказчику
+        "404":
+          description: Задача не найдена
+        "409":
+          description: Некорректный переход статуса
+  /api/v1/tasks/{id}/cancel:
+    post:
+      operationId: cancelTask
+      summary: Отменить задачу до запуска пилота
+      tags: [tasks]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Задача отменена
+        "403":
+          description: Задача принадлежит другому заказчику
+        "404":
+          description: Задача не найдена
+        "409":
+          description: Задачу нельзя отменить в текущем статусе
+  /api/v1/executors/me:
+    get:
+      operationId: getMyExecutorProfile
+      summary: Мой профиль исполнителя
+      tags: [executors]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Мой профиль
+    post:
+      operationId: createExecutorProfile
+      summary: Создать профиль исполнителя
+      tags: [executors]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateExecutorProfileRequest"
+      responses:
+        "201":
+          description: Профиль создан
+    patch:
+      operationId: updateExecutorProfile
+      summary: Обновить профиль исполнителя
+      tags: [executors]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateExecutorProfileRequest"
+      responses:
+        "200":
+          description: Обновлено
+  /api/v1/skills:
+    get:
+      operationId: listSkills
+      summary: Каталог навыков для профилей исполнителей
+      tags: [executors]
+      responses:
+        "200":
+          description: Каталог навыков
+  /api/v1/executors/me/skills:
+    get:
+      operationId: getMyExecutorSkills
+      summary: Навыки текущего исполнителя
+      tags: [executors]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Навыки профиля; неподтверждённые навыки явно помечены
+        "403":
+          description: Требуется роль исполнителя
+    put:
+      operationId: replaceMyExecutorSkills
+      summary: Заменить заявленные навыки профиля
+      description: Поле verified серверное и не может быть установлено исполнителем.
+      tags: [executors]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReplaceExecutorSkillsRequest"
+      responses:
+        "200":
+          description: Навыки обновлены
+        "400":
+          description: Некорректный навык или уровень
+        "403":
+          description: Требуется роль исполнителя
+  /api/v1/executors/me/projects:
+    get:
+      operationId: listMyPortfolioProjects
+      summary: Портфолио текущего исполнителя
+      tags: [executors]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Проекты профиля; созданные исполнителем проекты имеют статус unverified
+        "403":
+          description: Требуется роль исполнителя
+    post:
+      operationId: createPortfolioProject
+      summary: Добавить проект в портфолио
+      description: Проект считается заявленным, пока проверка результата не выполнена платформой.
+      tags: [executors]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePortfolioProjectRequest"
+      responses:
+        "201":
+          description: Проект добавлен со статусом unverified
+        "400":
+          description: Ошибка валидации
+        "403":
+          description: Требуется роль исполнителя
+  /api/v1/executors/me/matches:
+    get:
+      operationId: listMyMatchInvitations
+      summary: Приглашения на задачи текущего исполнителя
+      description: Внутренние приглашения платформы; внешние уведомления пока не подключены.
+      tags: [matching]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Список приглашений
+        "403":
+          description: Требуется роль исполнителя
+  /api/v1/executors/me/trust:
+    get:
+      operationId: getMyTrustSummary
+      summary: Получить Trust Score и подтверждённые кейсы исполнителя
+      description: >
+        Возвращает расчёт Trust Score, покрытие данных и последние 20 принятых заказчиком
+        пилотов. Доработки и отмены не дают и не отнимают баллы.
+      tags: [executors]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Сводка подтверждённых пилотов
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExecutorTrustEnvelope"
+        "403":
+          description: Требуется роль исполнителя
+        "404":
+          description: Профиль исполнителя не найден
+  /api/v1/tasks/{id}/match:
+    post:
+      operationId: matchTask
+      summary: Подобрать до трёх исполнителей и создать приглашения
+      description: Фильтрует обязательные навыки до ранжирования. Без кандидатов задача остаётся PUBLISHED и подбор можно повторить.
+      tags: [matching]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Результаты ранжирования или явный ответ об отсутствии кандидатов
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MatchingResponse"
+        "403":
+          description: Задача принадлежит другому пользователю
+        "404":
+          description: Задача не найдена
+        "409":
+          description: Задача не находится в статусе PUBLISHED
+  /api/v1/tasks/{id}/matches:
+    get:
+      operationId: listTaskMatches
+      summary: Получить сохранённые результаты matching
+      tags: [matching]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Сохранённые совпадения с критериями и ограничениями
+        "403":
+          description: Задача принадлежит другому пользователю
+        "404":
+          description: Задача не найдена
+  /api/v1/executors/me/matches/{matchId}/respond:
+    post:
+      operationId: respondToMatchInvitation
+      summary: Принять или отклонить приглашение
+      tags: [matching]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: matchId
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MatchResponseRequest"
+      responses:
+        "200":
+          description: Ответ на приглашение сохранён
+        "403":
+          description: Приглашение принадлежит другому исполнителю
+        "404":
+          description: Приглашение не найдено
+        "409":
+          description: Задача или приглашение больше не принимает ответы
+  /api/v1/tasks/{id}/assign:
+    post:
+      operationId: assignTaskExecutor
+      summary: Назначить исполнителя из принявших приглашение
+      tags: [matching]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssignExecutorRequest"
+      responses:
+        "200":
+          description: Исполнитель назначен, ожидающие приглашения закрыты
+        "403":
+          description: Задача принадлежит другому заказчику
+        "404":
+          description: Задача или приглашение не найдены
+        "409":
+          description: Задача не на проверке или приглашение не принято
+  /api/v1/tasks/{id}/pilot:
+    post:
+      operationId: startPilot
+      summary: Начать пилот и создать тестовую запись эскроу
+      description: >
+        Снимок KPI задачи фиксируется при старте. Каждый KPI должен иметь name,
+        unit и target. Эскроу полностью симулирован; деньги не списываются и не переводятся.
+      tags: [pilots]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePilotRequest"
+      responses:
+        "201":
+          description: Пилот запущен, simulated escrow создан со статусом HELD
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PilotEnvelope"
+        "400":
+          description: Некорректная сумма или недостаточно описаны KPI
+        "403":
+          description: Задача принадлежит другому заказчику
+        "404":
+          description: Задача не найдена
+        "409":
+          description: Задача не назначена или пилот уже существует
+    get:
+      operationId: getTaskPilot
+      summary: Получить пилот и состояние симуляции эскроу
+      tags: [pilots]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Пилот и simulated escrow
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PilotEnvelope"
+        "403":
+          description: Нет доступа к задаче
+        "404":
+          description: Пилот не найден
+  /api/v1/pilots/{pilotId}/submit:
+    post:
+      operationId: submitPilotResults
+      summary: Передать измеренные значения KPI
+      tags: [pilots]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: pilotId
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubmitPilotRequest"
+      responses:
+        "200":
+          description: Результаты отправлены заказчику
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PilotEnvelope"
+        "400":
+          description: Результаты должны содержать измеренное значение каждого KPI
+        "403":
+          description: Пилот доступен только назначенному исполнителю
+        "404":
+          description: Пилот не найден
+        "409":
+          description: Пилот не принимает результаты в текущем статусе
+  /api/v1/pilots/{pilotId}/decision:
+    post:
+      operationId: decidePilot
+      summary: Принять результат, запросить доработку или отменить пилот
+      description: Приём или отмена меняет только тестовый статус simulated escrow, реальных платежей нет.
+      tags: [pilots]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: pilotId
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PilotDecisionRequest"
+      responses:
+        "200":
+          description: Решение заказчика сохранено
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PilotEnvelope"
+        "400":
+          description: Недопустимое решение или отсутствует пояснение
+        "403":
+          description: Пилот доступен только заказчику задачи
+        "404":
+          description: Пилот не найден
+        "409":
+          description: Пилот не принимает решение в текущем статусе
 components:
   schemas:
     HealthStatus:
@@ -74,3 +934,745 @@ components:
           $ref: "#/components/schemas/HealthStatus"
         error:
           type: string
+    Envelope:
+      type: object
+      required: [success]
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          type: object
+          nullable: true
+          example:
+            status: ok
+            service: postgres
+        error:
+          $ref: "#/components/schemas/APIError"
+    PilotEnvelope:
+      type: object
+      required: [success, data, error]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        data:
+          $ref: "#/components/schemas/Pilot"
+        error:
+          allOf:
+            - $ref: "#/components/schemas/APIError"
+          nullable: true
+    ExecutorTrustEnvelope:
+      type: object
+      required: [success, data, error]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        data:
+          $ref: "#/components/schemas/ExecutorTrustSummary"
+        error:
+          allOf:
+            - $ref: "#/components/schemas/APIError"
+          nullable: true
+    APIError:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          example: DB_UNAVAILABLE
+        message:
+          type: string
+          example: postgres is not reachable
+        details:
+          type: object
+          nullable: true
+    RegisterRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          example: user@example.com
+        password:
+          type: string
+          format: password
+          example: secret123
+        first_name:
+          type: string
+          example: Иван
+        last_name:
+          type: string
+          example: Петров
+        role:
+          type: string
+          example: customer
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+    RefreshRequest:
+      type: object
+      required: [refresh_token]
+      properties:
+        refresh_token:
+          type: string
+    CreateCompanyRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+        industry:
+          type: string
+        description:
+          type: string
+        employee_count:
+          type: integer
+        website:
+          type: string
+    UpdateCompanyRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        industry:
+          type: string
+        description:
+          type: string
+        employee_count:
+          type: integer
+        website:
+          type: string
+    CreateExecutorProfileRequest:
+      type: object
+      properties:
+        headline:
+          type: string
+        description:
+          type: string
+        experience_years:
+          type: integer
+        specialization:
+          type: string
+        hourly_rate:
+          type: number
+        availability:
+          type: string
+        legal_form:
+          $ref: "#/components/schemas/LegalForm"
+    UpdateExecutorProfileRequest:
+      type: object
+      properties:
+        headline:
+          type: string
+        description:
+          type: string
+        experience_years:
+          type: integer
+        specialization:
+          type: string
+        hourly_rate:
+          type: number
+        availability:
+          type: string
+        legal_form:
+          $ref: "#/components/schemas/LegalForm"
+    LegalForm:
+      type: string
+      enum: ["", individual, self_employed, individual_entrepreneur, company]
+      description: Самостоятельно указанная форма; legal_verification_status устанавливает только платформа.
+    StartDiagnosticRequest:
+      type: object
+      required: [company_id]
+      properties:
+        company_id:
+          type: string
+          format: uuid
+        context:
+          type: object
+          additionalProperties: true
+    DiagnosticMessageRequest:
+      type: object
+      required: [content]
+      properties:
+        content:
+          type: string
+          minLength: 1
+    TaskDraft:
+      type: object
+      required: [title, problem_description, goal]
+      properties:
+        title:
+          type: string
+        problem_description:
+          type: string
+        goal:
+          type: string
+        functional_requirements:
+          type: array
+          items: { type: string }
+        expected_result:
+          type: string
+        technology_approach:
+          type: array
+          items: { type: string }
+        acceptance_criteria:
+          type: array
+          items: { type: string }
+        kpis:
+          type: array
+          items:
+            type: object
+        limitations:
+          type: array
+          items: { type: string }
+        estimated_timeline:
+          type: string
+        required_resources:
+          type: array
+          items: { type: string }
+    TaskStatus:
+      type: string
+      enum:
+        - DRAFT
+        - PUBLISHED
+        - MATCHING
+        - IN_REVIEW
+        - ASSIGNED
+        - PILOT_ACTIVE
+        - COMPLETED
+        - CANCELLED
+    MatchResponseRequest:
+      type: object
+      required: [decision]
+      properties:
+        decision:
+          type: string
+          enum: [accept, decline]
+    AssignExecutorRequest:
+      type: object
+      required: [match_id]
+      properties:
+        match_id:
+          type: string
+          format: uuid
+    CreatePilotRequest:
+      type: object
+      required: [agreed_amount]
+      properties:
+        agreed_amount:
+          type: number
+          minimum: 0
+          exclusiveMinimum: true
+          maximum: 9999999999.99
+          multipleOf: 0.01
+          description: Согласованная сумма для тестового сценария; реальные средства не списываются.
+    TaskKPI:
+      type: object
+      required: [name, unit, target]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+        unit:
+          type: string
+          minLength: 1
+        baseline:
+          type: number
+          nullable: true
+          description: Для KPI-компонента Trust Score baseline обязателен.
+        target:
+          type: number
+        direction:
+          type: string
+          enum: [increase, decrease]
+          description: Для Trust Score; increase требует target выше baseline, decrease — ниже.
+        measurement_method:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: Для Trust Score указывается согласованный до пилота способ измерения KPI.
+    SubmitPilotRequest:
+      type: object
+      required: [results]
+      properties:
+        results:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: object
+            required: [name, actual_value]
+            properties:
+              name:
+                type: string
+                minLength: 1
+                maxLength: 200
+              actual_value:
+                type: number
+              notes:
+                type: string
+                maxLength: 1000
+    PilotDecisionRequest:
+      type: object
+      required: [decision]
+      properties:
+        decision:
+          type: string
+          enum: [accept, revise, cancel]
+        note:
+          type: string
+          maxLength: 2000
+          description: Обязательное пояснение для revise, cancel и зафиксированного исключения срока.
+        deadline_exception_reason:
+          type: string
+          enum: [CUSTOMER_DELAY, SCOPE_CHANGE]
+          description: При accept отмечает, что просрочка вызвана задержкой заказчика или согласованным изменением требований. Без поля действует NONE.
+    PilotStatus:
+      type: string
+      enum: [ACTIVE, SUBMITTED, REVISION_REQUESTED, ACCEPTED, CANCELLED]
+    SimulatedEscrowStatus:
+      type: string
+      enum: [HELD, RELEASED, REFUNDED]
+    KPIResult:
+      type: object
+      required: [name, actual_value]
+      properties:
+        name:
+          type: string
+        actual_value:
+          type: number
+        notes:
+          type: string
+    SimulatedEscrow:
+      type: object
+      required: [id, amount, currency, status, simulated, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        amount:
+          type: number
+        currency:
+          type: string
+        status:
+          $ref: "#/components/schemas/SimulatedEscrowStatus"
+        simulated:
+          type: boolean
+          enum: [true]
+          description: Эскроу существует только как тестовая запись; платежей нет.
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    Pilot:
+      type: object
+      required: [id, task_id, executor_id, status, kpi_snapshot, agreed_amount, currency, created_at, updated_at, simulated_escrow]
+      properties:
+        id:
+          type: string
+          format: uuid
+        task_id:
+          type: string
+          format: uuid
+        executor_id:
+          type: string
+          format: uuid
+          description: ID профиля назначенного исполнителя
+        status:
+          $ref: "#/components/schemas/PilotStatus"
+        kpi_snapshot:
+          type: array
+          items:
+            $ref: "#/components/schemas/TaskKPI"
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/KPIResult"
+        customer_note:
+          type: string
+        agreed_amount:
+          type: number
+        currency:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        submitted_at:
+          type: string
+          format: date-time
+          nullable: true
+        decided_at:
+          type: string
+          format: date-time
+          nullable: true
+        deadline_exception_reason:
+          type: string
+          enum: [NONE, CUSTOMER_DELAY, SCOPE_CHANGE, UNRECORDED]
+          description: Причина исключения срока; UNRECORDED используется для исторических принятых пилотов.
+        simulated_escrow:
+          $ref: "#/components/schemas/SimulatedEscrow"
+    ExecutorTrustSummary:
+      type: object
+      required: [confirmed_pilot_count, events, events_truncated, trust_score]
+      properties:
+        confirmed_pilot_count:
+          type: integer
+          minimum: 0
+          description: Число пилотов, принятых заказчиком.
+        events:
+          type: array
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/TrustEvent"
+        events_truncated:
+          type: boolean
+          description: Указывает, что подтверждений больше, чем показано в events.
+        trust_score:
+          $ref: "#/components/schemas/TrustScore"
+    TrustScore:
+      type: object
+      required: [score, status, data_coverage, available_criteria_count, confirmed_pilot_count, criteria]
+      properties:
+        score:
+          type: number
+          minimum: 0
+          maximum: 100
+          nullable: true
+          description: null при INSUFFICIENT_DATA.
+        status:
+          type: string
+          enum: [INSUFFICIENT_DATA, PRELIMINARY, FINAL]
+        data_coverage:
+          type: number
+          minimum: 0
+          maximum: 100
+          description: Сумма исходных весов критериев с достаточными данными.
+        available_criteria_count:
+          type: integer
+          minimum: 0
+        confirmed_pilot_count:
+          type: integer
+          minimum: 0
+        criteria:
+          type: array
+          items:
+            $ref: "#/components/schemas/TrustScoreCriterion"
+    TrustScoreCriterion:
+      type: object
+      required: [name, weight, score, sample_size, status]
+      properties:
+        name:
+          type: string
+          enum: [confirmed_experience, kpi_achievement, on_time_delivery, repeat_customers, timely_invitation_response]
+        weight:
+          type: number
+          minimum: 0
+          maximum: 100
+        score:
+          type: number
+          minimum: 0
+          maximum: 100
+          nullable: true
+        sample_size:
+          type: integer
+          minimum: 0
+        status:
+          type: string
+          enum: [available, insufficient_data]
+    TrustEvent:
+      type: object
+      required: [id, pilot_id, task_id, event_type, event_data, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        pilot_id:
+          type: string
+          format: uuid
+        task_id:
+          type: string
+          format: uuid
+        event_type:
+          type: string
+          enum: [PILOT_ACCEPTED]
+        event_data:
+          type: object
+          required: [kpi_snapshot, results]
+          properties:
+            kpi_snapshot:
+              type: array
+              items:
+                $ref: "#/components/schemas/TaskKPI"
+            results:
+              type: array
+              items:
+                $ref: "#/components/schemas/KPIResult"
+            deadline_exception_reason:
+              type: string
+              enum: [NONE, CUSTOMER_DELAY, SCOPE_CHANGE, UNRECORDED]
+        created_at:
+          type: string
+          format: date-time
+    CreateTaskRequest:
+      type: object
+      required: [company_id, title]
+      properties:
+        company_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+          maxLength: 200
+        description:
+          type: string
+        category:
+          type: string
+        industry:
+          type: string
+        required_skills:
+          type: array
+          items: { type: string }
+        technologies:
+          type: array
+          items: { type: string }
+        required_legal_forms:
+          type: array
+          maxItems: 4
+          items:
+            $ref: "#/components/schemas/LegalForm"
+        budget_min:
+          type: number
+          minimum: 0
+        budget_max:
+          type: number
+          minimum: 0
+        currency:
+          type: string
+          default: RUB
+          pattern: "^[A-Za-z]{3}$"
+        deadline:
+          type: string
+          format: date-time
+        complexity:
+          type: string
+          enum: ["", low, medium, high]
+        kpi_data:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+    TaskPatch:
+      type: object
+      minProperties: 1
+      properties:
+        title:
+          type: string
+          maxLength: 200
+        description:
+          type: string
+        category:
+          type: string
+        industry:
+          type: string
+        required_skills:
+          type: array
+          items: { type: string }
+        technologies:
+          type: array
+          items: { type: string }
+        required_legal_forms:
+          type: array
+          maxItems: 4
+          items:
+            $ref: "#/components/schemas/LegalForm"
+        budget_min:
+          type: number
+          minimum: 0
+        budget_max:
+          type: number
+          minimum: 0
+        currency:
+          type: string
+          pattern: "^[A-Za-z]{3}$"
+        deadline:
+          type: string
+          format: date-time
+        complexity:
+          type: string
+          enum: ["", low, medium, high]
+        kpi_data:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+    ReplaceExecutorSkillsRequest:
+      type: object
+      required: [skills]
+      properties:
+        skills:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            required: [skill_id, proficiency_level]
+            properties:
+              skill_id:
+                type: string
+                format: uuid
+              proficiency_level:
+                type: integer
+                minimum: 1
+                maximum: 5
+    CreatePortfolioProjectRequest:
+      type: object
+      required: [title]
+      properties:
+        title:
+          type: string
+          maxLength: 255
+        description:
+          type: string
+          maxLength: 5000
+        technologies:
+          type: array
+          maxItems: 30
+          items: { type: string, maxLength: 100 }
+        industry:
+          type: string
+          maxLength: 100
+    MatchingResponse:
+      type: object
+      required: [task_id, task_status, matches, retryable]
+      properties:
+        task_id:
+          type: string
+          format: uuid
+        task_status:
+          $ref: "#/components/schemas/TaskStatus"
+        matches:
+          type: array
+          maxItems: 3
+          items:
+            $ref: "#/components/schemas/Match"
+        message:
+          type: string
+        unsupported_skills:
+          type: array
+          items: { type: string }
+        retryable:
+          type: boolean
+    Match:
+      type: object
+      required: [id, task_id, executor_id, match_score, score_coverage, status, matching_details, executor]
+      properties:
+        id:
+          type: string
+          format: uuid
+        task_id:
+          type: string
+          format: uuid
+        executor_id:
+          type: string
+          format: uuid
+          description: ID профиля исполнителя
+        match_score:
+          type: number
+          minimum: 0
+          maximum: 100
+        score_coverage:
+          type: number
+          minimum: 0
+          maximum: 100
+          description: Доля веса критериев, для которых есть сопоставимые данные
+        status:
+          type: string
+          enum: [INVITED, ACCEPTED, DECLINED, SELECTED, NOT_SELECTED]
+        matching_details:
+          $ref: "#/components/schemas/MatchDetails"
+        executor:
+          $ref: "#/components/schemas/MatchExecutorSummary"
+        created_at:
+          type: string
+          format: date-time
+    MatchExecutorSummary:
+      type: object
+      properties:
+        profile_id:
+          type: string
+          format: uuid
+        headline:
+          type: string
+        experience_years:
+          type: integer
+        specialization:
+          type: string
+        hourly_rate:
+          type: number
+          nullable: true
+        availability:
+          type: string
+        legal_form:
+          $ref: "#/components/schemas/LegalForm"
+        legal_verification_status:
+          type: string
+          enum: [unverified, pending, verified, rejected]
+        confirmed_pilot_count:
+          type: integer
+          minimum: 0
+          description: Число принятых заказчиком пилотов; само по себе не влияет на matching score.
+    MatchDetails:
+      type: object
+      required: [criteria, explanation, limitations, scoring_model]
+      properties:
+        criteria:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/MatchCriterion"
+        explanation:
+          type: array
+          items: { type: string }
+        limitations:
+          type: array
+          items: { type: string }
+        scoring_model:
+          type: string
+    MatchCriterion:
+      type: object
+      required: [weight, score, status, evidence]
+      properties:
+        weight:
+          type: number
+        score:
+          type: number
+          minimum: 0
+          maximum: 100
+          nullable: true
+        status:
+          type: string
+          enum: [scored, insufficient_data, not_applicable]
+        evidence:
+          type: array
+          items: { type: string }
+securitySchemes:
+  bearerAuth:
+    type: http
+    scheme: bearer
+    format: JWT

@@ -6,14 +6,17 @@ import (
 	"net/http"
 
 	"github.com/IvanZhutyaev/vector/backend/internal/aiclient"
+	"github.com/IvanZhutyaev/vector/backend/internal/db"
+	"github.com/IvanZhutyaev/vector/backend/internal/response"
 )
 
 type Health struct {
-	ai *aiclient.Client
+	ai  *aiclient.Client
+	db  *db.Pool
 }
 
-func NewHealth(ai *aiclient.Client) *Health {
-	return &Health{ai: ai}
+func NewHealth(ai *aiclient.Client, database *db.Pool) *Health {
+	return &Health{ai: ai, db: database}
 }
 
 func (h *Health) Backend(w http.ResponseWriter, _ *http.Request) {
@@ -36,6 +39,17 @@ func (h *Health) Dependencies(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status": "ok",
 		"ai":     ai,
+	})
+}
+
+func (h *Health) Ready(w http.ResponseWriter, r *http.Request) {
+	if h.db == nil || !h.db.Healthy(r.Context()) {
+		response.Error(w, http.StatusServiceUnavailable, "DB_UNAVAILABLE", "postgres is not reachable", nil)
+		return
+	}
+	response.OK(w, map[string]string{
+		"status":  "ok",
+		"service": "postgres",
 	})
 }
 

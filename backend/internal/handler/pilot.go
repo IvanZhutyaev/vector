@@ -1,0 +1,106 @@
+package handler
+
+import (
+	"errors"
+	"net/http"
+
+	"github.com/IvanZhutyaev/vector/backend/internal/middleware"
+	"github.com/IvanZhutyaev/vector/backend/internal/model"
+	"github.com/IvanZhutyaev/vector/backend/internal/repository"
+	"github.com/IvanZhutyaev/vector/backend/internal/service"
+)
+
+type PilotHandler struct {
+	service *service.PilotService
+}
+
+func NewPilotHandler(pilotService *service.PilotService) *PilotHandler {
+	return &PilotHandler{service: pilotService}
+}
+
+func (h *PilotHandler) Start(w http.ResponseWriter, r *http.Request) {
+	var input model.CreatePilotInput
+	if err := decodeEvidenceJSON(w, r, &input); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_REQUEST", err.Error(), nil)
+		return
+	}
+	pilot, err := h.service.Start(
+		r.Context(),
+		r.Context().Value(middleware.UserIDKey).(string),
+		r.PathValue("id"),
+		input,
+	)
+	if err != nil {
+		h.writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"success": true, "data": pilot, "error": nil})
+}
+
+func (h *PilotHandler) GetByTask(w http.ResponseWriter, r *http.Request) {
+	pilot, err := h.service.GetByTask(
+		r.Context(),
+		r.Context().Value(middleware.UserIDKey).(string),
+		r.PathValue("id"),
+	)
+	if err != nil {
+		h.writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"success": true, "data": pilot, "error": nil})
+}
+
+func (h *PilotHandler) Submit(w http.ResponseWriter, r *http.Request) {
+	var input model.SubmitPilotInput
+	if err := decodeEvidenceJSON(w, r, &input); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_REQUEST", err.Error(), nil)
+		return
+	}
+	pilot, err := h.service.Submit(
+		r.Context(),
+		r.Context().Value(middleware.UserIDKey).(string),
+		r.PathValue("pilotId"),
+		input,
+	)
+	if err != nil {
+		h.writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"success": true, "data": pilot, "error": nil})
+}
+
+func (h *PilotHandler) Decide(w http.ResponseWriter, r *http.Request) {
+	var input model.PilotDecisionInput
+	if err := decodeEvidenceJSON(w, r, &input); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_REQUEST", err.Error(), nil)
+		return
+	}
+	pilot, err := h.service.Decide(
+		r.Context(),
+		r.Context().Value(middleware.UserIDKey).(string),
+		r.PathValue("pilotId"),
+		input,
+	)
+	if err != nil {
+		h.writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"success": true, "data": pilot, "error": nil})
+}
+
+func (h *PilotHandler) writeError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, repository.ErrTaskNotFound), errors.Is(err, repository.ErrUserNotFound),
+		errors.Is(err, repository.ErrExecutorNotFound), errors.Is(err, repository.ErrPilotNotFound):
+		writeError(w, http.StatusNotFound, "NOT_FOUND", err.Error(), nil)
+	case errors.Is(err, repository.ErrTaskForbidden), errors.Is(err, repository.ErrPilotForbidden),
+		errors.Is(err, service.ErrPilotRoleRequired):
+		writeError(w, http.StatusForbidden, "FORBIDDEN", err.Error(), nil)
+	case errors.Is(err, repository.ErrTaskState), errors.Is(err, repository.ErrPilotState):
+		writeError(w, http.StatusConflict, "INVALID_PILOT_STATE", err.Error(), nil)
+	case errors.Is(err, service.ErrPilotInvalid), errors.Is(err, repository.ErrPilotInvalid):
+		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error(), nil)
+	default:
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+	}
+}
