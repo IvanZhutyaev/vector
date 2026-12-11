@@ -90,7 +90,13 @@ func (s *TaskService) Get(ctx context.Context, userID, id string) (*model.Task, 
 		return nil, err
 	}
 	if task.CustomerID != userID && task.Status != model.TaskStatusPublished {
-		return nil, ErrTaskForbidden
+		canView, err := s.tasks.CanExecutorView(ctx, id, userID)
+		if err != nil {
+			return nil, err
+		}
+		if !canView {
+			return nil, ErrTaskForbidden
+		}
 	}
 	return task, nil
 }
@@ -185,7 +191,7 @@ func CanTransitionTask(from, to model.TaskStatus) bool {
 	case model.TaskStatusInReview:
 		return to == model.TaskStatusAssigned || to == model.TaskStatusCancelled
 	case model.TaskStatusAssigned:
-		return to == model.TaskStatusPilotActive
+		return to == model.TaskStatusPilotActive || to == model.TaskStatusCancelled
 	case model.TaskStatusPilotActive:
 		return to == model.TaskStatusCompleted
 	default:

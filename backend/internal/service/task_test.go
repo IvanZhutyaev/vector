@@ -19,6 +19,8 @@ func TestCanTransitionTask(t *testing.T) {
 		{name: "cancel draft", from: model.TaskStatusDraft, to: model.TaskStatusCancelled, want: true},
 		{name: "published to matching", from: model.TaskStatusPublished, to: model.TaskStatusMatching, want: true},
 		{name: "skip matching", from: model.TaskStatusPublished, to: model.TaskStatusAssigned, want: false},
+		{name: "cancel before pilot", from: model.TaskStatusAssigned, to: model.TaskStatusCancelled, want: true},
+		{name: "cannot bypass pilot decision", from: model.TaskStatusPilotActive, to: model.TaskStatusCancelled, want: false},
 		{name: "completed is terminal", from: model.TaskStatusCompleted, to: model.TaskStatusCancelled, want: false},
 	}
 	for _, test := range tests {

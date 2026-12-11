@@ -1,11 +1,11 @@
 openapi: 3.0.3
 info:
   title: Вектор API
-  version: 0.3.0
+  version: 0.4.0
   description: >
     Публичный контракт между frontend и Go Backend.
-    Версия 0.3.0: детерминированный matching исполнителей с объяснениями,
-    оценкой покрытия данных и приглашениями в личном кабинете.
+    Версия 0.4.0: отклики на приглашения, назначение исполнителя, пилоты,
+    передача KPI и только симуляция эскроу без реальных платежей.
 servers:
   - url: http://localhost:8080
 paths:
@@ -518,7 +518,7 @@ paths:
   /api/v1/tasks/{id}/cancel:
     post:
       operationId: cancelTask
-      summary: Отменить задачу до назначения исполнителя
+      summary: Отменить задачу до запуска пилота
       tags: [tasks]
       security:
         - bearerAuth: []
@@ -657,7 +657,7 @@ paths:
     get:
       operationId: listMyMatchInvitations
       summary: Приглашения на задачи текущего исполнителя
-      description: Внутренние приглашения платформы; внешние уведомления и принятие отклика относятся к следующему этапу.
+      description: Внутренние приглашения платформы; внешние уведомления пока не подключены.
       tags: [matching]
       security:
         - bearerAuth: []
@@ -711,6 +711,185 @@ paths:
           description: Задача принадлежит другому пользователю
         "404":
           description: Задача не найдена
+  /api/v1/executors/me/matches/{matchId}/respond:
+    post:
+      operationId: respondToMatchInvitation
+      summary: Принять или отклонить приглашение
+      tags: [matching]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: matchId
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MatchResponseRequest"
+      responses:
+        "200":
+          description: Ответ на приглашение сохранён
+        "403":
+          description: Приглашение принадлежит другому исполнителю
+        "404":
+          description: Приглашение не найдено
+        "409":
+          description: Задача или приглашение больше не принимает ответы
+  /api/v1/tasks/{id}/assign:
+    post:
+      operationId: assignTaskExecutor
+      summary: Назначить исполнителя из принявших приглашение
+      tags: [matching]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssignExecutorRequest"
+      responses:
+        "200":
+          description: Исполнитель назначен, ожидающие приглашения закрыты
+        "403":
+          description: Задача принадлежит другому заказчику
+        "404":
+          description: Задача или приглашение не найдены
+        "409":
+          description: Задача не на проверке или приглашение не принято
+  /api/v1/tasks/{id}/pilot:
+    post:
+      operationId: startPilot
+      summary: Начать пилот и создать тестовую запись эскроу
+      description: >
+        Снимок KPI задачи фиксируется при старте. Каждый KPI должен иметь name,
+        unit и target. Эскроу полностью симулирован; деньги не списываются и не переводятся.
+      tags: [pilots]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePilotRequest"
+      responses:
+        "201":
+          description: Пилот запущен, simulated escrow создан со статусом HELD
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PilotEnvelope"
+        "400":
+          description: Некорректная сумма или недостаточно описаны KPI
+        "403":
+          description: Задача принадлежит другому заказчику
+        "404":
+          description: Задача не найдена
+        "409":
+          description: Задача не назначена или пилот уже существует
+    get:
+      operationId: getTaskPilot
+      summary: Получить пилот и состояние симуляции эскроу
+      tags: [pilots]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Пилот и simulated escrow
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PilotEnvelope"
+        "403":
+          description: Нет доступа к задаче
+        "404":
+          description: Пилот не найден
+  /api/v1/pilots/{pilotId}/submit:
+    post:
+      operationId: submitPilotResults
+      summary: Передать измеренные значения KPI
+      tags: [pilots]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: pilotId
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubmitPilotRequest"
+      responses:
+        "200":
+          description: Результаты отправлены заказчику
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PilotEnvelope"
+        "400":
+          description: Результаты должны содержать измеренное значение каждого KPI
+        "403":
+          description: Пилот доступен только назначенному исполнителю
+        "404":
+          description: Пилот не найден
+        "409":
+          description: Пилот не принимает результаты в текущем статусе
+  /api/v1/pilots/{pilotId}/decision:
+    post:
+      operationId: decidePilot
+      summary: Принять результат, запросить доработку или отменить пилот
+      description: Приём или отмена меняет только тестовый статус simulated escrow, реальных платежей нет.
+      tags: [pilots]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: pilotId
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PilotDecisionRequest"
+      responses:
+        "200":
+          description: Решение заказчика сохранено
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PilotEnvelope"
+        "400":
+          description: Недопустимое решение или отсутствует пояснение
+        "403":
+          description: Пилот доступен только заказчику задачи
+        "404":
+          description: Пилот не найден
+        "409":
+          description: Пилот не принимает решение в текущем статусе
 components:
   schemas:
     HealthStatus:
@@ -749,6 +928,19 @@ components:
             service: postgres
         error:
           $ref: "#/components/schemas/APIError"
+    PilotEnvelope:
+      type: object
+      required: [success, data, error]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        data:
+          $ref: "#/components/schemas/Pilot"
+        error:
+          allOf:
+            - $ref: "#/components/schemas/APIError"
+          nullable: true
     APIError:
       type: object
       required: [code, message]
@@ -925,6 +1117,165 @@ components:
         - PILOT_ACTIVE
         - COMPLETED
         - CANCELLED
+    MatchResponseRequest:
+      type: object
+      required: [decision]
+      properties:
+        decision:
+          type: string
+          enum: [accept, decline]
+    AssignExecutorRequest:
+      type: object
+      required: [match_id]
+      properties:
+        match_id:
+          type: string
+          format: uuid
+    CreatePilotRequest:
+      type: object
+      required: [agreed_amount]
+      properties:
+        agreed_amount:
+          type: number
+          minimum: 0
+          exclusiveMinimum: true
+          maximum: 9999999999.99
+          multipleOf: 0.01
+          description: Согласованная сумма для тестового сценария; реальные средства не списываются.
+    TaskKPI:
+      type: object
+      required: [name, unit, target]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+        unit:
+          type: string
+          minLength: 1
+        baseline:
+          type: number
+          nullable: true
+        target:
+          type: number
+    SubmitPilotRequest:
+      type: object
+      required: [results]
+      properties:
+        results:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: object
+            required: [name, actual_value]
+            properties:
+              name:
+                type: string
+                minLength: 1
+                maxLength: 200
+              actual_value:
+                type: number
+              notes:
+                type: string
+                maxLength: 1000
+    PilotDecisionRequest:
+      type: object
+      required: [decision]
+      properties:
+        decision:
+          type: string
+          enum: [accept, revise, cancel]
+        note:
+          type: string
+          maxLength: 2000
+    PilotStatus:
+      type: string
+      enum: [ACTIVE, SUBMITTED, REVISION_REQUESTED, ACCEPTED, CANCELLED]
+    SimulatedEscrowStatus:
+      type: string
+      enum: [HELD, RELEASED, REFUNDED]
+    KPIResult:
+      type: object
+      required: [name, actual_value]
+      properties:
+        name:
+          type: string
+        actual_value:
+          type: number
+        notes:
+          type: string
+    SimulatedEscrow:
+      type: object
+      required: [id, amount, currency, status, simulated, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        amount:
+          type: number
+        currency:
+          type: string
+        status:
+          $ref: "#/components/schemas/SimulatedEscrowStatus"
+        simulated:
+          type: boolean
+          enum: [true]
+          description: Эскроу существует только как тестовая запись; платежей нет.
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    Pilot:
+      type: object
+      required: [id, task_id, executor_id, status, kpi_snapshot, agreed_amount, currency, created_at, updated_at, simulated_escrow]
+      properties:
+        id:
+          type: string
+          format: uuid
+        task_id:
+          type: string
+          format: uuid
+        executor_id:
+          type: string
+          format: uuid
+          description: ID профиля назначенного исполнителя
+        status:
+          $ref: "#/components/schemas/PilotStatus"
+        kpi_snapshot:
+          type: array
+          items:
+            $ref: "#/components/schemas/TaskKPI"
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/KPIResult"
+        customer_note:
+          type: string
+        agreed_amount:
+          type: number
+        currency:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        submitted_at:
+          type: string
+          format: date-time
+          nullable: true
+        decided_at:
+          type: string
+          format: date-time
+          nullable: true
+        simulated_escrow:
+          $ref: "#/components/schemas/SimulatedEscrow"
     CreateTaskRequest:
       type: object
       required: [company_id, title]
@@ -1098,7 +1449,7 @@ components:
           description: Доля веса критериев, для которых есть сопоставимые данные
         status:
           type: string
-          enum: [INVITED, ACCEPTED, DECLINED]
+          enum: [INVITED, ACCEPTED, DECLINED, SELECTED, NOT_SELECTED]
         matching_details:
           $ref: "#/components/schemas/MatchDetails"
         executor:

@@ -15,11 +15,17 @@ type MatchingRepository struct {
 	db *pgxpool.Pool
 }
 
+var (
+	ErrMatchNotFound  = errors.New("match not found")
+	ErrMatchForbidden = errors.New("match belongs to another executor")
+	ErrMatchState     = errors.New("match is not in the required state")
+)
+
 func NewMatchingRepository(db *pgxpool.Pool) *MatchingRepository {
 	return &MatchingRepository{db: db}
 }
 
-func (r *MatchingRepository) ListCandidates(ctx context.Context) ([]model.MatchCandidate, error) {
+func (r *MatchingRepository) ListCandidates(ctx context.Context, taskID string) ([]model.MatchCandidate, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT ep.id, ep.user_id, ep.headline, ep.experience_years, ep.specialization,
 		       ep.hourly_rate::float8, ep.availability, ep.legal_form, ep.legal_verification_status,
@@ -45,8 +51,12 @@ func (r *MatchingRepository) ListCandidates(ctx context.Context) ([]model.MatchC
 		FROM executor_profiles ep
 		JOIN users u ON u.id = ep.user_id
 		WHERE u.role = 'executor' AND u.status IN ('active', 'demo')
+		  AND NOT EXISTS (
+		      SELECT 1 FROM matches existing
+		      WHERE existing.task_id = $1 AND existing.executor_id = ep.id
+		  )
 		ORDER BY ep.id
-	`)
+	`, taskID)
 	if err != nil {
 		return nil, err
 	}
@@ -72,6 +82,153 @@ func (r *MatchingRepository) ListCandidates(ctx context.Context) ([]model.MatchC
 		candidates = append(candidates, candidate)
 	}
 	return candidates, rows.Err()
+}
+
+func (r *MatchingRepository) RespondToInvitation(ctx context.Context, userID, matchID, decision string) error {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	var taskID string
+	err = tx.QueryRow(ctx, `SELECT task_id FROM matches WHERE id = $1`, matchID).Scan(&taskID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrMatchNotFound
+	}
+	if err != nil {
+		return err
+	}
+
+	var taskStatus model.TaskStatus
+	err = tx.QueryRow(ctx, `SELECT status FROM tasks WHERE id = $1 FOR UPDATE`, taskID).Scan(&taskStatus)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrTaskNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if taskStatus != model.TaskStatusMatching && taskStatus != model.TaskStatusInReview {
+		return ErrTaskState
+	}
+
+	var executorID, currentStatus string
+	var ownerUserID string
+	err = tx.QueryRow(ctx, `
+		SELECT m.executor_id, m.status, ep.user_id
+		FROM matches m
+		JOIN executor_profiles ep ON ep.id = m.executor_id
+		WHERE m.id = $1 AND m.task_id = $2
+		FOR UPDATE OF m
+	`, matchID, taskID).Scan(&executorID, &currentStatus, &ownerUserID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrMatchNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if ownerUserID != userID {
+		return ErrMatchForbidden
+	}
+	if currentStatus != string(model.MatchStatusInvited) {
+		return ErrMatchState
+	}
+
+	var nextStatus model.MatchStatus
+	switch decision {
+	case "accept":
+		nextStatus = model.MatchStatusAccepted
+	case "decline":
+		nextStatus = model.MatchStatusDeclined
+	default:
+		return fmt.Errorf("unsupported invitation decision %q", decision)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE matches SET status = $2 WHERE id = $1`, matchID, nextStatus); err != nil {
+		return err
+	}
+	if decision == "accept" && taskStatus == model.TaskStatusMatching {
+		if _, err := tx.Exec(ctx, `
+			UPDATE tasks SET status = 'IN_REVIEW', updated_at = NOW()
+			WHERE id = $1 AND status = 'MATCHING'
+		`, taskID); err != nil {
+			return err
+		}
+	}
+	if decision == "decline" && taskStatus == model.TaskStatusMatching {
+		var activeCount int
+		if err := tx.QueryRow(ctx, `
+			SELECT COUNT(*) FROM matches
+			WHERE task_id = $1 AND status IN ('INVITED', 'ACCEPTED')
+		`, taskID).Scan(&activeCount); err != nil {
+			return err
+		}
+		if activeCount == 0 {
+			if _, err := tx.Exec(ctx, `
+				UPDATE tasks SET status = 'PUBLISHED', updated_at = NOW()
+				WHERE id = $1 AND status = 'MATCHING'
+			`, taskID); err != nil {
+				return err
+			}
+		}
+	}
+	return tx.Commit(ctx)
+}
+
+func (r *MatchingRepository) AssignExecutor(ctx context.Context, taskID, customerID, matchID string) error {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	var ownerID string
+	var taskStatus model.TaskStatus
+	err = tx.QueryRow(ctx, `SELECT customer_id, status FROM tasks WHERE id = $1 FOR UPDATE`, taskID).Scan(&ownerID, &taskStatus)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrTaskNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if ownerID != customerID {
+		return ErrTaskForbidden
+	}
+	if taskStatus != model.TaskStatusInReview {
+		return ErrTaskState
+	}
+
+	var executorID string
+	var matchStatus string
+	err = tx.QueryRow(ctx, `
+		SELECT executor_id, status FROM matches
+		WHERE id = $1 AND task_id = $2
+		FOR UPDATE
+	`, matchID, taskID).Scan(&executorID, &matchStatus)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrMatchNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if matchStatus != string(model.MatchStatusAccepted) {
+		return ErrMatchState
+	}
+
+	if _, err := tx.Exec(ctx, `
+		UPDATE tasks
+		SET assigned_executor_id = $2, status = 'ASSIGNED', updated_at = NOW()
+		WHERE id = $1 AND status = 'IN_REVIEW'
+	`, taskID, executorID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE matches
+		SET status = CASE WHEN id = $2 THEN 'SELECTED' ELSE 'NOT_SELECTED' END
+		WHERE task_id = $1 AND status IN ('INVITED', 'ACCEPTED')
+	`, taskID, matchID); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 func (r *MatchingRepository) SaveMatches(ctx context.Context, taskID, customerID string, matches []*model.Match) error {

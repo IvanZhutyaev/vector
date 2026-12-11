@@ -57,6 +57,16 @@ type Match struct {
 	CreatedAt     time.Time       `json:"created_at"`
 }
 
+type MatchStatus string
+
+const (
+	MatchStatusInvited     MatchStatus = "INVITED"
+	MatchStatusAccepted    MatchStatus = "ACCEPTED"
+	MatchStatusDeclined    MatchStatus = "DECLINED"
+	MatchStatusSelected    MatchStatus = "SELECTED"
+	MatchStatusNotSelected MatchStatus = "NOT_SELECTED"
+)
+
 type MatchingResponse struct {
 	TaskID            string     `json:"task_id"`
 	TaskStatus        TaskStatus `json:"task_status"`

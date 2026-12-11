@@ -83,7 +83,7 @@ func (s *MatchingService) MatchTask(ctx context.Context, userID, taskID string) 
 		}, nil
 	}
 
-	candidates, err := s.matches.ListCandidates(ctx)
+	candidates, err := s.matches.ListCandidates(ctx, taskID)
 	if err != nil {
 		return nil, err
 	}
@@ -118,6 +118,29 @@ func (s *MatchingService) MatchTask(ctx context.Context, userID, taskID string) 
 		TaskID: task.ID, TaskStatus: model.TaskStatusMatching, Matches: results,
 		Message: "Созданы приглашения для наиболее релевантных исполнителей.",
 	}, nil
+}
+
+func (s *MatchingService) RespondToInvitation(ctx context.Context, userID, matchID, decision string) error {
+	if err := s.ensureExecutor(ctx, userID); err != nil {
+		return err
+	}
+	if decision != "accept" && decision != "decline" {
+		return fmt.Errorf("%w: decision must be accept or decline", ErrMatchingInvalid)
+	}
+	return s.matches.RespondToInvitation(ctx, userID, matchID, decision)
+}
+
+func (s *MatchingService) AssignExecutor(ctx context.Context, userID, taskID, matchID string) (*model.Task, error) {
+	if err := s.ensureCustomer(ctx, userID); err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(matchID) == "" {
+		return nil, fmt.Errorf("%w: match_id is required", ErrMatchingInvalid)
+	}
+	if err := s.matches.AssignExecutor(ctx, taskID, userID, matchID); err != nil {
+		return nil, err
+	}
+	return s.tasks.GetByID(ctx, taskID)
 }
 
 func (s *MatchingService) ListTaskMatches(ctx context.Context, userID, taskID string) ([]*model.Match, error) {

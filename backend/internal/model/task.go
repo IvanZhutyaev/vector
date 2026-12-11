@@ -22,6 +22,7 @@ type Task struct {
 	ID                 string          `json:"id" db:"id"`
 	CustomerID         string          `json:"customer_id" db:"customer_id"`
 	CompanyID          string          `json:"company_id" db:"company_id"`
+	AssignedExecutorID *string         `json:"assigned_executor_id,omitempty" db:"assigned_executor_id"`
 	Title              string          `json:"title" db:"title"`
 	Description        string          `json:"description" db:"description"`
 	Category           string          `json:"category,omitempty" db:"category"`

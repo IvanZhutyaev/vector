@@ -52,7 +52,7 @@ func (r *TaskRepository) GetByID(ctx context.Context, id string) (*model.Task, e
 		return nil, errors.New("database is unavailable")
 	}
 	task, err := scanTask(r.db.QueryRow(ctx, `
-		SELECT id, customer_id, company_id, title, description, category, industry,
+		SELECT id, customer_id, company_id, COALESCE(assigned_executor_id::text, ''), title, description, category, industry,
 		       required_skills, technologies, required_legal_forms, budget_min, budget_max, currency,
 		       deadline, complexity, kpi_data, status, created_at, updated_at
 		FROM tasks
@@ -83,7 +83,7 @@ func (r *TaskRepository) ListVisible(ctx context.Context, userID string, filter 
 		return nil, 0, err
 	}
 	rows, err := r.db.Query(ctx, `
-		SELECT id, customer_id, company_id, title, description, category, industry,
+		SELECT id, customer_id, company_id, COALESCE(assigned_executor_id::text, ''), title, description, category, industry,
 		       required_skills, technologies, required_legal_forms, budget_min, budget_max, currency,
 		       deadline, complexity, kpi_data, status, created_at, updated_at
 		FROM tasks
@@ -161,6 +161,20 @@ func (r *TaskRepository) Transition(ctx context.Context, id string, from, to mod
 	return nil
 }
 
+func (r *TaskRepository) CanExecutorView(ctx context.Context, taskID, userID string) (bool, error) {
+	var allowed bool
+	err := r.db.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1
+			FROM matches m
+			JOIN executor_profiles ep ON ep.id = m.executor_id
+			WHERE m.task_id = $1 AND ep.user_id = $2
+			  AND m.status IN ('INVITED', 'ACCEPTED', 'SELECTED')
+		)
+	`, taskID, userID).Scan(&allowed)
+	return allowed, err
+}
+
 type taskScanner interface {
 	Scan(dest ...any) error
 }
@@ -168,13 +182,17 @@ type taskScanner interface {
 func scanTask(row taskScanner) (*model.Task, error) {
 	task := &model.Task{}
 	var kpiData []byte
+	var assignedExecutorID string
 	err := row.Scan(
-		&task.ID, &task.CustomerID, &task.CompanyID, &task.Title, &task.Description, &task.Category, &task.Industry,
+		&task.ID, &task.CustomerID, &task.CompanyID, &assignedExecutorID, &task.Title, &task.Description, &task.Category, &task.Industry,
 		&task.RequiredSkills, &task.Technologies, &task.RequiredLegalForms, &task.BudgetMin, &task.BudgetMax, &task.Currency,
 		&task.Deadline, &task.Complexity, &kpiData, &task.Status, &task.CreatedAt, &task.UpdatedAt,
 	)
 	if err != nil {
 		return nil, err
+	}
+	if assignedExecutorID != "" {
+		task.AssignedExecutorID = &assignedExecutorID
 	}
 	task.KPIData = append(json.RawMessage(nil), kpiData...)
 	return task, nil
