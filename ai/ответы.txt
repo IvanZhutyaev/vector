@@ -1,0 +1,283 @@
+Request URL
+http://localhost:8000/api/v1/diagnostics/chat
+Server response
+Code	Details
+200	
+Response body
+Download
+{
+  "next_question": "Есть ли у вас конфиденциальные данные клиентов, которые нельзя передавать третьим лицам?",
+  "is_ready_to_complete": false
+}
+Response headers
+ access-control-allow-credentials: true 
+ access-control-allow-origin: * 
+ content-length: 212 
+ content-type: application/json 
+ date: Fri,11 Dec 2026 18:57:05 GMT 
+ server: uvicorn 
+Responses
+Code	Description	Links
+200	
+Successful Response
+
+Media type
+
+application/json
+Controls Accept header.
+Example Value
+Schema
+{
+  "next_question": "string",
+  "is_ready_to_complete": true
+}
+No links
+422	
+Validation Error
+
+Media type
+
+application/json
+Example Value
+Schema
+{
+  "detail": [
+    {
+      "loc": [
+        "string",
+        0
+      ],
+      "msg": "string",
+      "type": "string"
+    }
+  ]
+}
+
+
+
+
+
+
+
+
+Request URL
+http://localhost:8000/api/v1/diagnostics/complete
+Server response
+Code	Details
+200	
+Response body
+Download
+{
+  "business_summary": "Сеть кафе, 3 заведения, 25 сотрудников",
+  "problem_description": "Сотрудники тратят много времени на обработку отзывов",
+  "current_process": "Ручная обработка сообщений",
+  "problem_causes": "Большой поток обращений",
+  "recommended_solution": "Внедрение ИИ-ассистента",
+  "ai_applicability": "Высокая",
+  "technology_suggestions": [
+    "LLM",
+    "Чат-бот"
+  ],
+  "expected_outcomes": "Снижение нагрузки, ускорение ответов",
+  "kpi": [
+    "Среднее время ответа",
+    "Доля автоматизированных ответов"
+  ],
+  "economic_estimate": {
+    "saving_time_hours": "50 часов/мес",
+    "saving_money": "30000 руб/мес",
+    "payback_period": "3 месяца"
+  },
+  "risks": [
+    "Сопротивление персонала"
+  ],
+  "required_data": [
+    "История переписок",
+    "База знаний"
+  ],
+  "complexity": "Средняя",
+  "missing_information": [
+    "Бюджет"
+  ],
+  "confidence": "Высокая",
+  "draft_task": "## Задача\nРазработать Telegram-бота на базе GigaChat.\n\n## Требования к исполнителю\n- Юридический статус: только ИП, Самозанятый или ООО\n- NDA: обязателен (работа с базой клиентов)\n- Минимальный Trust Score: 70",
+  "executor_requirements": {
+    "legal_entity": "Только ИП/Самозанятые/ООО",
+    "nda_required": true,
+    "confidentiality_notes": "Персональные данные клиентов кафе",
+    "min_trust_score": 70
+  }
+}
+Response headers
+ access-control-allow-credentials: true 
+ access-control-allow-origin: * 
+ content-length: 1661 
+ content-type: application/json 
+ date: Fri,11 Dec 2026 19:03:59 GMT 
+ server: uvicorn 
+Responses
+Code	Description	Links
+200	
+Successful Response
+
+Media type
+
+application/json
+Controls Accept header.
+Example Value
+Schema
+{
+  "business_summary": "string",
+  "problem_description": "string",
+  "current_process": "string",
+  "problem_causes": "string",
+  "recommended_solution": "string",
+  "ai_applicability": "string",
+  "technology_suggestions": [
+    "string"
+  ],
+  "expected_outcomes": "string",
+  "kpi": [
+    "string"
+  ],
+  "economic_estimate": {
+    "saving_time_hours": "string",
+    "saving_money": "string",
+    "payback_period": "string"
+  },
+  "risks": [
+    "string"
+  ],
+  "required_data": [
+    "string"
+  ],
+  "complexity": "string",
+  "missing_information": [
+    "string"
+  ],
+  "confidence": "string",
+  "draft_task": "string",
+  "executor_requirements": {
+    "legal_entity": "string",
+    "nda_required": true,
+    "confidentiality_notes": "string",
+    "min_trust_score": 50
+  }
+}
+No links
+422	
+Validation Error
+
+Media type
+
+application/json
+Example Value
+Schema
+{
+  "detail": [
+    {
+      "loc": [
+        "string",
+        0
+      ],
+      "msg": "string",
+      "type": "string"
+    }
+  ]
+}
+
+
+
+
+
+
+
+
+
+
+Request URL
+http://localhost:8000/api/v1/match
+Server response
+Code	Details
+200	
+Response body
+Download
+{
+  "matches": [
+    {
+      "name": "ООО 'НейроЛаб'",
+      "legal_status": "ООО",
+      "trust_score": 98,
+      "match_score": 95,
+      "match_reason": "Подтвержденный опыт работы с NDA. Внедряли аналогичные решения для ритейла.",
+      "team_format": "Соло"
+    },
+    {
+      "name": "Иван (ИП)",
+      "legal_status": "ИП",
+      "trust_score": 85,
+      "match_score": 88,
+      "match_reason": "Специализируется на чат-ботах. Готов подписать NDA.",
+      "team_format": "Соло"
+    },
+    {
+      "name": "Команда 'Стажеры+' (Самозанятые)",
+      "legal_status": "Самозанятые",
+      "trust_score": 60,
+      "match_score": 75,
+      "match_reason": "Оптимальное решение под ваш бюджет. Работают под контролем опытного наставника.",
+      "team_format": "Начинающий + Наставник"
+    }
+  ]
+}
+Response headers
+ access-control-allow-credentials: true 
+ access-control-allow-origin: * 
+ content-length: 870 
+ content-type: application/json 
+ date: Fri,11 Dec 2026 19:05:15 GMT 
+ server: uvicorn 
+Responses
+Code	Description	Links
+200	
+Successful Response
+
+Media type
+
+application/json
+Controls Accept header.
+Example Value
+Schema
+{
+  "matches": [
+    {
+      "name": "string",
+      "legal_status": "string",
+      "trust_score": 0,
+      "match_score": 0,
+      "match_reason": "string",
+      "team_format": "string"
+    }
+  ]
+}
+No links
+422	
+Validation Error
+
+Media type
+
+application/json
+Example Value
+Schema
+{
+  "detail": [
+    {
+      "loc": [
+        "string",
+        0
+      ],
+      "msg": "string",
+      "type": "string"
+    }
+  ]
+}

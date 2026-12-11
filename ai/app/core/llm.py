@@ -14,6 +14,7 @@ _token_cache = {"token": None, "expires_at": 0}
 def get_access_token():
     if _token_cache["token"] and time.time() < _token_cache["expires_at"]:
         return _token_cache["token"]
+    
     url = "https://ngw.devices.sberbank.ru:9443/api/v2/oauth"
     payload = f"scope={settings.GIGACHAT_SCOPE}"
     headers = {
@@ -22,9 +23,11 @@ def get_access_token():
         'RqUID': str(uuid.uuid4()),
         'Authorization': f"Basic {settings.GIGACHAT_AUTH_KEY}"
     }
+    
     response = requests.post(url, headers=headers, data=payload, verify=False, timeout=10)
     response.raise_for_status()
     data = response.json()
+    
     _token_cache["token"] = data['access_token']
     _token_cache["expires_at"] = time.time() + 1700
     return data['access_token']
@@ -32,6 +35,7 @@ def get_access_token():
 def ask_llm(prompt: str) -> str:
     if settings.USE_MOCK == 1:
         return get_mock_response(prompt)
+    
     try:
         token = get_access_token()
         client = OpenAI(api_key=token, base_url="https://api.giga.chat/v1")
@@ -73,7 +77,7 @@ def get_mock_response(prompt: str) -> str:
                     "legal_status": "Самозанятые",
                     "trust_score": 60,
                     "match_score": 75,
-                    "match_reason": "Оптимальное решение под ваш бюджет. Работают под контролем опытного наставника (500+ проектов).",
+                    "match_reason": "Оптимальное решение под ваш бюджет. Работают под контролем опытного наставника.",
                     "team_format": "Начинающий + Наставник"
                 }
             ]
@@ -101,9 +105,13 @@ def get_mock_response(prompt: str) -> str:
             "complexity": "Средняя",
             "missing_information": ["Бюджет"],
             "confidence": "Высокая",
-            "draft_task": "Разработать Telegram-бота на базе GigaChat.",
-            "nda_required": True,
-            "legal_entity_requirement": "Только ИП или ООО (работа с базой клиентов)"
+            "draft_task": "## Задача\nРазработать Telegram-бота на базе GigaChat.\n\n## Требования к исполнителю\n- Юридический статус: только ИП, Самозанятый или ООО\n- NDA: обязателен (работа с базой клиентов)\n- Минимальный Trust Score: 70",
+            "executor_requirements": {
+                "legal_entity": "Только ИП/Самозанятые/ООО",
+                "nda_required": True,
+                "confidentiality_notes": "Персональные данные клиентов кафе",
+                "min_trust_score": 70
+            }
         }
         return json.dumps(mock_data, ensure_ascii=False)
     

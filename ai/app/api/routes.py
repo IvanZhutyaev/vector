@@ -31,24 +31,26 @@ async def complete_diagnostic(request: DiagnosticChatRequest):
 
 @router.post("/match", response_model=MatchResponse)
 async def match_executors(request: MatchRequest):
-    # В реальности здесь мы бы делали запрос в Go-бэкенд за списком исполнителей.
-    # Но для хакатона используем мок-данные прямо тут.
     executors_mock = [
         {"name": "ООО 'НейроЛаб'", "legal_status": "ООО", "skills": ["LLM", "Python"], "nda": True},
         {"name": "Иван (ИП)", "legal_status": "ИП", "skills": ["Чат-боты"], "nda": True},
         {"name": "Команда 'Стажеры+'", "legal_status": "Самозанятые", "skills": ["Боты"], "nda": False, "mentor": True},
-        {"name": "Петя (Физлицо)", "legal_status": "Физлицо", "skills": ["Вайбкодинг"], "nda": False} # Наш фильтр его отсеет
+        {"name": "Петя (Физлицо)", "legal_status": "Физлицо", "skills": ["Вайбкодинг"], "nda": False}
     ]
+    
+    # Передаем всю структуру требований в виде строки
+    req_str = json.dumps(request.executor_requirements.model_dump(), ensure_ascii=False)
     
     prompt = MATCHING_PROMPT.format(
         draft_task=request.draft_task,
         budget=request.budget,
-        requires_nda=request.requires_nda,
+        requirements=req_str,
         executors_json=json.dumps(executors_mock, ensure_ascii=False)
     )
     
     raw_json = ask_llm(prompt).replace("```json", "").replace("```", "").strip()
     try:
         return MatchResponse.model_validate_json(raw_json)
-    except Exception:
+    except Exception as e:
+        print(f"[Match JSON Error] {e}")
         raise HTTPException(status_code=500, detail="Ошибка матчинга")

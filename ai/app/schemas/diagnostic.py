@@ -3,7 +3,7 @@ from typing import List, Optional
 
 class ChatMessage(BaseModel):
     role: str = Field(description="'user' или 'assistant'")
-    content: str = Field(..., max_length=2000, description="Текст сообщения")
+    content: str = Field(..., max_length=2000)
 
 class DiagnosticChatRequest(BaseModel):
     history: conlist(ChatMessage, max_length=20)
@@ -18,7 +18,13 @@ class EconomicEstimate(BaseModel):
     saving_money: Optional[str] = None
     payback_period: Optional[str] = None
 
-# Обновленный отчет с учетом инсайтов
+# --- НОВАЯ СТРУКТУРА ---
+class ExecutorRequirements(BaseModel):
+    legal_entity: str = Field(description="Только ИП, Самозанятые, ООО")
+    nda_required: bool = Field(description="Нужен ли NDA")
+    confidentiality_notes: Optional[str] = Field(default=None, description="Какие данные защищаем")
+    min_trust_score: int = Field(default=50, description="Минимальный рейтинг доверия")
+
 class DiagnosticResult(BaseModel):
     business_summary: str
     problem_description: str
@@ -35,25 +41,26 @@ class DiagnosticResult(BaseModel):
     complexity: str
     missing_information: List[str]
     confidence: str
-    draft_task: str
     
-    # НОВЫЕ ПОЛЯ ПО ИНСАЙТАМ:
-    nda_required: bool = Field(description="Требуется ли NDA (защита данных)")
-    legal_entity_requirement: str = Field(description="Требования к юрлицу исполнителя (ИП, Самозанятый, ООО)")
+    # Текст для людей (внутри него тоже будут требования)
+    draft_task: str 
+    
+    # Структура для алгоритма матчинга
+    executor_requirements: ExecutorRequirements
 
-# --- НОВЫЕ СХЕМЫ ДЛЯ МАТЧИНГА (ТОП-3) ---
+# --- Обновляем запрос для матчинга ---
 class MatchRequest(BaseModel):
     draft_task: str
     budget: Optional[str] = Field(default="Не указан")
-    requires_nda: bool = Field(default=False)
+    executor_requirements: ExecutorRequirements # Передаем весь объект
 
 class MatchedExecutor(BaseModel):
     name: str
-    legal_status: str = Field(description="ИП, Самозанятый или ООО")
-    trust_score: int = Field(description="Оценка надежности от 0 до 100")
-    match_score: int = Field(description="Релевантность задаче от 0 до 100")
-    match_reason: str = Field(description="Почему платформа рекомендует этого исполнителя")
-    team_format: str = Field(description="Соло или 'Начинающий + Наставник'")
+    legal_status: str
+    trust_score: int
+    match_score: int
+    match_reason: str
+    team_format: str
 
 class MatchResponse(BaseModel):
     matches: List[MatchedExecutor]
