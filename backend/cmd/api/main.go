@@ -14,7 +14,10 @@ import (
 	"github.com/IvanZhutyaev/vector/backend/internal/config"
 	"github.com/IvanZhutyaev/vector/backend/internal/db"
 	"github.com/IvanZhutyaev/vector/backend/internal/handler"
+	"github.com/IvanZhutyaev/vector/backend/internal/middleware"
 	"github.com/IvanZhutyaev/vector/backend/internal/migrate"
+	"github.com/IvanZhutyaev/vector/backend/internal/repository"
+	"github.com/IvanZhutyaev/vector/backend/internal/service"
 )
 
 func main() {
@@ -37,12 +40,61 @@ func main() {
 	}
 
 	client := aiclient.New(cfg.AIBaseURL)
+
+	// Репозитории
+	userRepo := repository.NewUserRepository(database.Pool)
+	companyRepo := repository.NewCompanyRepository(database.Pool)
+	executorRepo := repository.NewExecutorRepository(database.Pool)
+
+	// Сервисы
+	jwtSecret := os.Getenv("JWT_SECRET")
+	if jwtSecret == "" {
+		jwtSecret = "dev-secret-change-me"
+		slog.Warn("using default JWT_SECRET, set JWT_SECRET env var")
+	}
+	authService := service.NewAuthService(userRepo, jwtSecret, 15*time.Minute, 7*24*time.Hour)
+	companyService := service.NewCompanyService(companyRepo)
+	executorService := service.NewExecutorService(executorRepo)
+
+	// Хендлеры
+	authHandler := handler.NewAuthHandler(authService)
+	companyHandler := handler.NewCompanyHandler(companyService)
+	executorHandler := handler.NewExecutorHandler(executorService)
+
+	// Middleware
+	authMiddleware := middleware.Auth([]byte(jwtSecret))
+
 	health := handler.NewHealth(client, database)
 
 	mux := http.NewServeMux()
+
+	// Публичные health (без изменений)
 	mux.HandleFunc("GET /health", health.Backend)
 	mux.HandleFunc("GET /health/dependencies", health.Dependencies)
 	mux.HandleFunc("GET /health/ready", health.Ready)
+
+	// Публичные auth
+	mux.HandleFunc("POST /api/v1/auth/register", authHandler.Register)
+	mux.HandleFunc("POST /api/v1/auth/login", authHandler.Login)
+	mux.HandleFunc("POST /api/v1/auth/refresh", authHandler.Refresh)
+	mux.HandleFunc("POST /api/v1/auth/logout", authHandler.Logout)
+
+	// Защищённые auth
+	mux.Handle("GET /api/v1/auth/me", authMiddleware(http.HandlerFunc(authHandler.Me)))
+
+	// Компании
+	mux.Handle("POST /api/v1/companies", authMiddleware(http.HandlerFunc(companyHandler.Create)))
+	mux.HandleFunc("GET /api/v1/companies", companyHandler.List)
+	mux.HandleFunc("GET /api/v1/companies/{id}", companyHandler.GetByID)
+	mux.Handle("GET /api/v1/companies/me", authMiddleware(http.HandlerFunc(companyHandler.GetMy)))
+	mux.Handle("PATCH /api/v1/companies/{id}", authMiddleware(http.HandlerFunc(companyHandler.Update)))
+
+	// Исполнители
+	mux.Handle("POST /api/v1/executors/profile", authMiddleware(http.HandlerFunc(executorHandler.Create)))
+	mux.HandleFunc("GET /api/v1/executors", executorHandler.List)
+	mux.HandleFunc("GET /api/v1/executors/{id}", executorHandler.GetByID)
+	mux.Handle("GET /api/v1/executors/me", authMiddleware(http.HandlerFunc(executorHandler.GetMe)))
+	mux.Handle("PATCH /api/v1/executors/profile/{id}", authMiddleware(http.HandlerFunc(executorHandler.Update)))
 
 	server := &http.Server{
 		Addr:              ":" + cfg.Port,
@@ -73,9 +125,6 @@ func main() {
 	if err := server.Shutdown(ctx); err != nil {
 		logger.Error("shutdown", "err", err)
 		os.Exit(1)
-	}
-	if database != nil {
-		database.Close()
 	}
 }
 

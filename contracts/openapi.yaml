@@ -1,12 +1,10 @@
 openapi: 3.0.3
 info:
   title: Вектор API
-  version: 0.0.1
+  version: 0.1.0
   description: >
     Публичный контракт между frontend и Go Backend.
-    Сейчас описаны только проверочные endpoint каркаса.
-    Маршруты анализа бизнес-процессов здесь намеренно отсутствуют:
-    их утверждают после полного кейса хакатона.
+    Версия 0.1.0: авторизация, компании, профили исполнителей.
 servers:
   - url: http://localhost:8080
 paths:
@@ -43,14 +41,11 @@ paths:
                   status: ok
                   service: ai
         "503":
-          description: AI-компонент недоступен или вернул неожиданный ответ
+          description: AI-компонент недоступен
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/DependencyHealth"
-              example:
-                status: unavailable
-                error: ai core is unreachable
   /health/ready:
     get:
       operationId: getReady
@@ -63,25 +58,231 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Envelope"
-              example:
-                success: true
-                data:
-                  status: ok
-                  service: postgres
-                error: null
         "503":
           description: Postgres недоступен
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Envelope"
-              example:
-                success: false
-                data: null
-                error:
-                  code: DB_UNAVAILABLE
-                  message: postgres is not reachable
-                  details: null
+  /api/v1/auth/register:
+    post:
+      operationId: authRegister
+      summary: Регистрация пользователя
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+      responses:
+        "201":
+          description: Пользователь создан
+        "400":
+          description: Ошибка валидации
+        "409":
+          description: Email занят
+  /api/v1/auth/login:
+    post:
+      operationId: authLogin
+      summary: Вход пользователя
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Успешный вход
+        "401":
+          description: Неверные учётные данные
+  /api/v1/auth/refresh:
+    post:
+      operationId: authRefresh
+      summary: Обновление access-токена
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RefreshRequest"
+      responses:
+        "200":
+          description: Новая пара токенов
+        "401":
+          description: Недействительный refresh-токен
+  /api/v1/auth/logout:
+    post:
+      operationId: authLogout
+      summary: Выход
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RefreshRequest"
+      responses:
+        "200":
+          description: Токен отозван
+  /api/v1/auth/me:
+    get:
+      operationId: authMe
+      summary: Текущий пользователь
+      tags: [auth]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Данные пользователя
+        "401":
+          description: Не авторизован
+  /api/v1/companies:
+    get:
+      operationId: listCompanies
+      summary: Список компаний
+      tags: [companies]
+      parameters:
+        - in: query
+          name: limit
+          schema: { type: integer, default: 20 }
+        - in: query
+          name: offset
+          schema: { type: integer, default: 0 }
+      responses:
+        "200":
+          description: Список компаний
+    post:
+      operationId: createCompany
+      summary: Создать компанию
+      tags: [companies]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCompanyRequest"
+      responses:
+        "201":
+          description: Компания создана
+  /api/v1/companies/{id}:
+    get:
+      operationId: getCompany
+      summary: Компания по ID
+      tags: [companies]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Компания
+        "404":
+          description: Не найдена
+    patch:
+      operationId: updateCompany
+      summary: Обновить компанию
+      tags: [companies]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCompanyRequest"
+      responses:
+        "200":
+          description: Обновлено
+        "403":
+          description: Не ваша компания
+  /api/v1/companies/me:
+    get:
+      operationId: getMyCompany
+      summary: Моя компания
+      tags: [companies]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Компания пользователя
+  /api/v1/executors:
+    get:
+      operationId: listExecutors
+      summary: Список исполнителей
+      tags: [executors]
+      responses:
+        "200":
+          description: Список профилей
+  /api/v1/executors/{id}:
+    get:
+      operationId: getExecutor
+      summary: Профиль исполнителя
+      tags: [executors]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Профиль
+  /api/v1/executors/me:
+    get:
+      operationId: getMyExecutorProfile
+      summary: Мой профиль исполнителя
+      tags: [executors]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Мой профиль
+    post:
+      operationId: createExecutorProfile
+      summary: Создать профиль исполнителя
+      tags: [executors]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateExecutorProfileRequest"
+      responses:
+        "201":
+          description: Профиль создан
+    patch:
+      operationId: updateExecutorProfile
+      summary: Обновить профиль исполнителя
+      tags: [executors]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateExecutorProfileRequest"
+      responses:
+        "200":
+          description: Обновлено
 components:
   schemas:
     HealthStatus:
@@ -133,3 +334,102 @@ components:
         details:
           type: object
           nullable: true
+    RegisterRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          example: user@example.com
+        password:
+          type: string
+          format: password
+          example: secret123
+        first_name:
+          type: string
+          example: Иван
+        last_name:
+          type: string
+          example: Петров
+        role:
+          type: string
+          example: customer
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+    RefreshRequest:
+      type: object
+      required: [refresh_token]
+      properties:
+        refresh_token:
+          type: string
+    CreateCompanyRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+        industry:
+          type: string
+        description:
+          type: string
+        employee_count:
+          type: integer
+        website:
+          type: string
+    UpdateCompanyRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        industry:
+          type: string
+        description:
+          type: string
+        employee_count:
+          type: integer
+        website:
+          type: string
+    CreateExecutorProfileRequest:
+      type: object
+      properties:
+        headline:
+          type: string
+        description:
+          type: string
+        experience_years:
+          type: integer
+        specialization:
+          type: string
+        hourly_rate:
+          type: number
+        availability:
+          type: string
+    UpdateExecutorProfileRequest:
+      type: object
+      properties:
+        headline:
+          type: string
+        description:
+          type: string
+        experience_years:
+          type: integer
+        specialization:
+          type: string
+        hourly_rate:
+          type: number
+        availability:
+          type: string
+securitySchemes:
+  bearerAuth:
+    type: http
+    scheme: bearer
+    format: JWT

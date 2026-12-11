@@ -26,7 +26,7 @@ func ApplyMigrations(ctx context.Context, pool *pgxpool.Pool) error {
 		return err
 	}
 
-	entries, err := migrationFS.ReadDir(".")
+	entries, err := migrationFS.ReadDir("migrations")
 	if err != nil {
 		return err
 	}
