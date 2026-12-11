@@ -1,22 +1,29 @@
 from fastapi import FastAPI
-
-from app.core.config import get_settings
-
-settings = get_settings()
+from fastapi.middleware.cors import CORSMiddleware
+from app.api.routes import router
+from app.core.config import settings
+import uvicorn
 
 app = FastAPI(
-    title="Вектор AI Core",
-    version="0.0.1",
-    description="Внутренний AI-компонент. В каркасе доступна только проверка живости.",
+    title="Vector AI Core",
+    description="Сервис AI-диагностики и матчинга",
+    version="1.0.0"
 )
 
+# Разрешаем CORS для фронтенда
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"], # Для хакатона можно всё
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.include_router(router, prefix="/api/v1")
 
 @app.get("/health")
-def health() -> dict[str, str]:
-    return {"status": "ok", "service": "ai"}
-
+def health_check():
+    return {"status": "ok", "service": "ai-core"}
 
 if __name__ == "__main__":
-    import uvicorn
-
-    uvicorn.run(app, host="0.0.0.0", port=settings.port)
+    uvicorn.run("app.main:app", host=settings.AI_HOST, port=settings.AI_PORT, reload=True)

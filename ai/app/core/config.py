@@ -1,23 +1,18 @@
-import os
-from dataclasses import dataclass
-from pathlib import Path
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from dotenv import load_dotenv
+class Settings(BaseSettings):
+    # По умолчанию порт 8000, как в README
+    AI_PORT: int = 8000
+    AI_HOST: str = "0.0.0.0"
+    
+    # Настройки GigaChat
+    GIGACHAT_AUTH_KEY: str = ""
+    GIGACHAT_SCOPE: str = "GIGACHAT_API_PERS"
+    
+    # Переключатель Mock-режима (1 - включен, 0 - выключен)
+    USE_MOCK: int = 0
 
+    # Читаем из корневого .env (так как запуск идет из корня проекта)
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
-@dataclass(frozen=True)
-class Settings:
-    port: int
-
-
-def get_settings() -> Settings:
-    _load_env_files()
-    return Settings(port=int(os.getenv("AI_PORT", "8000")))
-
-
-def _load_env_files() -> None:
-    current = Path.cwd()
-    for directory in (current, *current.parents):
-        env_file = directory / ".env"
-        if env_file.is_file():
-            load_dotenv(env_file, override=False)
+settings = Settings()
