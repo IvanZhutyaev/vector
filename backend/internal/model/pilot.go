@@ -38,6 +38,7 @@ type Pilot struct {
 	SubmittedAt             *time.Time      `json:"submitted_at,omitempty"`
 	DecidedAt               *time.Time      `json:"decided_at,omitempty"`
 	DeadlineExceptionReason string          `json:"deadline_exception_reason,omitempty"`
+	NDAAccepted             bool            `json:"nda_accepted"`
 	SimulatedEscrow         SimulatedEscrow `json:"simulated_escrow"`
 }
 
@@ -69,4 +70,5 @@ type PilotDecisionInput struct {
 	Decision                string `json:"decision"`
 	Note                    string `json:"note,omitempty"`
 	DeadlineExceptionReason string `json:"deadline_exception_reason,omitempty"`
+	NDAAccepted             bool   `json:"nda_accepted,omitempty"`
 }

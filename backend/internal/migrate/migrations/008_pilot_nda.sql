@@ -1,0 +1,5 @@
+ALTER TABLE pilots
+    ADD COLUMN nda_accepted BOOLEAN NOT NULL DEFAULT FALSE;
+
+-- DOWN
+ALTER TABLE pilots DROP COLUMN IF EXISTS nda_accepted;

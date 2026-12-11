@@ -105,7 +105,7 @@ func (r *PilotRepository) GetByTask(ctx context.Context, userID, taskID string) 
 	pilot, err := scanPilot(r.db.QueryRow(ctx, `
 		SELECT p.id, p.task_id, p.executor_id, p.status, p.kpi_snapshot, p.results,
 		       p.customer_note, p.agreed_amount::float8, p.currency, p.created_at, p.updated_at,
-		       p.submitted_at, p.decided_at, p.deadline_exception_reason,
+		       p.submitted_at, p.decided_at, p.deadline_exception_reason, p.nda_accepted,
 		       e.id, e.amount::float8, e.currency, e.status, e.created_at, e.updated_at
 		FROM pilots p
 		JOIN simulated_escrows e ON e.pilot_id = p.id
@@ -123,7 +123,7 @@ func (r *PilotRepository) GetByID(ctx context.Context, userID, pilotID string) (
 	pilot, err := scanPilot(r.db.QueryRow(ctx, `
 		SELECT p.id, p.task_id, p.executor_id, p.status, p.kpi_snapshot, p.results,
 		       p.customer_note, p.agreed_amount::float8, p.currency, p.created_at, p.updated_at,
-		       p.submitted_at, p.decided_at, p.deadline_exception_reason,
+		       p.submitted_at, p.decided_at, p.deadline_exception_reason, p.nda_accepted,
 		       e.id, e.amount::float8, e.currency, e.status, e.created_at, e.updated_at
 		FROM pilots p
 		JOIN simulated_escrows e ON e.pilot_id = p.id
@@ -193,7 +193,7 @@ func (r *PilotRepository) Submit(ctx context.Context, userID, pilotID string, re
 	return tx.Commit(ctx)
 }
 
-func (r *PilotRepository) Decide(ctx context.Context, customerID, pilotID, decision, note, deadlineExceptionReason string) error {
+func (r *PilotRepository) Decide(ctx context.Context, customerID, pilotID, decision, note, deadlineExceptionReason string, ndAAccepted bool) error {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
 		return err
@@ -242,9 +242,10 @@ func (r *PilotRepository) Decide(ctx context.Context, customerID, pilotID, decis
 			UPDATE pilots
 			SET status = 'ACCEPTED', deadline_exception_reason = $2,
 			    customer_note = CASE WHEN $3 <> '' THEN $3 ELSE customer_note END,
+			    nda_accepted = $4,
 			    decided_at = NOW(), updated_at = NOW()
 			WHERE id = $1
-		`, pilotID, deadlineExceptionReason, note); err != nil {
+		`, pilotID, deadlineExceptionReason, note, ndAAccepted); err != nil {
 			return err
 		}
 		if err := updateEscrowStatus(ctx, tx, pilotID, model.SimulatedEscrowReleased); err != nil {
@@ -322,7 +323,7 @@ func scanPilot(row pilotScanner) (*model.Pilot, error) {
 	err := row.Scan(
 		&pilot.ID, &pilot.TaskID, &pilot.ExecutorID, &pilot.Status, &snapshot, &results,
 		&pilot.CustomerNote, &pilot.AgreedAmount, &pilot.Currency, &pilot.CreatedAt, &pilot.UpdatedAt,
-		&pilot.SubmittedAt, &pilot.DecidedAt, &pilot.DeadlineExceptionReason,
+		&pilot.SubmittedAt, &pilot.DecidedAt, &pilot.DeadlineExceptionReason, &pilot.NDAAccepted,
 		&pilot.SimulatedEscrow.ID, &pilot.SimulatedEscrow.Amount, &pilot.SimulatedEscrow.Currency,
 		&pilot.SimulatedEscrow.Status, &pilot.SimulatedEscrow.CreatedAt, &pilot.SimulatedEscrow.UpdatedAt,
 	)

@@ -56,9 +56,76 @@ export type ApiMatch = {
     trust_score?: number
   }
 }
+export type ApiKPI = {
+  name: string
+  description?: string
+  unit?: string
+  baseline?: number | null
+  target?: number | null
+  direction?: string
+  measurement_method?: string
+}
+export type ApiKPIResult = {
+  name: string
+  actual_value: number | null
+  notes?: string
+}
+export type ApiPilot = {
+  id: string
+  task_id: string
+  executor_id: string
+  status: string
+  kpi_snapshot: ApiKPI[]
+  results?: ApiKPIResult[]
+  customer_note?: string
+  agreed_amount: number
+  currency: string
+  submitted_at?: string | null
+  decided_at?: string | null
+  deadline_exception_reason?: string
+  nda_accepted?: boolean
+  simulated_escrow: {
+    amount: number
+    currency: string
+    status: string
+    simulated: boolean
+  }
+}
+export type ApiTrustScore = {
+  score: number | null
+  status: string
+  data_coverage: number
+  available_criteria_count: number
+  confirmed_pilot_count: number
+  criteria: Array<{
+    name: string
+    weight: number
+    score: number | null
+    sample_size: number
+    status: string
+  }>
+}
+export type ApiExecutorProfile = {
+  id: string
+  user_id: string
+  headline?: string
+  description?: string
+  experience_years?: number
+  specialization?: string
+  hourly_rate?: number
+  availability?: string
+  legal_form?: string
+  legal_verification_status?: string
+  verification_status?: string
+  confirmed_pilot_count?: number
+  trust_score?: number | null
+  trust_rating?: ApiTrustScore
+}
 export type ApiDiagnostic = {
   id: string
   status: string
+  ai_source?: string
+  result_data?: Record<string, any>
   task_draft?: {
     title: string
     problem_description: string
@@ -196,7 +263,7 @@ export const platformApi = {
     apiRequest<ApiPayload>(`/companies/${id}`, { method: 'PATCH', body: json(data) }),
   createExecutorProfile: (data: ApiPayload) =>
     apiRequest<ApiPayload>('/executors/profile', { method: 'POST', body: json(data) }),
-  getExecutorProfile: (id: string) => apiRequest<ApiPayload>(`/executors/${id}`),
+  getExecutorProfile: (id: string) => apiRequest<ApiExecutorProfile>(`/executors/${id}`),
   updateExecutorProfile: (id: string, data: ApiPayload) =>
     apiRequest<ApiPayload>(`/executors/profile/${id}`, { method: 'PATCH', body: json(data) }),
   listSkills: () => apiRequest<ApiSkill[]>('/skills'),
@@ -211,6 +278,8 @@ export const platformApi = {
     }),
   completeDiagnostic: (id: string) =>
     apiRequest<ApiDiagnostic>(`/diagnostics/${id}/complete`, { method: 'POST' }),
+  updateTaskDraft: (id: string, draft: ApiPayload) =>
+    apiRequest<ApiDiagnostic>(`/diagnostics/${id}/task-draft`, { method: 'PATCH', body: json(draft) }),
   diagnosticResult: (id: string) =>
     apiRequest<{ result: ApiPayload; task_draft: ApiDiagnostic['task_draft']; ai_source: string }>(
       `/diagnostics/${id}/result`,
@@ -230,7 +299,7 @@ export const platformApi = {
       method: 'POST',
       body: json({ agreed_amount: agreedAmount }),
     }),
-  getTaskPilot: (taskId: string) => apiRequest(`/tasks/${taskId}/pilot`),
+  getTaskPilot: (taskId: string) => apiRequest<ApiPilot>(`/tasks/${taskId}/pilot`),
   submitPilot: (pilotId: string, results: Array<Record<string, unknown>>) =>
     apiRequest(`/pilots/${pilotId}/submit`, { method: 'POST', body: json({ results }) }),
   decidePilot: (pilotId: string, decision: ApiPayload) =>

@@ -1240,6 +1240,13 @@ components:
           type: string
           enum: [CUSTOMER_DELAY, SCOPE_CHANGE]
           description: При accept отмечает, что просрочка вызвана задержкой заказчика или согласованным изменением требований. Без поля действует NONE.
+        nda_accepted:
+          type: boolean
+          description: Признак принятия условий конфиденциальности (NDA) сторонами
+        deadline_exception_reason_full:
+          type: string
+          enum: [NONE, CUSTOMER_DELAY, SCOPE_CHANGE, UNRECORDED]
+          description: Полная причина исключения срока; UNRECORDED используется для исторических принятых пилотов.
     PilotStatus:
       type: string
       enum: [ACTIVE, SUBMITTED, REVISION_REQUESTED, ACCEPTED, CANCELLED]

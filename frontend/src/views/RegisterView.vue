@@ -105,7 +105,7 @@ async function finish() {
         workspace.executorProfileId = String(executor.id)
       }
       await platformApi.replaceMySkills(selectedSkills.map(skill => ({
-        skill_id: skill.id,
+        skill_id: skill.skill_id,
         proficiency_level: 3,
       })))
     }

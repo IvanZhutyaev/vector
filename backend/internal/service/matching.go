@@ -127,6 +127,7 @@ func (s *MatchingService) MatchTask(ctx context.Context, userID, taskID string) 
 	if err := s.matches.SaveMatches(ctx, task.ID, userID, toSave); err != nil {
 		return nil, err
 	}
+
 	results, err := s.matches.ListForTask(ctx, task.ID)
 	if err != nil {
 		return nil, err
