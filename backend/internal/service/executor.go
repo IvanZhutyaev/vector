@@ -71,6 +71,21 @@ func (s *ExecutorService) Update(ctx context.Context, id string, p *model.Execut
 	return s.repo.Update(ctx, p)
 }
 
+func (s *ExecutorService) SubmitVerification(ctx context.Context, userID string, legalForm string) (*model.ExecutorProfile, error) {
+	legalForm = strings.ToLower(strings.TrimSpace(legalForm))
+	var legalFormPtr *string
+	if legalForm != "" {
+		if !validExecutorLegalForm(legalForm) {
+			return nil, ErrExecutorInvalid
+		}
+		legalFormPtr = &legalForm
+	}
+	if err := s.repo.SubmitVerification(ctx, userID, legalFormPtr); err != nil {
+		return nil, err
+	}
+	return s.GetByUserID(ctx, userID)
+}
+
 func (s *ExecutorService) List(ctx context.Context, limit, offset int) ([]*model.ExecutorProfile, error) {
 	profiles, err := s.repo.List(ctx, limit, offset)
 	if err != nil {

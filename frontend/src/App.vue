@@ -6,10 +6,14 @@ import { workspace } from './services/workspace'
 const route = useRoute()
 const mobileOpen = ref(false)
 const isRegistration = computed(() => route.path === '/register')
-const customerNav = [{ label: 'Обзор', to: '/dashboard', icon: 'grid' }, { label: 'Мои запросы', to: '/requests', icon: 'briefcase' }, { label: 'Предложения', to: '/proposals', icon: 'file' }, { label: 'Специалисты', to: '/specialists', icon: 'users' }]
+const customerNav = [{ label: 'Обзор', to: '/dashboard', icon: 'grid' }, { label: 'Мои запросы', to: '/requests', icon: 'briefcase' }, { label: 'Предложения', to: '/proposals', icon: 'file' }, { label: 'Специалисты', to: '/specialists', icon: 'users' }, { label: 'Диагностика', to: '/diagnostics', icon: 'spark' }]
 const developerNav = [{ label: 'Обзор', to: '/dashboard', icon: 'grid' }, { label: 'Возможности', to: '/opportunities', icon: 'compass' }, { label: 'Мои предложения', to: '/my-proposals', icon: 'send' }, { label: 'Сохранённое', to: '/saved', icon: 'bookmark' }]
-const nav = computed(() => workspace.profile.role === 'developer' ? developerNav : customerNav)
-const title = computed(() => ({ dashboard: 'Обзор', requests: 'Мои запросы', proposals: 'Предложения', specialists: 'Специалисты', opportunities: 'Возможности', 'my-proposals': 'Мои предложения', saved: 'Сохранённое', profile: 'Профиль', 'new-request': 'Новый запрос', request: 'Запрос', opportunity: 'Возможность', compare: 'Сравнение предложений', specialist: 'Профиль специалиста' } as Record<string,string>)[String(route.params.page)] || 'Рабочее пространство')
+const adminNav = [{ label: 'Администрирование', to: '/admin', icon: 'sliders' }]
+const nav = computed(() => {
+  const base = workspace.profile.role === 'developer' ? developerNav : customerNav
+  return workspace.backendRole === 'admin' ? [...base, ...adminNav] : base
+})
+const title = computed(() => ({ dashboard: 'Обзор', requests: 'Мои запросы', proposals: 'Предложения', specialists: 'Специалисты', opportunities: 'Возможности', 'my-proposals': 'Мои предложения', saved: 'Сохранённое', profile: 'Профиль', 'new-request': 'Новый запрос', request: 'Запрос', opportunity: 'Возможность', compare: 'Сравнение предложений', specialist: 'Профиль специалиста', diagnostics: 'Диагностика', admin: 'Администрирование' } as Record<string,string>)[String(route.params.page)] || 'Рабочее пространство')
 watch(() => route.fullPath, () => { mobileOpen.value = false })
 function closeWideMenu() { if (window.innerWidth > 900) mobileOpen.value = false }
 onMounted(() => window.addEventListener('resize', closeWideMenu))

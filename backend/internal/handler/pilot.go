@@ -88,6 +88,51 @@ func (h *PilotHandler) Decide(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"success": true, "data": pilot, "error": nil})
 }
 
+func (h *PilotHandler) Events(w http.ResponseWriter, r *http.Request) {
+	events, err := h.service.ListEvents(
+		r.Context(),
+		r.Context().Value(middleware.UserIDKey).(string),
+		r.PathValue("pilotId"),
+	)
+	if err != nil {
+		h.writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"success": true, "data": events, "error": nil})
+}
+
+func (h *PilotHandler) GetNDA(w http.ResponseWriter, r *http.Request) {
+	nda, err := h.service.GetNDA(
+		r.Context(),
+		r.Context().Value(middleware.UserIDKey).(string),
+		r.PathValue("pilotId"),
+	)
+	if err != nil {
+		h.writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"success": true, "data": nda, "error": nil})
+}
+
+func (h *PilotHandler) AcceptNDA(w http.ResponseWriter, r *http.Request) {
+	var input model.NDAAcceptInput
+	if err := decodeEvidenceJSON(w, r, &input); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_REQUEST", err.Error(), nil)
+		return
+	}
+	nda, err := h.service.AcceptNDA(
+		r.Context(),
+		r.Context().Value(middleware.UserIDKey).(string),
+		r.PathValue("pilotId"),
+		input,
+	)
+	if err != nil {
+		h.writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"success": true, "data": nda, "error": nil})
+}
+
 func (h *PilotHandler) writeError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, repository.ErrTaskNotFound), errors.Is(err, repository.ErrUserNotFound),

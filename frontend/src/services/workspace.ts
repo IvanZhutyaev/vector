@@ -69,6 +69,7 @@ export type ChatSession = {
 }
 type State = {
   registered: boolean
+  backendRole: string
   profile: Profile
   companyId: string
   executorProfileId: string
@@ -112,6 +113,7 @@ function restore(): State {
       const data = JSON.parse(raw)
       return {
         registered: Boolean(data.registered && hasAuthTokens()),
+        backendRole: data.backendRole || '',
         profile: { ...defaultProfile, ...data.profile },
         companyId: data.companyId || '',
         executorProfileId: data.executorProfileId || '',
@@ -135,6 +137,7 @@ function restore(): State {
   }
   return {
     registered: false,
+    backendRole: '',
     profile: { ...defaultProfile },
     companyId: '',
     executorProfileId: '',
@@ -162,6 +165,7 @@ watch(
       'vector-workspace-v2',
       JSON.stringify({
         registered: workspace.registered,
+        backendRole: workspace.backendRole,
         profile: workspace.profile,
         companyId: workspace.companyId,
         executorProfileId: workspace.executorProfileId,

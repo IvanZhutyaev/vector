@@ -172,6 +172,53 @@ func (h *ExecutorHandler) Update(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (h *ExecutorHandler) Verification(w http.ResponseWriter, r *http.Request) {
+	p, err := h.executorService.GetByID(r.Context(), r.PathValue("id"))
+	if err != nil {
+		if errors.Is(err, service.ErrExecutorNotFound) {
+			writeError(w, http.StatusNotFound, "NOT_FOUND", err.Error(), nil)
+		} else {
+			writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+		}
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"success": true,
+		"data": map[string]any{
+			"executor_id":               p.ID,
+			"verification_status":       p.VerificationStatus,
+			"legal_form":                p.LegalForm,
+			"legal_verification_status": p.LegalVerificationStatus,
+		},
+		"error": nil,
+	})
+}
+
+type submitVerificationRequest struct {
+	LegalForm string `json:"legal_form,omitempty"`
+}
+
+func (h *ExecutorHandler) SubmitVerification(w http.ResponseWriter, r *http.Request) {
+	userID := r.Context().Value(middleware.UserIDKey).(string)
+	var req submitVerificationRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_REQUEST", err.Error(), nil)
+		return
+	}
+	p, err := h.executorService.SubmitVerification(r.Context(), userID, req.LegalForm)
+	if err != nil {
+		if errors.Is(err, service.ErrExecutorNotFound) {
+			writeError(w, http.StatusNotFound, "NOT_FOUND", err.Error(), nil)
+		} else if errors.Is(err, service.ErrExecutorInvalid) {
+			writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error(), nil)
+		} else {
+			writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+		}
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"success": true, "data": p, "error": nil})
+}
+
 func (h *ExecutorHandler) List(w http.ResponseWriter, r *http.Request) {
 	list, err := h.executorService.List(r.Context(), 20, 0)
 	if err != nil {

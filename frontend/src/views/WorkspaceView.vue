@@ -3,7 +3,7 @@ import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import AppIcon from '../components/AppIcon.vue'
 import { diagnosticComplete, diagnosticQuestions, inferRequest } from '../services/diagnostic'
-import { ApiError, platformApi, type ApiExecutorProfile, type ApiKPI, type ApiMatch, type ApiPilot, type ApiSkill, type ApiTask } from '../services/api'
+import { ApiError, platformApi, type ApiAdminPilot, type ApiAdminStats, type ApiAdminTask, type ApiAdminUser, type ApiDiagnostic, type ApiExecutorProfile, type ApiKPI, type ApiMatch, type ApiMySkill, type ApiNDAAgreement, type ApiPaged, type ApiPilot, type ApiPilotEvent, type ApiPortfolioProject, type ApiSkill, type ApiTask } from '../services/api'
 import { catalog, developerFor, notify, workspace, type Developer, type Proposal, type Request } from '../services/workspace'
 
 const route = useRoute()
@@ -11,6 +11,7 @@ const router = useRouter()
 const page = computed(() => String(route.params.page || 'dashboard'))
 const id = computed(() => String(route.params.id || ''))
 const isDeveloper = computed(() => workspace.profile.role === 'developer')
+const isAdmin = computed(() => workspace.backendRole === 'admin')
 const requests = computed(() => workspace.requests.filter(r => isDeveloper.value || r.companyId === workspace.companyId))
 const currentRequest = computed(() => requests.value.find(r => r.id === id.value))
 const currentDeveloper = computed(() => catalog.developers.find(d => d.id === id.value) || developerFor(id.value))
@@ -28,8 +29,24 @@ const pilots = reactive<Record<string, ApiPilot | null>>({})
 const pilotAmount = reactive<Record<string, string>>({})
 const pilotNote = reactive<Record<string, string>>({})
 const pilotNda = reactive<Record<string, boolean>>({})
+const pilotNdaRequired = reactive<Record<string, boolean>>({})
 const pilotException = reactive<Record<string, string>>({})
+const pilotEvents = reactive<Record<string, ApiPilotEvent[]>>({})
+const pilotAgreements = reactive<Record<string, ApiNDAAgreement | null>>({})
+const pilotNdaDoc = reactive<Record<string, string>>({})
 const kpiInputs = reactive<Record<string, Record<string, string>>>({})
+const mySkills = ref<ApiMySkill[]>([])
+const mySkillSelection = reactive<Record<string, boolean>>({})
+const myProjects = ref<ApiPortfolioProject[]>([])
+const projectForm = reactive({ title: '', description: '', technologies: '', industry: '' })
+const legalFormSel = ref('')
+const diagnosticsList = ref<ApiDiagnostic[]>([])
+const diagnosticDetail = ref<{ diagnostic: ApiDiagnostic; messages: Array<{ id: string; sender_type: string; content: string; created_at: string }> } | null>(null)
+const adminStats = ref<ApiAdminStats | null>(null)
+const adminUsers = ref<ApiPaged<ApiAdminUser> | null>(null)
+const adminTasks = ref<ApiPaged<ApiAdminTask> | null>(null)
+const adminPilots = ref<ApiPaged<ApiAdminPilot> | null>(null)
+const adminTab = ref<'users' | 'tasks' | 'pilots'>('users')
 const executorDetail = ref<ApiExecutorProfile | null>(null)
 const diagResult = ref<Record<string, any> | null>(null)
 const diagSource = ref('')
@@ -255,7 +272,15 @@ async function loadWorkspace() {
 
 onMounted(async () => {
   syncDraftFromChat()
+  try {
+    const me = await platformApi.getMe()
+    workspace.backendRole = me.role
+  } catch {
+    workspace.backendRole = ''
+  }
   await loadWorkspace()
+  if (isDeveloper.value) await loadExecutorData()
+  if (page.value === 'diagnostics') await loadDiagnostics()
   if (workspace.diagnosticCompleted && workspace.diagnosticId) {
     try {
       const result = await platformApi.diagnosticResult(workspace.diagnosticId)
@@ -270,6 +295,8 @@ onMounted(async () => {
   if ((page.value === 'request' || page.value === 'opportunity') && id.value) await loadPilot(id.value)
   if (page.value === 'specialist' && id.value) await loadExecutor(id.value)
   if (page.value === 'profile' && isDeveloper.value && workspace.executorProfileId) await loadExecutor(workspace.executorProfileId)
+  if (page.value === 'diagnostics') await loadDiagnostics()
+  if (page.value === 'admin') await loadAdmin()
 })
 
 async function scrollChat() {
@@ -349,6 +376,8 @@ watch(() => route.fullPath, () => {
   if ((page.value === 'request' || page.value === 'opportunity') && id.value) void loadPilot(id.value)
   if (page.value === 'specialist' && id.value) void loadExecutor(id.value)
   if (page.value === 'profile' && isDeveloper.value && workspace.executorProfileId) void loadExecutor(workspace.executorProfileId)
+  if (page.value === 'diagnostics') void loadDiagnostics()
+  if (page.value === 'admin') void loadAdmin()
 })
 const compareProposals = computed(() => requestProposals.value.filter(p => compareIds.value.includes(p.id)))
 const currentInvitation = computed(() => ownProposals.value.find(p => p.requestId === currentRequest.value?.id))
@@ -479,9 +508,69 @@ async function loadPilot(taskId: string) {
     pilots[taskId] = pilot
     if (pilot && !kpiInputs[pilot.id]) kpiInputs[pilot.id] = {}
     if (pilot && pilotException[pilot.id] === undefined) pilotException[pilot.id] = 'NONE'
+    if (pilot) await loadPilotExtras(pilot.id)
   } catch {
     pilots[taskId] = null
   }
+}
+
+async function loadPilotExtras(pilotId: string) {
+  try {
+    const [events, agreement] = await Promise.all([
+      platformApi.getPilotEvents(pilotId),
+      platformApi.getPilotNDA(pilotId),
+    ])
+    pilotEvents[pilotId] = events
+    pilotAgreements[pilotId] = agreement
+  } catch {
+    pilotEvents[pilotId] = []
+    pilotAgreements[pilotId] = null
+  }
+}
+
+async function acceptNda(pilot: ApiPilot) {
+  apiError.value = ''
+  try {
+    await platformApi.acceptPilotNDA(pilot.id, pilotNdaDoc[pilot.id] || undefined)
+    await loadPilotExtras(pilot.id)
+    await loadPilot(pilot.task_id)
+    notify('NDA подтверждено')
+  } catch (error) {
+    apiError.value = error instanceof Error ? error.message : 'Не удалось подтвердить NDA.'
+  }
+}
+
+function pilotEventText(event: ApiPilotEvent) {
+  const labels: Record<string, string> = {
+    PILOT_CREATED: 'Пилот запущен',
+    RESULTS_SUBMITTED: 'Результаты отправлены',
+    RESULT_ACCEPTED: 'Результат принят',
+    REVISION_REQUESTED: 'Запрошена доработка',
+    PILOT_CANCELLED: 'Пилот отменён',
+    NDA_ACCEPTED: 'NDA подтверждено обеими сторонами',
+  }
+  return labels[event.event_type] || event.event_type
+}
+
+function ndaStatusText(agreement: ApiNDAAgreement | null | undefined) {
+  if (!agreement) return ''
+  return {
+    PENDING: 'ожидает подтверждения обеих сторон',
+    ACCEPTED_BY_CUSTOMER: 'подтверждено заказчиком',
+    ACCEPTED_BY_EXECUTOR: 'подтверждено исполнителем',
+    ACCEPTED: 'подтверждено обеими сторонами',
+    REJECTED: 'отклонено',
+    CANCELLED: 'отменено',
+  }[agreement.status] || agreement.status
+}
+
+function myNdaAccepted(pilot: ApiPilot) {
+  const agreement = pilotAgreements[pilot.id]
+  if (!agreement) return false
+  const isCustomer = !isDeveloper.value
+  return isCustomer
+    ? Boolean(agreement.accepted_by_customer_at)
+    : Boolean(agreement.accepted_by_executor_at)
 }
 
 async function loadExecutor(profileId: string) {
@@ -501,7 +590,7 @@ async function createPilot() {
   }
   apiError.value = ''
   try {
-    await platformApi.startPilot(currentRequest.value.id, amount)
+    await platformApi.startPilotRequest(currentRequest.value.id, amount, Boolean(pilotNdaRequired[currentRequest.value.id]))
     await loadPilot(currentRequest.value.id)
     await loadWorkspace()
     notify('Пилот запущен')
@@ -559,6 +648,159 @@ async function decidePilotAction(decision: 'accept' | 'revise' | 'cancel') {
     notify(decision === 'accept' ? 'Пилот принят' : decision === 'revise' ? 'Запрошена доработка' : 'Пилот отменён')
   } catch (error) {
     apiError.value = error instanceof Error ? error.message : 'Не удалось сохранить решение.'
+  }
+}
+
+async function loadExecutorData() {
+  try {
+    const profile = await platformApi.getMyExecutorProfile()
+    if (profile.legal_form && !legalFormSel.value) legalFormSel.value = profile.legal_form
+  } catch {
+    // Профиль исполнителя может отсутствовать у части аккаунтов.
+  }
+  try {
+    const skills = await platformApi.getMySkills()
+    mySkills.value = skills
+    for (const skill of skills) mySkillSelection[skill.skill_id] = true
+  } catch {
+    mySkills.value = []
+  }
+  try {
+    myProjects.value = await platformApi.listMyProjects()
+  } catch {
+    myProjects.value = []
+  }
+  try {
+    if (!availableSkills.value.length) availableSkills.value = await platformApi.listSkills()
+  } catch {
+    availableSkills.value = []
+  }
+}
+
+async function saveSkills() {
+  apiError.value = ''
+  try {
+    const selected = mySkills.value
+      .filter(skill => mySkillSelection[skill.skill_id])
+      .map(skill => ({ skill_id: skill.skill_id, proficiency_level: 3 }))
+    await platformApi.replaceMySkills(selected)
+    mySkills.value = await platformApi.getMySkills()
+    notify('Навыки сохранены')
+  } catch (error) {
+    apiError.value = error instanceof Error ? error.message : 'Не удалось сохранить навыки.'
+  }
+}
+
+function onCatalogSkillChange(event: Event) {
+  const skillId = (event.target as HTMLSelectElement).value
+  ;(event.target as HTMLSelectElement).value = ''
+  if (!skillId) return
+  const skill = availableSkills.value.find(item => item.skill_id === skillId)
+  if (skill) void toggleCatalogSkill(skill)
+}
+
+async function toggleCatalogSkill(skill: ApiSkill) {
+  if (mySkillSelection[skill.skill_id]) {
+    mySkillSelection[skill.skill_id] = false
+    return
+  }
+  mySkillSelection[skill.skill_id] = true
+  if (!mySkills.value.some(item => item.skill_id === skill.skill_id)) {
+    mySkills.value.push({ skill_id: skill.skill_id, name: skill.name, category: skill.category, proficiency_level: 3, verified: false })
+  }
+}
+
+async function addProject() {
+  if (!projectForm.title.trim()) {
+    apiError.value = 'Укажите название проекта.'
+    return
+  }
+  apiError.value = ''
+  try {
+    await platformApi.createProject({
+      title: projectForm.title.trim(),
+      description: projectForm.description.trim(),
+      technologies: projectForm.technologies.split(',').map(item => item.trim()).filter(Boolean),
+      industry: projectForm.industry.trim(),
+    })
+    projectForm.title = ''
+    projectForm.description = ''
+    projectForm.technologies = ''
+    projectForm.industry = ''
+    myProjects.value = await platformApi.listMyProjects()
+    notify('Проект добавлен в портфолио')
+  } catch (error) {
+    apiError.value = error instanceof Error ? error.message : 'Не удалось добавить проект.'
+  }
+}
+
+async function submitVerification() {
+  apiError.value = ''
+  try {
+    await platformApi.submitExecutorVerification(legalFormSel.value || undefined)
+    notify('Профиль отправлен на верификацию')
+  } catch (error) {
+    apiError.value = error instanceof Error ? error.message : 'Не удалось отправить на верификацию.'
+  }
+}
+
+async function loadDiagnostics() {
+  try {
+    diagnosticsList.value = await platformApi.listDiagnostics(50)
+  } catch {
+    diagnosticsList.value = []
+  }
+}
+
+async function openDiagnostic(idValue: string) {
+  try {
+    diagnosticDetail.value = await platformApi.getDiagnostic(idValue)
+  } catch (error) {
+    apiError.value = error instanceof Error ? error.message : 'Не удалось загрузить диагностику.'
+  }
+}
+
+function diagnosticTitle(item: ApiDiagnostic) {
+  const draft = item.task_draft as { title?: string } | undefined
+  return draft?.title || 'Диагностика задачи'
+}
+
+function diagnosticStatusText(status: string) {
+  return { IN_PROGRESS: 'В работе', COMPLETED: 'Завершена', CANCELLED: 'Отменена', FAILED: 'Ошибка' }[status] || status
+}
+
+function resumeDiagnostic(item: ApiDiagnostic) {
+  workspace.diagnosticId = item.id
+  workspace.diagnosticCompleted = item.status === 'COMPLETED'
+  router.push('/new-request')
+}
+
+async function loadAdmin() {
+  if (!isAdmin.value) return
+  try {
+    const [stats, users, tasks, pilots] = await Promise.all([
+      platformApi.adminStats(),
+      platformApi.adminUsers({ limit: 50 }),
+      platformApi.adminTasks(50),
+      platformApi.adminPilots(50),
+    ])
+    adminStats.value = stats
+    adminUsers.value = users
+    adminTasks.value = tasks
+    adminPilots.value = pilots
+  } catch (error) {
+    apiError.value = error instanceof Error ? error.message : 'Нет доступа к панели администратора.'
+  }
+}
+
+async function moderate(userId: string, action: 'block' | 'unblock' | 'verify' | 'reject') {
+  apiError.value = ''
+  try {
+    await platformApi.moderateUser(userId, action)
+    await loadAdmin()
+    notify('Действие применено')
+  } catch (error) {
+    apiError.value = error instanceof Error ? error.message : 'Не удалось выполнить действие.'
   }
 }
 
@@ -704,11 +946,14 @@ function statusText(r: Request) {
             <template v-if="currentRequest.status === 'selected' && !currentPilot">
               <p>Исполнитель выбран. Запустите ограниченный пилот с согласованной стоимостью — KPI уже зафиксированы в задаче.</p>
               <div class="field-row"><label>Согласованная стоимость пилота <input v-model="pilotAmount[currentRequest.id]" type="number" min="1" step="0.01" placeholder="Сумма" /></label></div>
+              <label class="check-line"><input v-model="pilotNdaRequired[currentRequest.id]" type="checkbox" /> Требуется соглашение о конфиденциальности (NDA)</label>
               <div class="form-actions"><button class="button primary" type="button" :disabled="isLoading" @click="createPilot">Запустить пилот <AppIcon name="arrow" :size="17" /></button></div>
             </template>
             <template v-else-if="currentPilot">
               <div class="proposal-meta"><span class="status" :class="{ selected: currentPilot.status === 'ACCEPTED' }">{{ pilotStatusText(currentPilot.status) }}</span><strong>{{ money(currentPilot.agreed_amount, currentPilot.currency) }}</strong></div>
               <p class="demo-note">Демонстрационная эскроу-модель: средства {{ escrowStatusText(currentPilot.simulated_escrow.status) }}. Реальные платежи не проводятся.</p>
+              <div v-if="pilotAgreements[currentPilot.id] || currentPilot.nda_required" class="content-block"><span>NDA</span><p v-if="pilotAgreements[currentPilot.id]">Статус: {{ ndaStatusText(pilotAgreements[currentPilot.id]) }}</p><p v-else>Требуется подтверждение NDA обеими сторонами.</p><template v-if="!['ACCEPTED', 'CANCELLED'].includes(currentPilot.status) && pilotAgreements[currentPilot.id] && !myNdaAccepted(currentPilot)"><div class="field-row"><label>Реквизиты документа <input v-model="pilotNdaDoc[currentPilot.id]" placeholder="Необязательно" /></label></div><div class="form-actions"><button class="button quiet" type="button" @click="acceptNda(currentPilot)">Подтвердить NDA</button></div></template><p v-else-if="currentPilot.nda_accepted || pilotAgreements[currentPilot.id]?.status === 'ACCEPTED'" class="demo-note">NDA подтверждено обеими сторонами.</p></div>
+              <div v-if="pilotEvents[currentPilot.id]?.length" class="content-block"><span>ИСТОРИЯ ПИЛОТА</span><ul class="kpi-list"><li v-for="event in pilotEvents[currentPilot.id]" :key="event.id"><strong>{{ pilotEventText(event) }}</strong><small>{{ new Date(event.created_at).toLocaleString('ru-RU') }}</small></li></ul></div>
               <div v-if="currentPilot.kpi_snapshot?.length" class="content-block"><span>KPI пилота</span><ul class="kpi-list"><li v-for="kpi in currentPilot.kpi_snapshot" :key="kpi.name"><strong>{{ kpi.name }}</strong><span v-if="kpi.baseline != null || kpi.target != null">: {{ kpi.baseline ?? '—' }} → {{ kpi.target ?? '—' }} {{ kpi.unit || '' }}</span><span v-if="pilotKpiActual(currentPilot, kpi.name) != null"> · факт: {{ pilotKpiActual(currentPilot, kpi.name) }}</span></li></ul></div>
               <p v-if="currentPilot.customer_note" class="demo-note">Комментарий: {{ currentPilot.customer_note }}</p>
               <p v-if="currentPilot.status === 'REVISION_REQUESTED'">Исполнитель дорабатывает результат по вашему комментарию.</p>
@@ -728,6 +973,8 @@ function statusText(r: Request) {
             <template v-if="currentPilot">
               <div class="proposal-meta"><span class="status" :class="{ selected: currentPilot.status === 'ACCEPTED' }">{{ pilotStatusText(currentPilot.status) }}</span><strong>{{ money(currentPilot.agreed_amount, currentPilot.currency) }}</strong></div>
               <p class="demo-note">Демонстрационная эскроу-модель: средства {{ escrowStatusText(currentPilot.simulated_escrow.status) }}. Реальные платежи не проводятся.</p>
+              <div v-if="pilotAgreements[currentPilot.id] || currentPilot.nda_required" class="content-block"><span>NDA</span><p v-if="pilotAgreements[currentPilot.id]">Статус: {{ ndaStatusText(pilotAgreements[currentPilot.id]) }}</p><p v-else>Требуется подтверждение NDA обеими сторонами.</p><template v-if="!['ACCEPTED', 'CANCELLED'].includes(currentPilot.status) && pilotAgreements[currentPilot.id] && !myNdaAccepted(currentPilot)"><div class="field-row"><label>Реквизиты документа <input v-model="pilotNdaDoc[currentPilot.id]" placeholder="Необязательно" /></label></div><div class="form-actions"><button class="button quiet" type="button" @click="acceptNda(currentPilot)">Подтвердить NDA</button></div></template><p v-else-if="currentPilot.nda_accepted || pilotAgreements[currentPilot.id]?.status === 'ACCEPTED'" class="demo-note">NDA подтверждено обеими сторонами.</p></div>
+              <div v-if="pilotEvents[currentPilot.id]?.length" class="content-block"><span>ИСТОРИЯ ПИЛОТА</span><ul class="kpi-list"><li v-for="event in pilotEvents[currentPilot.id]" :key="event.id"><strong>{{ pilotEventText(event) }}</strong><small>{{ new Date(event.created_at).toLocaleString('ru-RU') }}</small></li></ul></div>
               <p v-if="currentPilot.customer_note" class="demo-note">Комментарий заказчика: {{ currentPilot.customer_note }}</p>
               <template v-if="['ACTIVE', 'REVISION_REQUESTED'].includes(currentPilot.status)">
                 <div v-if="currentPilot.kpi_snapshot?.length" class="content-block"><span>Введите фактические значения KPI</span><div v-for="kpi in currentPilot.kpi_snapshot" :key="kpi.name" class="field-row"><label>{{ kpi.name }} <small>цель: {{ kpi.target ?? '—' }} {{ kpi.unit || '' }}</small><input v-model="kpiInputs[currentPilot.id][kpi.name]" type="number" step="any" placeholder="Фактическое значение" /></label></div></div>
@@ -776,7 +1023,10 @@ function statusText(r: Request) {
     <template v-else-if="page === 'specialists'"><div class="page-intro"><div><span class="eyebrow">СООБЩЕСТВО СПЕЦИАЛИСТОВ</span><h1>Специалисты</h1><p>Узнайте об опыте и подходе разработчиков, прежде чем выбрать решение.</p></div></div><div class="people-grid"><article v-for="d in catalog.developers" :key="d.id" class="surface person-card"><span class="person-avatar large" :class="d.color">{{ d.initials }}</span><h2>{{ d.name }}</h2><p class="person-title">{{ d.title }}</p><div class="tag-row"><span v-for="skill in d.skills" :key="skill">{{ skill }}</span></div><p class="person-bio">{{ d.bio }}</p><RouterLink class="subtle-link" :to="`/specialist/${d.id}`">Смотреть профиль <AppIcon name="arrow" :size="16" /></RouterLink></article></div></template>
     <template v-else-if="page === 'specialist'"><div class="page-intro"><div><RouterLink class="back-link" to="/specialists"><AppIcon name="back" :size="17" /> К специалистам</RouterLink><span class="eyebrow">ПРОФИЛЬ СПЕЦИАЛИСТА</span><h1>{{ currentDeveloper.name }}</h1><p>{{ currentDeveloper.title }}</p></div></div><div class="detail-grid"><section class="surface content-section"><div class="profile-heading"><span class="person-avatar extra-large" :class="currentDeveloper.color">{{ currentDeveloper.initials }}</span><div><h2>{{ currentDeveloper.name }}</h2><p>{{ currentDeveloper.title }} · {{ currentDeveloper.location }}</p></div></div><div class="content-block"><span>О СПЕЦИАЛИСТЕ</span><p>{{ currentDeveloper.bio }}</p></div><div v-if="executorDetail?.trust_rating" class="content-block"><span>VECTOR TRUST SCORE</span><p><strong>{{ executorDetail.trust_rating.score == null ? '—' : Math.round(executorDetail.trust_rating.score) }}</strong> · {{ trustStatusText(executorDetail.trust_rating.status) }} · покрытие данных {{ Math.round(executorDetail.trust_rating.data_coverage) }}% · подтверждённых проектов: {{ executorDetail.trust_rating.confirmed_pilot_count }}</p><ul class="kpi-list"><li v-for="criterion in executorDetail.trust_rating.criteria" :key="criterion.name">{{ trustCriterionName(criterion.name) }}: {{ criterion.score == null ? 'недостаточно данных' : Math.round(criterion.score) }} <small>(вес {{ criterion.weight }}%)</small></li></ul></div><div v-if="executorDetail" class="content-block"><span>ЮРИДИЧЕСКИЙ СТАТУС</span><p>{{ executorDetail.legal_form || 'Не указан' }} · {{ executorDetail.legal_verification_status === 'verified' ? 'проверен' : 'не проверен' }}</p></div><div class="content-block"><span>НАВЫКИ И ИНСТРУМЕНТЫ</span><div class="tag-row"><span v-for="skill in currentDeveloper.skills" :key="skill">{{ skill }}</span></div></div></section><aside class="surface facts-card"><span class="eyebrow">КРАТКО</span><div class="fact"><span>Опыт</span><strong>{{ currentDeveloper.experience }}</strong></div><div class="fact"><span>Город</span><strong>{{ currentDeveloper.location }}</strong></div><RouterLink class="button dark full" to="/proposals">Смотреть предложения <AppIcon name="arrow" :size="17" /></RouterLink></aside></div></template>
 
-    <template v-else-if="page === 'profile'"><div class="page-intro"><div><span class="eyebrow">ВАШЕ ПРОСТРАНСТВО</span><h1>{{ isDeveloper ? 'Профессиональный профиль' : 'Профиль компании' }}</h1><p>Информация помогает другой стороне лучше понять ваш контекст.</p></div></div><form class="surface profile-form" @submit.prevent="saveProfile"><template v-if="isDeveloper"><div class="field-row"><label>Имя <input v-model="workspace.profile.name" required /></label><label>Специализация <input v-model="workspace.profile.specialty" required /></label></div><label>Технологии и инструменты <input v-model="workspace.profile.tools" required /></label><label>Области экспертизы <textarea v-model="workspace.profile.expertise" rows="4" required></textarea></label><label>Предыдущий опыт <textarea v-model="workspace.profile.experience" rows="4" required></textarea></label><label>Интересующие проекты <textarea v-model="workspace.profile.interests" rows="3" required></textarea></label></template><template v-else><div class="field-row"><label>Компания <input v-model="workspace.profile.company" required /></label><label>Отрасль <input v-model="workspace.profile.industry" required /></label></div><label>Тип бизнеса <input v-model="workspace.profile.businessType" required /></label><label>О компании <textarea v-model="workspace.profile.description" rows="4" required></textarea></label><label>Основные процессы <textarea v-model="workspace.profile.process" rows="4" required></textarea></label><label>Текущие сложности <textarea v-model="workspace.profile.challenge" rows="3" required></textarea></label><label>Цель <textarea v-model="workspace.profile.goal" rows="3" required></textarea></label></template><div class="form-actions"><button class="button primary" type="submit">Сохранить изменения <AppIcon name="check" :size="17" /></button></div></form><section v-if="isDeveloper && executorDetail?.trust_rating" class="surface content-section"><span class="eyebrow">ВАШ TRUST SCORE</span><p><strong>{{ executorDetail.trust_rating.score == null ? '—' : Math.round(executorDetail.trust_rating.score) }}</strong> · {{ trustStatusText(executorDetail.trust_rating.status) }} · покрытие данных {{ Math.round(executorDetail.trust_rating.data_coverage) }}% · подтверждённых проектов: {{ executorDetail.trust_rating.confirmed_pilot_count }}</p><ul class="kpi-list"><li v-for="criterion in executorDetail.trust_rating.criteria" :key="criterion.name">{{ trustCriterionName(criterion.name) }}: {{ criterion.score == null ? 'недостаточно данных' : Math.round(criterion.score) }} <small>(вес {{ criterion.weight }}%)</small></li></ul></section></template>
+    <template v-else-if="page === 'profile'"><div class="page-intro"><div><span class="eyebrow">ВАШЕ ПРОСТРАНСТВО</span><h1>{{ isDeveloper ? 'Профессиональный профиль' : 'Профиль компании' }}</h1><p>Информация помогает другой стороне лучше понять ваш контекст.</p></div></div><form class="surface profile-form" @submit.prevent="saveProfile"><template v-if="isDeveloper"><div class="field-row"><label>Имя <input v-model="workspace.profile.name" required /></label><label>Специализация <input v-model="workspace.profile.specialty" required /></label></div><label>Технологии и инструменты <input v-model="workspace.profile.tools" required /></label><label>Области экспертизы <textarea v-model="workspace.profile.expertise" rows="4" required></textarea></label><label>Предыдущий опыт <textarea v-model="workspace.profile.experience" rows="4" required></textarea></label><label>Интересующие проекты <textarea v-model="workspace.profile.interests" rows="3" required></textarea></label></template><template v-else><div class="field-row"><label>Компания <input v-model="workspace.profile.company" required /></label><label>Отрасль <input v-model="workspace.profile.industry" required /></label></div><label>Тип бизнеса <input v-model="workspace.profile.businessType" required /></label><label>О компании <textarea v-model="workspace.profile.description" rows="4" required></textarea></label><label>Основные процессы <textarea v-model="workspace.profile.process" rows="4" required></textarea></label><label>Текущие сложности <textarea v-model="workspace.profile.challenge" rows="3" required></textarea></label><label>Цель <textarea v-model="workspace.profile.goal" rows="3" required></textarea></label></template><div class="form-actions"><button class="button primary" type="submit">Сохранить изменения <AppIcon name="check" :size="17" /></button></div></form><section v-if="isDeveloper && executorDetail?.trust_rating" class="surface content-section"><span class="eyebrow">ВАШ TRUST SCORE</span><p><strong>{{ executorDetail.trust_rating.score == null ? '—' : Math.round(executorDetail.trust_rating.score) }}</strong> · {{ trustStatusText(executorDetail.trust_rating.status) }} · покрытие данных {{ Math.round(executorDetail.trust_rating.data_coverage) }}% · подтверждённых проектов: {{ executorDetail.trust_rating.confirmed_pilot_count }}</p><ul class="kpi-list"><li v-for="criterion in executorDetail.trust_rating.criteria" :key="criterion.name">{{ trustCriterionName(criterion.name) }}: {{ criterion.score == null ? 'недостаточно данных' : Math.round(criterion.score) }} <small>(вес {{ criterion.weight }}%)</small></li></ul></section><section v-if="isDeveloper" class="surface content-section"><div class="section-heading"><div><span class="eyebrow">НАВЫКИ</span><h2>Навыки из каталога</h2></div><button class="button quiet" type="button" @click="saveSkills">Сохранить навыки</button></div><div class="tag-row"><label v-for="skill in mySkills" :key="skill.skill_id" class="check-line"><input v-model="mySkillSelection[skill.skill_id]" type="checkbox" /> {{ skill.name }} <small v-if="skill.verified">✓</small></label></div><div v-if="!mySkills.length" class="empty-block"><p>Навыки пока не выбраны.</p></div><div class="field-row"><label>Добавить навык из каталога <select @change="onCatalogSkillChange"><option value="">— выберите —</option><option v-for="skill in availableSkills.filter(s => !mySkills.some(m => m.skill_id === s.skill_id))" :key="skill.skill_id" :value="skill.skill_id">{{ skill.name }}</option></select></label></div></section><section v-if="isDeveloper" class="surface content-section"><div class="section-heading"><div><span class="eyebrow">ПОРТФОЛИО</span><h2>Проекты</h2></div></div><div v-for="project in myProjects" :key="project.id" class="content-block"><span>{{ project.project_status }}</span><p><strong>{{ project.title }}</strong><template v-if="project.industry"> · {{ project.industry }}</template></p><p v-if="project.description">{{ project.description }}</p><div v-if="project.technologies?.length" class="tag-row"><span v-for="tech in project.technologies" :key="tech">{{ tech }}</span></div></div><div v-if="!myProjects.length" class="empty-block"><p>Портфолио пока пустое. Проекты учитываются в критериях matching.</p></div><div class="chat-review-fields"><label>Название проекта <input v-model="projectForm.title" maxlength="255" /></label><label>Описание <textarea v-model="projectForm.description" rows="2" maxlength="5000"></textarea></label><div class="field-row"><label>Технологии <input v-model="projectForm.technologies" placeholder="Через запятую" /></label><label>Отрасль <input v-model="projectForm.industry" maxlength="100" /></label></div></div><div class="form-actions"><button class="button quiet" type="button" @click="addProject">Добавить проект</button></div></section><section v-if="isDeveloper" class="surface content-section"><div class="section-heading"><div><span class="eyebrow">ВЕРИФИКАЦИЯ</span><h2>Юридический статус</h2></div></div><p v-if="executorDetail">Статус: {{ executorDetail.verification_status || 'unverified' }} · правовая форма: {{ executorDetail.legal_form || 'не указана' }} · проверка документов: {{ executorDetail.legal_verification_status || 'unverified' }}</p><div class="field-row"><label>Правовая форма <select v-model="legalFormSel"><option value="">Не указана</option><option value="individual">Физическое лицо</option><option value="self_employed">Самозанятый</option><option value="individual_entrepreneur">ИП</option><option value="company">Юридическое лицо</option></select></label></div><div class="form-actions"><button class="button quiet" type="button" @click="submitVerification">Отправить на верификацию</button></div></section></template>
+    <template v-else-if="page === 'diagnostics'"><div class="page-intro"><div><span class="eyebrow">ИСТОРИЯ</span><h1>Диагностики</h1><p>Все сессии AI-диагностики вашего аккаунта.</p></div><RouterLink class="button primary" to="/new-request"><AppIcon name="plus" :size="18" /> Новая диагностика</RouterLink></div><div class="proposal-index"><article v-for="item in diagnosticsList" :key="item.id" class="surface proposal-index-card"><div class="proposal-person"><span class="person-avatar sage">Д</span><div><strong>{{ diagnosticTitle(item) }}</strong><small>{{ item.created_at ? new Date(item.created_at).toLocaleDateString('ru-RU') : '' }}<template v-if="item.ai_source === 'demo'"> · демо-режим</template></small></div></div><p>Статус: {{ diagnosticStatusText(item.status) }}</p><div class="proposal-index-foot"><span>{{ item.status }}</span><span class="proposal-actions"><button class="button quiet" type="button" @click="openDiagnostic(item.id)">Открыть</button><button v-if="item.status === 'IN_PROGRESS'" class="button primary" type="button" @click="resumeDiagnostic(item)">Продолжить</button></span></div></article></div><div v-if="!diagnosticsList.length" class="surface empty-block"><h2>Диагностик пока нет</h2><p>Начните новую диагностику, чтобы сформировать запрос.</p><RouterLink class="button primary" to="/new-request">Новая диагностика</RouterLink></div><section v-if="diagnosticDetail" class="surface content-section"><div class="section-heading"><div><span class="eyebrow">ДИАГНОСТИКА</span><h2>{{ diagnosticTitle(diagnosticDetail.diagnostic) }}</h2></div><button class="icon-button" type="button" aria-label="Закрыть" @click="diagnosticDetail = null"><AppIcon name="close" :size="17" /></button></div><div v-for="message in diagnosticDetail.messages" :key="message.id" class="content-block"><span>{{ message.sender_type === 'user' ? 'ВЫ' : 'VECTOR' }}</span><p>{{ message.content }}</p></div></section></template>
+    <template v-else-if="page === 'admin' && isAdmin"><div class="page-intro"><div><span class="eyebrow">АДМИНИСТРИРОВАНИЕ</span><h1>Панель платформы</h1><p>Пользователи, задачи, пилоты и модерация.</p></div></div><div v-if="adminStats" class="summary-grid"><div class="summary-card"><span>Пользователи</span><strong>{{ adminStats.users_total }}</strong><small>клиентов: {{ adminStats.customers }} · исполнителей: {{ adminStats.executors }}</small></div><div class="summary-card"><span>Задачи</span><strong>{{ adminStats.tasks_total }}</strong><small>опубликовано: {{ adminStats.tasks_published }}</small></div><div class="summary-card"><span>Пилоты</span><strong>{{ adminStats.pilots_total }}</strong><small>принято: {{ adminStats.pilots_accepted }}</small></div><div class="summary-card"><span>События доверия</span><strong>{{ adminStats.trust_events_total }}</strong><small>диагностик: {{ adminStats.diagnostics_total }}</small></div></div><div class="filter-pills"><button :class="{ active: adminTab === 'users' }" @click="adminTab = 'users'">Пользователи</button><button :class="{ active: adminTab === 'tasks' }" @click="adminTab = 'tasks'">Задачи</button><button :class="{ active: adminTab === 'pilots' }" @click="adminTab = 'pilots'">Пилоты</button></div><template v-if="adminTab === 'users' && adminUsers"><div class="proposal-index"><article v-for="user in adminUsers.items" :key="user.id" class="surface proposal-index-card"><div class="proposal-person"><span class="person-avatar sage">{{ (user.first_name || user.email).slice(0, 1).toUpperCase() }}</span><div><strong>{{ user.first_name || user.email }} {{ user.last_name || '' }}</strong><small>{{ user.email }} · {{ user.role }}</small></div></div><p>Статус: {{ user.status }}</p><div class="proposal-index-foot"><span>{{ new Date(user.created_at).toLocaleDateString('ru-RU') }}</span><span class="proposal-actions"><template v-if="user.role === 'executor'"><button class="button quiet" type="button" @click="moderate(user.id, 'verify')">Верифицировать</button><button class="button quiet" type="button" @click="moderate(user.id, 'reject')">Отклонить</button></template><button v-if="user.status !== 'blocked'" class="button quiet" type="button" @click="moderate(user.id, 'block')">Заблокировать</button><button v-else class="button quiet" type="button" @click="moderate(user.id, 'unblock')">Разблокировать</button></span></div></article></div></template><template v-else-if="adminTab === 'tasks' && adminTasks"><div class="proposal-index"><article v-for="task in adminTasks.items" :key="task.id" class="surface proposal-index-card"><div class="proposal-person"><span class="person-avatar sage">З</span><div><strong>{{ task.title }}</strong><small>{{ task.customer_email }} · {{ task.status }}</small></div></div><p>{{ task.category || '' }} {{ task.industry || '' }}</p><div class="proposal-index-foot"><span>{{ task.currency }} · {{ new Date(task.created_at).toLocaleDateString('ru-RU') }}</span></div></article></div></template><template v-else-if="adminTab === 'pilots' && adminPilots"><div class="proposal-index"><article v-for="pilot in adminPilots.items" :key="pilot.id" class="surface proposal-index-card"><div class="proposal-person"><span class="person-avatar sage">П</span><div><strong>{{ pilot.task_title }}</strong><small>{{ pilot.customer_email }} → {{ pilot.executor_email }}</small></div></div><p>{{ pilot.status }} · {{ pilot.agreed_amount }} {{ pilot.currency }}<template v-if="pilot.nda_required"> · NDA: {{ pilot.nda_accepted ? 'подтверждено' : 'ожидается' }}</template></p><div class="proposal-index-foot"><span>{{ new Date(pilot.created_at).toLocaleDateString('ru-RU') }}</span></div></article></div></template></template>
+    <template v-else-if="page === 'admin'"><div class="surface empty-block"><h2>Доступ запрещён</h2><p>Панель администратора доступна только роли admin.</p><RouterLink class="button primary" to="/dashboard">Вернуться</RouterLink></div></template>
     <div v-else class="surface empty-block"><h2>Страница не найдена</h2><RouterLink class="button primary" to="/dashboard">Вернуться к обзору</RouterLink></div>
   </div>
 </template>

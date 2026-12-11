@@ -136,3 +136,51 @@ func (r *ExecutorRepository) GetTrustSummary(ctx context.Context, userID string)
 	summary.EventsTruncated = summary.ConfirmedPilotCount > len(summary.Events)
 	return summary, nil
 }
+
+func (r *ExecutorRepository) GetTrustSummaryByProfileID(ctx context.Context, profileID string, limit int) (*model.ExecutorTrustSummary, error) {
+	summary := &model.ExecutorTrustSummary{Events: make([]model.TrustEvent, 0)}
+	var eventsJSON []byte
+	err := r.db.QueryRow(ctx, `
+		SELECT
+		    (SELECT COUNT(*) FROM trust_events te WHERE te.executor_id = $1::uuid),
+		    COALESCE((
+		        SELECT jsonb_agg(to_jsonb(recent) ORDER BY recent.created_at DESC)
+		        FROM (
+		            SELECT te.id, te.pilot_id, te.task_id, te.event_type, te.event_data, te.created_at
+		            FROM trust_events te
+		            WHERE te.executor_id = $1::uuid
+		            ORDER BY te.created_at DESC, te.id DESC
+		            LIMIT $2
+		        ) recent
+		    ), '[]'::jsonb)
+	`, profileID, limit).Scan(&summary.ConfirmedPilotCount, &eventsJSON)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrExecutorNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(eventsJSON, &summary.Events); err != nil {
+		return nil, err
+	}
+	summary.EventsTruncated = summary.ConfirmedPilotCount > len(summary.Events)
+	return summary, nil
+}
+
+func (r *ExecutorRepository) SubmitVerification(ctx context.Context, userID string, legalForm *string) error {
+	command, err := r.db.Exec(ctx, `
+		UPDATE executor_profiles
+		SET verification_status = 'pending',
+		    legal_verification_status = 'pending',
+		    legal_form = COALESCE($2, legal_form),
+		    updated_at = NOW()
+		WHERE user_id = $1
+	`, userID, legalForm)
+	if err != nil {
+		return err
+	}
+	if command.RowsAffected() == 0 {
+		return ErrExecutorNotFound
+	}
+	return nil
+}

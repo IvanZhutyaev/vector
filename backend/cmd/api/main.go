@@ -54,6 +54,7 @@ func main() {
 	matchingRepo := repository.NewMatchingRepository(databasePool)
 	pilotRepo := repository.NewPilotRepository(databasePool)
 	trustRepo := repository.NewTrustRepository(databasePool)
+	adminRepo := repository.NewAdminRepository(databasePool)
 	diagnosticRepo := repository.NewDiagnosticRepository(databasePool)
 	taskRepo := repository.NewTaskRepository(databasePool)
 
@@ -72,6 +73,7 @@ func main() {
 	taskService := service.NewTaskService(taskRepo, companyRepo, userRepo)
 	matchingService := service.NewMatchingService(taskRepo, matchingRepo, executorEvidenceRepo, userRepo, executorRepo, trustService)
 	pilotService := service.NewPilotService(pilotRepo, taskRepo, userRepo, executorRepo)
+	adminService := service.NewAdminService(userRepo, adminRepo)
 
 	// Хендлеры
 	authHandler := handler.NewAuthHandler(authService)
@@ -83,6 +85,8 @@ func main() {
 	matchingHandler := handler.NewMatchingHandler(matchingService)
 	pilotHandler := handler.NewPilotHandler(pilotService)
 	trustHandler := handler.NewTrustHandler(trustService)
+	adminHandler := handler.NewAdminHandler(adminService)
+	usersHandler := handler.NewUsersHandler(userRepo)
 
 	// Middleware
 	authMiddleware := middleware.Auth([]byte(jwtSecret))
@@ -104,6 +108,8 @@ func main() {
 
 	// Защищённые auth
 	mux.Handle("GET /api/v1/auth/me", authMiddleware(http.HandlerFunc(authHandler.Me)))
+	mux.Handle("GET /api/v1/users/me", authMiddleware(http.HandlerFunc(usersHandler.GetMe)))
+	mux.Handle("PATCH /api/v1/users/me", authMiddleware(http.HandlerFunc(usersHandler.UpdateMe)))
 
 	// Компании
 	mux.Handle("POST /api/v1/companies", authMiddleware(http.HandlerFunc(companyHandler.Create)))
@@ -116,6 +122,11 @@ func main() {
 	mux.Handle("POST /api/v1/executors/profile", authMiddleware(http.HandlerFunc(executorHandler.Create)))
 	mux.HandleFunc("GET /api/v1/executors", executorHandler.List)
 	mux.HandleFunc("GET /api/v1/executors/{id}", executorHandler.GetByID)
+	mux.HandleFunc("GET /api/v1/executors/{id}/verification", executorHandler.Verification)
+	mux.Handle("POST /api/v1/executors/me/verification", authMiddleware(http.HandlerFunc(executorHandler.SubmitVerification)))
+	mux.Handle("GET /api/v1/executors/{id}/trust-score", authMiddleware(http.HandlerFunc(trustHandler.Score)))
+	mux.Handle("GET /api/v1/executors/{id}/trust-score/details", authMiddleware(http.HandlerFunc(trustHandler.Details)))
+	mux.Handle("GET /api/v1/executors/{id}/trust-score/history", authMiddleware(http.HandlerFunc(trustHandler.History)))
 	mux.Handle("GET /api/v1/executors/me", authMiddleware(http.HandlerFunc(executorHandler.GetMe)))
 	mux.Handle("PATCH /api/v1/executors/profile/{id}", authMiddleware(http.HandlerFunc(executorHandler.Update)))
 	mux.HandleFunc("GET /api/v1/skills", executorEvidenceHandler.ListSkills)
@@ -151,6 +162,16 @@ func main() {
 	mux.Handle("GET /api/v1/tasks/{id}/pilot", authMiddleware(http.HandlerFunc(pilotHandler.GetByTask)))
 	mux.Handle("POST /api/v1/pilots/{pilotId}/submit", authMiddleware(http.HandlerFunc(pilotHandler.Submit)))
 	mux.Handle("POST /api/v1/pilots/{pilotId}/decision", authMiddleware(http.HandlerFunc(pilotHandler.Decide)))
+	mux.Handle("GET /api/v1/pilots/{pilotId}/events", authMiddleware(http.HandlerFunc(pilotHandler.Events)))
+	mux.Handle("GET /api/v1/pilots/{pilotId}/nda", authMiddleware(http.HandlerFunc(pilotHandler.GetNDA)))
+	mux.Handle("POST /api/v1/pilots/{pilotId}/nda/accept", authMiddleware(http.HandlerFunc(pilotHandler.AcceptNDA)))
+
+	// Администрирование
+	mux.Handle("GET /api/v1/admin/stats", authMiddleware(http.HandlerFunc(adminHandler.Stats)))
+	mux.Handle("GET /api/v1/admin/users", authMiddleware(http.HandlerFunc(adminHandler.ListUsers)))
+	mux.Handle("GET /api/v1/admin/tasks", authMiddleware(http.HandlerFunc(adminHandler.ListTasks)))
+	mux.Handle("GET /api/v1/admin/pilots", authMiddleware(http.HandlerFunc(adminHandler.ListPilots)))
+	mux.Handle("POST /api/v1/admin/users/{id}/moderate", authMiddleware(http.HandlerFunc(adminHandler.Moderate)))
 
 	server := &http.Server{
 		Addr:              ":" + cfg.Port,

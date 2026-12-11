@@ -911,6 +911,361 @@ paths:
           description: Пилот не найден
         "409":
           description: Пилот не принимает решение в текущем статусе
+  /api/v1/pilots/{pilotId}/events:
+    get:
+      operationId: listPilotEvents
+      summary: Журнал событий пилота
+      description: Хронологический список событий пилота (создание, результаты, решение, NDA), доступный обеим сторонам.
+      tags: [pilots]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: pilotId
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: События пилота по возрастанию времени
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PilotEventListEnvelope"
+        "403":
+          description: Нет доступа к пилоту
+        "404":
+          description: Пилот не найден
+  /api/v1/pilots/{pilotId}/nda:
+    get:
+      operationId: getPilotNDA
+      summary: Состояние NDA-соглашения пилота
+      description: Возвращает соглашение или null, если NDA не запрошено и не подтверждалось.
+      tags: [pilots]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: pilotId
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: NDA-соглашение или null
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NDAEnvelope"
+        "403":
+          description: Нет доступа к пилоту
+        "404":
+          description: Пилот не найден
+  /api/v1/pilots/{pilotId}/nda/accept:
+    post:
+      operationId: acceptPilotNDA
+      summary: Подтвердить NDA одной из сторон
+      description: Каждая сторона подтверждает NDA независимо; при подтверждении обеих сторон соглашение получает статус ACCEPTED и pilots.nda_accepted = true.
+      tags: [pilots]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: pilotId
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NDAAcceptRequest"
+      responses:
+        "200":
+          description: Подтверждение NDA сохранено
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NDAEnvelope"
+        "400":
+          description: Некорректный document_reference
+        "403":
+          description: Подтвердить NDA может только заказчик или назначенный исполнитель
+        "404":
+          description: Пилот не найден
+        "409":
+          description: Пилот уже завершён или отменён
+  /api/v1/executors/{id}/trust-score:
+    get:
+      operationId: getExecutorTrustScore
+      summary: Vector Trust Score исполнителя
+      description: Score вычисляется из подтверждённых результатов пилотов и истории приглашений.
+      tags: [executors, trust]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+          description: ID профиля исполнителя
+      responses:
+        "200":
+          description: Trust Score
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrustScoreEnvelope"
+        "404":
+          description: Профиль исполнителя не найден
+  /api/v1/executors/{id}/trust-score/details:
+    get:
+      operationId: getExecutorTrustDetails
+      summary: Детали Trust Score исполнителя
+      tags: [executors, trust]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Сводка и последние trust events
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExecutorTrustEnvelope"
+        "404":
+          description: Профиль исполнителя не найден
+  /api/v1/executors/{id}/trust-score/history:
+    get:
+      operationId: getExecutorTrustHistory
+      summary: История trust events исполнителя
+      tags: [executors, trust]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: События доверия по убыванию времени (до 100)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data, error]
+                properties:
+                  success: { type: boolean, enum: [true] }
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/TrustEvent"
+                  error: { nullable: true }
+        "404":
+          description: Профиль исполнителя не найден
+  /api/v1/executors/{id}/verification:
+    get:
+      operationId: getExecutorVerification
+      summary: Статус верификации исполнителя
+      tags: [executors]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Статусы верификации и юридическая форма
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VerificationEnvelope"
+        "404":
+          description: Профиль исполнителя не найден
+  /api/v1/executors/me/verification:
+    post:
+      operationId: submitExecutorVerification
+      summary: Отправить профиль на верификацию
+      description: Устанавливает verification_status и legal_verification_status в pending; окончательный статус выставляет администратор.
+      tags: [executors]
+      security:
+        - bearerAuth: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubmitVerificationRequest"
+      responses:
+        "200":
+          description: Профиль со статусом pending
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "400":
+          description: Некорректная юридическая форма
+        "404":
+          description: Профиль исполнителя не найден
+  /api/v1/users/me:
+    get:
+      operationId: getCurrentUser
+      summary: Текущий пользователь
+      tags: [users]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Данные пользователя
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+    patch:
+      operationId: updateCurrentUser
+      summary: Обновить имя и фамилию текущего пользователя
+      tags: [users]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateMeRequest"
+      responses:
+        "200":
+          description: Обновлённые данные пользователя
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "400":
+          description: Не передано ни одного поля или превышена длина
+  /api/v1/admin/stats:
+    get:
+      operationId: getAdminStats
+      summary: Сводная статистика платформы
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Счётчики пользователей, задач, пилотов и событий
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminStatsEnvelope"
+        "403":
+          description: Требуется роль admin
+  /api/v1/admin/users:
+    get:
+      operationId: listAdminUsers
+      summary: Список пользователей с фильтрами
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: role
+          schema: { type: string, enum: [customer, executor, admin] }
+        - in: query
+          name: status
+          schema: { type: string }
+        - in: query
+          name: limit
+          schema: { type: integer, default: 50, maximum: 100 }
+        - in: query
+          name: offset
+          schema: { type: integer, default: 0 }
+      responses:
+        "200":
+          description: Страница пользователей
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminUserListEnvelope"
+        "403":
+          description: Требуется роль admin
+  /api/v1/admin/tasks:
+    get:
+      operationId: listAdminTasks
+      summary: Все задачи платформы
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: limit
+          schema: { type: integer, default: 50, maximum: 100 }
+        - in: query
+          name: offset
+          schema: { type: integer, default: 0 }
+      responses:
+        "200":
+          description: Страница задач
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminTaskListEnvelope"
+        "403":
+          description: Требуется роль admin
+  /api/v1/admin/pilots:
+    get:
+      operationId: listAdminPilots
+      summary: Все пилоты платформы
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: limit
+          schema: { type: integer, default: 50, maximum: 100 }
+        - in: query
+          name: offset
+          schema: { type: integer, default: 0 }
+      responses:
+        "200":
+          description: Страница пилотов
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminPilotListEnvelope"
+        "403":
+          description: Требуется роль admin
+  /api/v1/admin/users/{id}/moderate:
+    post:
+      operationId: moderateUser
+      summary: Модерация пользователя
+      description: "block/unblock меняет users.status; verify/reject меняют verification_status профиля исполнителя."
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ModerateUserRequest"
+      responses:
+        "200":
+          description: Действие применено
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "400":
+          description: Недопустимое действие
+        "403":
+          description: Требуется роль admin
+        "404":
+          description: Пользователь не найден
 components:
   schemas:
     HealthStatus:
@@ -1176,6 +1531,10 @@ components:
           maximum: 9999999999.99
           multipleOf: 0.01
           description: Согласованная сумма для тестового сценария; реальные средства не списываются.
+        nda_required:
+          type: boolean
+          default: false
+          description: Требовать двустороннее подтверждение NDA до завершения пилота.
     TaskKPI:
       type: object
       required: [name, unit, target]
@@ -1334,6 +1693,11 @@ components:
           type: string
           enum: [NONE, CUSTOMER_DELAY, SCOPE_CHANGE, UNRECORDED]
           description: Причина исключения срока; UNRECORDED используется для исторических принятых пилотов.
+        nda_required:
+          type: boolean
+        nda_accepted:
+          type: boolean
+          description: true, когда обе стороны подтвердили NDA (nda_agreements.status = ACCEPTED).
         simulated_escrow:
           $ref: "#/components/schemas/SimulatedEscrow"
     ExecutorTrustSummary:
@@ -1438,6 +1802,283 @@ components:
         created_at:
           type: string
           format: date-time
+    PilotEvent:
+      type: object
+      required: [id, pilot_id, event_type, details, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        pilot_id:
+          type: string
+          format: uuid
+        actor_id:
+          type: string
+          format: uuid
+          nullable: true
+        event_type:
+          type: string
+          enum: [PILOT_CREATED, RESULTS_SUBMITTED, RESULT_ACCEPTED, REVISION_REQUESTED, PILOT_CANCELLED, NDA_ACCEPTED]
+        details:
+          type: object
+          additionalProperties: true
+        created_at:
+          type: string
+          format: date-time
+    PilotEventListEnvelope:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/PilotEvent"
+        error:
+          allOf:
+            - $ref: "#/components/schemas/APIError"
+          nullable: true
+    NDAAgreement:
+      type: object
+      required: [id, pilot_id, customer_id, executor_id, status, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        pilot_id:
+          type: string
+          format: uuid
+        customer_id:
+          type: string
+          format: uuid
+        executor_id:
+          type: string
+          format: uuid
+          description: ID профиля исполнителя
+        status:
+          type: string
+          enum: [PENDING, ACCEPTED_BY_CUSTOMER, ACCEPTED_BY_EXECUTOR, ACCEPTED, REJECTED, CANCELLED]
+        accepted_by_customer_at:
+          type: string
+          format: date-time
+          nullable: true
+        accepted_by_executor_at:
+          type: string
+          format: date-time
+          nullable: true
+        document_reference:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    NDAEnvelope:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data:
+          allOf:
+            - $ref: "#/components/schemas/NDAAgreement"
+          nullable: true
+        error:
+          allOf:
+            - $ref: "#/components/schemas/APIError"
+          nullable: true
+    NDAAcceptRequest:
+      type: object
+      properties:
+        document_reference:
+          type: string
+          maxLength: 500
+          description: Ссылка на подписанный документ или идентификатор в системе документооборота.
+    TrustScoreEnvelope:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data:
+          $ref: "#/components/schemas/TrustScore"
+        error:
+          allOf:
+            - $ref: "#/components/schemas/APIError"
+          nullable: true
+    ExecutorVerification:
+      type: object
+      required: [executor_id, verification_status, legal_form, legal_verification_status]
+      properties:
+        executor_id:
+          type: string
+          format: uuid
+        verification_status:
+          type: string
+          enum: [unverified, pending, verified, rejected]
+        legal_form:
+          $ref: "#/components/schemas/LegalForm"
+        legal_verification_status:
+          type: string
+          enum: [unverified, pending, verified, rejected]
+    VerificationEnvelope:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data:
+          $ref: "#/components/schemas/ExecutorVerification"
+        error:
+          allOf:
+            - $ref: "#/components/schemas/APIError"
+          nullable: true
+    SubmitVerificationRequest:
+      type: object
+      properties:
+        legal_form:
+          $ref: "#/components/schemas/LegalForm"
+    UpdateMeRequest:
+      type: object
+      minProperties: 1
+      properties:
+        first_name:
+          type: string
+          maxLength: 100
+        last_name:
+          type: string
+          maxLength: 100
+    AdminStats:
+      type: object
+      required: [users_total, customers, executors, admins, tasks_total, tasks_published, pilots_total, pilots_accepted, matches_total, trust_events_total, diagnostics_total]
+      properties:
+        users_total: { type: integer }
+        customers: { type: integer }
+        executors: { type: integer }
+        admins: { type: integer }
+        tasks_total: { type: integer }
+        tasks_published: { type: integer }
+        pilots_total: { type: integer }
+        pilots_accepted: { type: integer }
+        matches_total: { type: integer }
+        trust_events_total: { type: integer }
+        diagnostics_total: { type: integer }
+    AdminStatsEnvelope:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data:
+          $ref: "#/components/schemas/AdminStats"
+        error:
+          allOf:
+            - $ref: "#/components/schemas/APIError"
+          nullable: true
+    AdminUser:
+      type: object
+      required: [id, email, role, status, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        first_name: { type: string }
+        last_name: { type: string }
+        role: { type: string, enum: [customer, executor, admin] }
+        status: { type: string }
+        created_at: { type: string, format: date-time }
+    AdminUserListEnvelope:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data:
+          type: object
+          required: [items, total]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: "#/components/schemas/AdminUser"
+            total: { type: integer }
+            limit: { type: integer }
+            offset: { type: integer }
+        error:
+          allOf:
+            - $ref: "#/components/schemas/APIError"
+          nullable: true
+    AdminTask:
+      type: object
+      required: [id, title, status, customer_email, currency, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        status: { type: string }
+        category: { type: string }
+        industry: { type: string }
+        customer_email: { type: string, format: email }
+        budget_min: { type: number, nullable: true }
+        budget_max: { type: number, nullable: true }
+        currency: { type: string }
+        created_at: { type: string, format: date-time }
+    AdminTaskListEnvelope:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data:
+          type: object
+          required: [items, total]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: "#/components/schemas/AdminTask"
+            total: { type: integer }
+            limit: { type: integer }
+            offset: { type: integer }
+        error:
+          allOf:
+            - $ref: "#/components/schemas/APIError"
+          nullable: true
+    AdminPilot:
+      type: object
+      required: [id, task_id, task_title, status, agreed_amount, currency, customer_email, executor_email, nda_accepted, nda_required, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        task_id: { type: string, format: uuid }
+        task_title: { type: string }
+        status: { type: string }
+        agreed_amount: { type: number }
+        currency: { type: string }
+        customer_email: { type: string, format: email }
+        executor_email: { type: string, format: email }
+        nda_accepted: { type: boolean }
+        nda_required: { type: boolean }
+        created_at: { type: string, format: date-time }
+    AdminPilotListEnvelope:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data:
+          type: object
+          required: [items, total]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: "#/components/schemas/AdminPilot"
+            total: { type: integer }
+            limit: { type: integer }
+            offset: { type: integer }
+        error:
+          allOf:
+            - $ref: "#/components/schemas/APIError"
+          nullable: true
+    ModerateUserRequest:
+      type: object
+      required: [action]
+      properties:
+        action:
+          type: string
+          enum: [block, unblock, verify, reject]
     CreateTaskRequest:
       type: object
       required: [company_id, title]

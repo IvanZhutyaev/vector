@@ -58,7 +58,7 @@ func (s *PilotService) Start(ctx context.Context, userID, taskID string, input m
 	if err := validateAgreedPilotAmount(input.AgreedAmount, task); err != nil {
 		return nil, err
 	}
-	return s.pilots.Create(ctx, userID, taskID, input.AgreedAmount)
+	return s.pilots.Create(ctx, userID, taskID, input)
 }
 
 func validateAgreedPilotAmount(amount float64, task *model.Task) error {
@@ -79,6 +79,22 @@ func validateAgreedPilotAmount(amount float64, task *model.Task) error {
 
 func (s *PilotService) GetByTask(ctx context.Context, userID, taskID string) (*model.Pilot, error) {
 	return s.pilots.GetByTask(ctx, userID, taskID)
+}
+
+func (s *PilotService) ListEvents(ctx context.Context, userID, pilotID string) ([]model.PilotEvent, error) {
+	return s.pilots.ListEvents(ctx, userID, pilotID)
+}
+
+func (s *PilotService) GetNDA(ctx context.Context, userID, pilotID string) (*model.NDAAgreement, error) {
+	return s.pilots.GetNDA(ctx, userID, pilotID)
+}
+
+func (s *PilotService) AcceptNDA(ctx context.Context, userID, pilotID string, input model.NDAAcceptInput) (*model.NDAAgreement, error) {
+	input.DocumentReference = strings.TrimSpace(input.DocumentReference)
+	if len(input.DocumentReference) > 500 {
+		return nil, invalidPilot("document_reference must be at most 500 characters")
+	}
+	return s.pilots.AcceptNDA(ctx, userID, pilotID, input.DocumentReference)
 }
 
 func (s *PilotService) Submit(ctx context.Context, userID, pilotID string, input model.SubmitPilotInput) (*model.Pilot, error) {

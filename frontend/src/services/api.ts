@@ -83,6 +83,7 @@ export type ApiPilot = {
   submitted_at?: string | null
   decided_at?: string | null
   deadline_exception_reason?: string
+  nda_required?: boolean
   nda_accepted?: boolean
   simulated_escrow: {
     amount: number
@@ -121,10 +122,106 @@ export type ApiExecutorProfile = {
   trust_score?: number | null
   trust_rating?: ApiTrustScore
 }
+export type ApiPilotEvent = {
+  id: string
+  pilot_id: string
+  actor_id?: string | null
+  event_type: string
+  details: Record<string, unknown>
+  created_at: string
+}
+export type ApiNDAAgreement = {
+  id: string
+  pilot_id: string
+  customer_id: string
+  executor_id: string
+  status: string
+  accepted_by_customer_at?: string | null
+  accepted_by_executor_at?: string | null
+  document_reference?: string
+  created_at: string
+  updated_at: string
+}
+export type ApiPortfolioProject = {
+  id: string
+  executor_id: string
+  title: string
+  description?: string
+  technologies: string[]
+  industry?: string
+  project_status: string
+  verification_status: string
+  created_at: string
+}
+export type ApiMySkill = {
+  skill_id: string
+  name: string
+  category?: string
+  proficiency_level: number
+  verified: boolean
+}
+export type ApiUser = {
+  id: string
+  email: string
+  first_name?: string
+  last_name?: string
+  role: string
+  status: string
+}
+export type ApiAdminStats = {
+  users_total: number
+  customers: number
+  executors: number
+  admins: number
+  tasks_total: number
+  tasks_published: number
+  pilots_total: number
+  pilots_accepted: number
+  matches_total: number
+  trust_events_total: number
+  diagnostics_total: number
+}
+export type ApiAdminUser = {
+  id: string
+  email: string
+  first_name?: string
+  last_name?: string
+  role: string
+  status: string
+  created_at: string
+}
+export type ApiAdminTask = {
+  id: string
+  title: string
+  status: string
+  category?: string
+  industry?: string
+  customer_email: string
+  budget_min?: number | null
+  budget_max?: number | null
+  currency: string
+  created_at: string
+}
+export type ApiAdminPilot = {
+  id: string
+  task_id: string
+  task_title: string
+  status: string
+  agreed_amount: number
+  currency: string
+  customer_email: string
+  executor_email: string
+  nda_accepted: boolean
+  nda_required: boolean
+  created_at: string
+}
+export type ApiPaged<T> = { items: T[]; total: number; limit: number; offset: number }
 export type ApiDiagnostic = {
   id: string
   status: string
   ai_source?: string
+  created_at?: string
+  updated_at?: string
   result_data?: Record<string, any>
   task_draft?: {
     title: string
@@ -295,7 +392,7 @@ export const platformApi = {
     apiRequest<{ matches: ApiMatch[] }>(`/tasks/${taskId}/match`, { method: 'POST' }),
   getMatches: (taskId: string) => apiRequest<ApiMatch[]>(`/tasks/${taskId}/matches`),
   startPilot: (taskId: string, agreedAmount: number) =>
-    apiRequest(`/tasks/${taskId}/pilot`, {
+    apiRequest<ApiPilot>(`/tasks/${taskId}/pilot`, {
       method: 'POST',
       body: json({ agreed_amount: agreedAmount }),
     }),
@@ -308,6 +405,67 @@ export const platformApi = {
     apiRequest<ApiTask>(`/tasks/${taskId}/assign`, {
       method: 'POST',
       body: json({ match_id: matchId }),
+    }),
+  startPilotRequest: (taskId: string, agreedAmount: number, ndaRequired: boolean) =>
+    apiRequest<ApiPilot>(`/tasks/${taskId}/pilot`, {
+      method: 'POST',
+      body: json({ agreed_amount: agreedAmount, nda_required: ndaRequired }),
+    }),
+  getPilotEvents: (pilotId: string) => apiRequest<ApiPilotEvent[]>(`/pilots/${pilotId}/events`),
+  getPilotNDA: (pilotId: string) => apiRequest<ApiNDAAgreement | null>(`/pilots/${pilotId}/nda`),
+  acceptPilotNDA: (pilotId: string, documentReference?: string) =>
+    apiRequest<ApiNDAAgreement>(`/pilots/${pilotId}/nda/accept`, {
+      method: 'POST',
+      body: json({ document_reference: documentReference || '' }),
+    }),
+  getExecutorVerification: (profileId: string) =>
+    apiRequest<{ executor_id: string; verification_status: string; legal_form?: string; legal_verification_status: string }>(
+      `/executors/${profileId}/verification`,
+    ),
+  submitExecutorVerification: (legalForm?: string) =>
+    apiRequest<ApiExecutorProfile>('/executors/me/verification', {
+      method: 'POST',
+      body: json({ legal_form: legalForm || '' }),
+    }),
+  getExecutorTrustScore: (profileId: string) => apiRequest<ApiTrustScore>(`/executors/${profileId}/trust-score`),
+  getExecutorTrustDetails: (profileId: string) =>
+    apiRequest<{ confirmed_pilot_count: number; events_truncated: boolean; trust_score: ApiTrustScore }>(
+      `/executors/${profileId}/trust-score/details`,
+    ),
+  getExecutorTrustHistory: (profileId: string) =>
+    apiRequest<Array<{ id: string; pilot_id: string; task_id: string; event_type: string; created_at: string }>>(
+      `/executors/${profileId}/trust-score/history`,
+    ),
+  getMyExecutorProfile: () => apiRequest<ApiExecutorProfile>('/executors/me'),
+  getMySkills: () => apiRequest<ApiMySkill[]>('/executors/me/skills'),
+  listMyProjects: () => apiRequest<ApiPortfolioProject[]>('/executors/me/projects'),
+  createProject: (data: ApiPayload) =>
+    apiRequest<ApiPortfolioProject>('/executors/me/projects', { method: 'POST', body: json(data) }),
+  getMe: () => apiRequest<ApiUser>('/users/me'),
+  updateMe: (data: { first_name?: string; last_name?: string }) =>
+    apiRequest<ApiUser>('/users/me', { method: 'PATCH', body: json(data) }),
+  listDiagnostics: (limit = 50) => apiRequest<ApiDiagnostic[]>(`/diagnostics?limit=${limit}`),
+  getDiagnostic: (id: string) =>
+    apiRequest<{ diagnostic: ApiDiagnostic; messages: Array<{ id: string; sender_type: string; content: string; created_at: string }> }>(
+      `/diagnostics/${id}`,
+    ),
+  adminStats: () => apiRequest<ApiAdminStats>('/admin/stats'),
+  adminUsers: (params: { role?: string; status?: string; limit?: number; offset?: number } = {}) => {
+    const query = new URLSearchParams()
+    if (params.role) query.set('role', params.role)
+    if (params.status) query.set('status', params.status)
+    query.set('limit', String(params.limit ?? 50))
+    query.set('offset', String(params.offset ?? 0))
+    return apiRequest<ApiPaged<ApiAdminUser>>(`/admin/users?${query}`)
+  },
+  adminTasks: (limit = 50, offset = 0) =>
+    apiRequest<ApiPaged<ApiAdminTask>>(`/admin/tasks?limit=${limit}&offset=${offset}`),
+  adminPilots: (limit = 50, offset = 0) =>
+    apiRequest<ApiPaged<ApiAdminPilot>>(`/admin/pilots?limit=${limit}&offset=${offset}`),
+  moderateUser: (userId: string, action: 'block' | 'unblock' | 'verify' | 'reject') =>
+    apiRequest<{ moderated: boolean }>(`/admin/users/${userId}/moderate`, {
+      method: 'POST',
+      body: json({ action }),
     }),
   listMyMatches: () =>
     apiRequest<Array<{ match: ApiMatch; task: { id: string; title: string; industry: string } }>>(

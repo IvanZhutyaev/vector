@@ -1,0 +1,58 @@
+package model
+
+import "time"
+
+type AdminUserView struct {
+	ID        string    `json:"id"`
+	Email     string    `json:"email"`
+	FirstName string    `json:"first_name,omitempty"`
+	LastName  string    `json:"last_name,omitempty"`
+	Role      string    `json:"role"`
+	Status    string    `json:"status"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type AdminTaskView struct {
+	ID            string     `json:"id"`
+	Title         string     `json:"title"`
+	Status        string     `json:"status"`
+	Category      string     `json:"category,omitempty"`
+	Industry      string     `json:"industry,omitempty"`
+	CustomerEmail string     `json:"customer_email"`
+	BudgetMin     *float64   `json:"budget_min,omitempty"`
+	BudgetMax     *float64   `json:"budget_max,omitempty"`
+	Currency      string     `json:"currency"`
+	CreatedAt     time.Time  `json:"created_at"`
+}
+
+type AdminPilotView struct {
+	ID            string    `json:"id"`
+	TaskID        string    `json:"task_id"`
+	TaskTitle     string    `json:"task_title"`
+	Status        string    `json:"status"`
+	AgreedAmount  float64   `json:"agreed_amount"`
+	Currency      string    `json:"currency"`
+	CustomerEmail string    `json:"customer_email"`
+	ExecutorEmail string    `json:"executor_email"`
+	NDAAccepted   bool      `json:"nda_accepted"`
+	NDARequired   bool      `json:"nda_required"`
+	CreatedAt     time.Time `json:"created_at"`
+}
+
+type AdminStats struct {
+	UsersTotal        int `json:"users_total"`
+	Customers         int `json:"customers"`
+	Executors         int `json:"executors"`
+	Admins            int `json:"admins"`
+	TasksTotal        int `json:"tasks_total"`
+	TasksPublished    int `json:"tasks_published"`
+	PilotsTotal       int `json:"pilots_total"`
+	PilotsAccepted    int `json:"pilots_accepted"`
+	MatchesTotal      int `json:"matches_total"`
+	TrustEventsTotal  int `json:"trust_events_total"`
+	DiagnosticsTotal  int `json:"diagnostics_total"`
+}
+
+type ModerateUserInput struct {
+	Action string `json:"action"`
+}

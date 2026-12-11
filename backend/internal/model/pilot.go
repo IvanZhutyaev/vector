@@ -39,7 +39,34 @@ type Pilot struct {
 	DecidedAt               *time.Time      `json:"decided_at,omitempty"`
 	DeadlineExceptionReason string          `json:"deadline_exception_reason,omitempty"`
 	NDAAccepted             bool            `json:"nda_accepted"`
+	NDARequired             bool            `json:"nda_required"`
 	SimulatedEscrow         SimulatedEscrow `json:"simulated_escrow"`
+}
+
+type PilotEvent struct {
+	ID        string          `json:"id"`
+	PilotID   string          `json:"pilot_id"`
+	ActorID   *string         `json:"actor_id,omitempty"`
+	EventType string          `json:"event_type"`
+	Details   json.RawMessage `json:"details"`
+	CreatedAt time.Time       `json:"created_at"`
+}
+
+type NDAAgreement struct {
+	ID                    string     `json:"id"`
+	PilotID               string     `json:"pilot_id"`
+	CustomerID            string     `json:"customer_id"`
+	ExecutorID            string     `json:"executor_id"`
+	Status                string     `json:"status"`
+	AcceptedByCustomerAt  *time.Time `json:"accepted_by_customer_at,omitempty"`
+	AcceptedByExecutorAt  *time.Time `json:"accepted_by_executor_at,omitempty"`
+	DocumentReference     string     `json:"document_reference,omitempty"`
+	CreatedAt             time.Time  `json:"created_at"`
+	UpdatedAt             time.Time  `json:"updated_at"`
+}
+
+type NDAAcceptInput struct {
+	DocumentReference string `json:"document_reference,omitempty"`
 }
 
 type SimulatedEscrow struct {
@@ -54,6 +81,7 @@ type SimulatedEscrow struct {
 
 type CreatePilotInput struct {
 	AgreedAmount float64 `json:"agreed_amount"`
+	NDARequired  bool    `json:"nda_required"`
 }
 
 type KPIResult struct {

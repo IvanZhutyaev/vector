@@ -57,3 +57,45 @@ func (s *TrustService) GetScoresByUserIDs(ctx context.Context, userIDs []string)
 	}
 	return scores, nil
 }
+
+// GetPublicTrust returns trust summary for an executor profile visible to any authenticated user.
+func (s *TrustService) GetPublicTrust(ctx context.Context, profileID string) (*model.ExecutorTrustSummary, error) {
+	profile, err := s.executors.GetByID(ctx, profileID)
+	if err != nil {
+		return nil, err
+	}
+	summary, err := s.executors.GetTrustSummaryByProfileID(ctx, profileID, model.TrustEventHistoryLimit)
+	if err != nil {
+		return nil, err
+	}
+	scores, err := s.GetScoresByUserIDs(ctx, []string{profile.UserID})
+	if err != nil {
+		return nil, err
+	}
+	summary.TrustScore = scores[profile.UserID]
+	return summary, nil
+}
+
+func (s *TrustService) GetPublicScore(ctx context.Context, profileID string) (*model.TrustScore, error) {
+	profile, err := s.executors.GetByID(ctx, profileID)
+	if err != nil {
+		return nil, err
+	}
+	scores, err := s.GetScoresByUserIDs(ctx, []string{profile.UserID})
+	if err != nil {
+		return nil, err
+	}
+	score := scores[profile.UserID]
+	return &score, nil
+}
+
+func (s *TrustService) GetPublicHistory(ctx context.Context, profileID string) ([]model.TrustEvent, error) {
+	if _, err := s.executors.GetByID(ctx, profileID); err != nil {
+		return nil, err
+	}
+	summary, err := s.executors.GetTrustSummaryByProfileID(ctx, profileID, 100)
+	if err != nil {
+		return nil, err
+	}
+	return summary.Events, nil
+}

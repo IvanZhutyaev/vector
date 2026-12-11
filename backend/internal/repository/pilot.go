@@ -26,7 +26,7 @@ func NewPilotRepository(db *pgxpool.Pool) *PilotRepository {
 	return &PilotRepository{db: db}
 }
 
-func (r *PilotRepository) Create(ctx context.Context, customerID, taskID string, amount float64) (*model.Pilot, error) {
+func (r *PilotRepository) Create(ctx context.Context, customerID, taskID string, input model.CreatePilotInput) (*model.Pilot, error) {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
 		return nil, err
@@ -66,13 +66,14 @@ func (r *PilotRepository) Create(ctx context.Context, customerID, taskID string,
 
 	pilot := &model.Pilot{
 		TaskID: taskID, ExecutorID: assignedExecutorID, Status: model.PilotStatusActive,
-		KPISnapshot: append(json.RawMessage(nil), kpiSnapshot...), AgreedAmount: amount, Currency: currency,
+		KPISnapshot: append(json.RawMessage(nil), kpiSnapshot...), AgreedAmount: input.AgreedAmount, Currency: currency,
+		NDARequired: input.NDARequired,
 	}
 	err = tx.QueryRow(ctx, `
-		INSERT INTO pilots (task_id, customer_id, executor_id, status, kpi_snapshot, agreed_amount, currency)
-		VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7)
+		INSERT INTO pilots (task_id, customer_id, executor_id, status, kpi_snapshot, agreed_amount, currency, nda_required)
+		VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8)
 		RETURNING id, created_at, updated_at
-	`, taskID, customerID, assignedExecutorID, pilot.Status, []byte(pilot.KPISnapshot), amount, currency).
+	`, taskID, customerID, assignedExecutorID, pilot.Status, []byte(pilot.KPISnapshot), input.AgreedAmount, currency, input.NDARequired).
 		Scan(&pilot.ID, &pilot.CreatedAt, &pilot.UpdatedAt)
 	if err != nil {
 		return nil, err
@@ -81,18 +82,28 @@ func (r *PilotRepository) Create(ctx context.Context, customerID, taskID string,
 		INSERT INTO simulated_escrows (pilot_id, amount, currency, status)
 		VALUES ($1, $2, $3, $4)
 		RETURNING id, status, created_at, updated_at
-	`, pilot.ID, amount, currency, model.SimulatedEscrowHeld).
+	`, pilot.ID, input.AgreedAmount, currency, model.SimulatedEscrowHeld).
 		Scan(&pilot.SimulatedEscrow.ID, &pilot.SimulatedEscrow.Status, &pilot.SimulatedEscrow.CreatedAt, &pilot.SimulatedEscrow.UpdatedAt)
 	if err != nil {
 		return nil, err
 	}
-	pilot.SimulatedEscrow.Amount = amount
+	pilot.SimulatedEscrow.Amount = input.AgreedAmount
 	pilot.SimulatedEscrow.Currency = currency
 	pilot.SimulatedEscrow.Simulated = true
 	if _, err := tx.Exec(ctx, `
 		UPDATE tasks SET status = 'PILOT_ACTIVE', updated_at = NOW()
 		WHERE id = $1 AND status = 'ASSIGNED'
 	`, taskID); err != nil {
+		return nil, err
+	}
+	if input.NDARequired {
+		if err := ensureNDAAgreement(ctx, tx, pilot.ID, customerID, assignedExecutorID); err != nil {
+			return nil, err
+		}
+	}
+	if err := insertPilotEvent(ctx, tx, pilot.ID, &customerID, "PILOT_CREATED", map[string]any{
+		"agreed_amount": input.AgreedAmount, "currency": currency, "nda_required": input.NDARequired,
+	}); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -105,7 +116,7 @@ func (r *PilotRepository) GetByTask(ctx context.Context, userID, taskID string) 
 	pilot, err := scanPilot(r.db.QueryRow(ctx, `
 		SELECT p.id, p.task_id, p.executor_id, p.status, p.kpi_snapshot, p.results,
 		       p.customer_note, p.agreed_amount::float8, p.currency, p.created_at, p.updated_at,
-		       p.submitted_at, p.decided_at, p.deadline_exception_reason, p.nda_accepted,
+		       p.submitted_at, p.decided_at, p.deadline_exception_reason, p.nda_accepted, p.nda_required,
 		       e.id, e.amount::float8, e.currency, e.status, e.created_at, e.updated_at
 		FROM pilots p
 		JOIN simulated_escrows e ON e.pilot_id = p.id
@@ -123,7 +134,7 @@ func (r *PilotRepository) GetByID(ctx context.Context, userID, pilotID string) (
 	pilot, err := scanPilot(r.db.QueryRow(ctx, `
 		SELECT p.id, p.task_id, p.executor_id, p.status, p.kpi_snapshot, p.results,
 		       p.customer_note, p.agreed_amount::float8, p.currency, p.created_at, p.updated_at,
-		       p.submitted_at, p.decided_at, p.deadline_exception_reason, p.nda_accepted,
+		       p.submitted_at, p.decided_at, p.deadline_exception_reason, p.nda_accepted, p.nda_required,
 		       e.id, e.amount::float8, e.currency, e.status, e.created_at, e.updated_at
 		FROM pilots p
 		JOIN simulated_escrows e ON e.pilot_id = p.id
@@ -190,6 +201,14 @@ func (r *PilotRepository) Submit(ctx context.Context, userID, pilotID string, re
 	`, pilotID, results); err != nil {
 		return err
 	}
+	var kpiList []model.KPIResult
+	kpiCount := 0
+	if err := json.Unmarshal(results, &kpiList); err == nil {
+		kpiCount = len(kpiList)
+	}
+	if err := insertPilotEvent(ctx, tx, pilotID, &userID, "RESULTS_SUBMITTED", map[string]any{"kpi_results_count": kpiCount}); err != nil {
+		return err
+	}
 	return tx.Commit(ctx)
 }
 
@@ -238,14 +257,18 @@ func (r *PilotRepository) Decide(ctx context.Context, customerID, pilotID, decis
 		if pilotStatus != model.PilotStatusSubmitted {
 			return ErrPilotState
 		}
+		if ndAAccepted {
+			if err := acceptNDAForCustomer(ctx, tx, pilotID, customerID); err != nil {
+				return err
+			}
+		}
 		if _, err := tx.Exec(ctx, `
 			UPDATE pilots
 			SET status = 'ACCEPTED', deadline_exception_reason = $2,
 			    customer_note = CASE WHEN $3 <> '' THEN $3 ELSE customer_note END,
-			    nda_accepted = $4,
 			    decided_at = NOW(), updated_at = NOW()
 			WHERE id = $1
-		`, pilotID, deadlineExceptionReason, note, ndAAccepted); err != nil {
+		`, pilotID, deadlineExceptionReason, note); err != nil {
 			return err
 		}
 		if err := updateEscrowStatus(ctx, tx, pilotID, model.SimulatedEscrowReleased); err != nil {
@@ -296,6 +319,24 @@ func (r *PilotRepository) Decide(ctx context.Context, customerID, pilotID, decis
 	default:
 		return fmt.Errorf("unsupported pilot decision %q", decision)
 	}
+
+	var eventType string
+	switch decision {
+	case "accept":
+		eventType = "RESULT_ACCEPTED"
+	case "revise":
+		eventType = "REVISION_REQUESTED"
+	case "cancel":
+		eventType = "PILOT_CANCELLED"
+	}
+	details := map[string]any{"decision": decision, "note": note}
+	if decision == "accept" {
+		details["deadline_exception_reason"] = deadlineExceptionReason
+		details["nda_accepted"] = ndAAccepted
+	}
+	if err := insertPilotEvent(ctx, tx, pilotID, &customerID, eventType, details); err != nil {
+		return err
+	}
 	return tx.Commit(ctx)
 }
 
@@ -323,7 +364,7 @@ func scanPilot(row pilotScanner) (*model.Pilot, error) {
 	err := row.Scan(
 		&pilot.ID, &pilot.TaskID, &pilot.ExecutorID, &pilot.Status, &snapshot, &results,
 		&pilot.CustomerNote, &pilot.AgreedAmount, &pilot.Currency, &pilot.CreatedAt, &pilot.UpdatedAt,
-		&pilot.SubmittedAt, &pilot.DecidedAt, &pilot.DeadlineExceptionReason, &pilot.NDAAccepted,
+		&pilot.SubmittedAt, &pilot.DecidedAt, &pilot.DeadlineExceptionReason, &pilot.NDAAccepted, &pilot.NDARequired,
 		&pilot.SimulatedEscrow.ID, &pilot.SimulatedEscrow.Amount, &pilot.SimulatedEscrow.Currency,
 		&pilot.SimulatedEscrow.Status, &pilot.SimulatedEscrow.CreatedAt, &pilot.SimulatedEscrow.UpdatedAt,
 	)

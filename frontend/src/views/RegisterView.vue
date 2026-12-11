@@ -75,6 +75,10 @@ async function finish() {
         role: role.value === 'developer' ? 'executor' : 'customer',
       })
       saveAuthTokens(auth.tokens)
+      workspace.backendRole = auth.user.role
+    } else {
+      const me = await platformApi.getMe()
+      workspace.backendRole = me.role
     }
 
     if (role.value === 'customer' && !workspace.companyId) {
