@@ -194,6 +194,7 @@ func hasTaskPatch(patch model.TaskPatch) bool {
 		patch.Industry != nil ||
 		patch.RequiredSkills != nil ||
 		patch.Technologies != nil ||
+		patch.RequiredLegalForms != nil ||
 		patch.BudgetMin != nil ||
 		patch.BudgetMax != nil ||
 		patch.Currency != nil ||

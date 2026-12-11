@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"github.com/IvanZhutyaev/vector/backend/internal/model"
 	"github.com/IvanZhutyaev/vector/backend/internal/repository"
@@ -19,7 +20,14 @@ func NewExecutorService(repo *repository.ExecutorRepository) *ExecutorService {
 func (s *ExecutorService) Create(ctx context.Context, p *model.ExecutorProfile) error {
 	_, err := s.repo.GetByUserID(ctx, p.UserID)
 	if err == nil {
-		return errors.New("executor profile already exists")
+		return ErrExecutorAlreadyExists
+	}
+	if !errors.Is(err, repository.ErrExecutorNotFound) {
+		return err
+	}
+	p.LegalForm = strings.ToLower(strings.TrimSpace(p.LegalForm))
+	if !validExecutorLegalForm(p.LegalForm) {
+		return ErrExecutorInvalid
 	}
 	return s.repo.Create(ctx, p)
 }
@@ -40,6 +48,10 @@ func (s *ExecutorService) Update(ctx context.Context, id string, p *model.Execut
 	if existing.UserID != p.UserID {
 		return errors.New("forbidden: not your profile")
 	}
+	p.LegalForm = strings.ToLower(strings.TrimSpace(p.LegalForm))
+	if !validExecutorLegalForm(p.LegalForm) {
+		return ErrExecutorInvalid
+	}
 	p.ID = id
 	return s.repo.Update(ctx, p)
 }
@@ -48,5 +60,15 @@ func (s *ExecutorService) List(ctx context.Context, limit, offset int) ([]*model
 	return s.repo.List(ctx, limit, offset)
 }
 
-var ErrExecutorNotFound = errors.New("executor not found")
+var ErrExecutorNotFound = repository.ErrExecutorNotFound
 var ErrExecutorAlreadyExists = errors.New("executor profile already exists")
+var ErrExecutorInvalid = errors.New("invalid executor profile")
+
+func validExecutorLegalForm(value string) bool {
+	switch value {
+	case "", "individual", "self_employed", "individual_entrepreneur", "company":
+		return true
+	default:
+		return false
+	}
+}

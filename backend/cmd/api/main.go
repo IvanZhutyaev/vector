@@ -50,6 +50,8 @@ func main() {
 	userRepo := repository.NewUserRepository(databasePool)
 	companyRepo := repository.NewCompanyRepository(databasePool)
 	executorRepo := repository.NewExecutorRepository(databasePool)
+	executorEvidenceRepo := repository.NewExecutorEvidenceRepository(databasePool)
+	matchingRepo := repository.NewMatchingRepository(databasePool)
 	diagnosticRepo := repository.NewDiagnosticRepository(databasePool)
 	taskRepo := repository.NewTaskRepository(databasePool)
 
@@ -62,15 +64,19 @@ func main() {
 	authService := service.NewAuthService(userRepo, jwtSecret, 15*time.Minute, 7*24*time.Hour)
 	companyService := service.NewCompanyService(companyRepo)
 	executorService := service.NewExecutorService(executorRepo)
+	executorEvidenceService := service.NewExecutorEvidenceService(executorEvidenceRepo, executorRepo, userRepo)
 	diagnosticService := service.NewDiagnosticService(diagnosticRepo, companyRepo, client)
 	taskService := service.NewTaskService(taskRepo, companyRepo, userRepo)
+	matchingService := service.NewMatchingService(taskRepo, matchingRepo, executorEvidenceRepo, userRepo, executorRepo)
 
 	// Хендлеры
 	authHandler := handler.NewAuthHandler(authService)
 	companyHandler := handler.NewCompanyHandler(companyService)
 	executorHandler := handler.NewExecutorHandler(executorService)
+	executorEvidenceHandler := handler.NewExecutorEvidenceHandler(executorEvidenceService)
 	diagnosticHandler := handler.NewDiagnosticHandler(diagnosticService)
 	taskHandler := handler.NewTaskHandler(taskService)
+	matchingHandler := handler.NewMatchingHandler(matchingService)
 
 	// Middleware
 	authMiddleware := middleware.Auth([]byte(jwtSecret))
@@ -106,6 +112,12 @@ func main() {
 	mux.HandleFunc("GET /api/v1/executors/{id}", executorHandler.GetByID)
 	mux.Handle("GET /api/v1/executors/me", authMiddleware(http.HandlerFunc(executorHandler.GetMe)))
 	mux.Handle("PATCH /api/v1/executors/profile/{id}", authMiddleware(http.HandlerFunc(executorHandler.Update)))
+	mux.HandleFunc("GET /api/v1/skills", executorEvidenceHandler.ListSkills)
+	mux.Handle("GET /api/v1/executors/me/skills", authMiddleware(http.HandlerFunc(executorEvidenceHandler.ListMySkills)))
+	mux.Handle("PUT /api/v1/executors/me/skills", authMiddleware(http.HandlerFunc(executorEvidenceHandler.ReplaceMySkills)))
+	mux.Handle("GET /api/v1/executors/me/projects", authMiddleware(http.HandlerFunc(executorEvidenceHandler.ListMyProjects)))
+	mux.Handle("POST /api/v1/executors/me/projects", authMiddleware(http.HandlerFunc(executorEvidenceHandler.CreateProject)))
+	mux.Handle("GET /api/v1/executors/me/matches", authMiddleware(http.HandlerFunc(matchingHandler.ListMyInvitations)))
 
 	// AI-диагностика
 	mux.Handle("POST /api/v1/diagnostics", authMiddleware(http.HandlerFunc(diagnosticHandler.Start)))
@@ -124,6 +136,8 @@ func main() {
 	mux.Handle("PATCH /api/v1/tasks/{id}", authMiddleware(http.HandlerFunc(taskHandler.UpdateDraft)))
 	mux.Handle("POST /api/v1/tasks/{id}/publish", authMiddleware(http.HandlerFunc(taskHandler.Publish)))
 	mux.Handle("POST /api/v1/tasks/{id}/cancel", authMiddleware(http.HandlerFunc(taskHandler.Cancel)))
+	mux.Handle("POST /api/v1/tasks/{id}/match", authMiddleware(http.HandlerFunc(matchingHandler.MatchTask)))
+	mux.Handle("GET /api/v1/tasks/{id}/matches", authMiddleware(http.HandlerFunc(matchingHandler.ListTaskMatches)))
 
 	server := &http.Server{
 		Addr:              ":" + cfg.Port,

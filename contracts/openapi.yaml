@@ -1,11 +1,11 @@
 openapi: 3.0.3
 info:
   title: Вектор API
-  version: 0.2.0
+  version: 0.3.0
   description: >
     Публичный контракт между frontend и Go Backend.
-    Версия 0.2.0: авторизация, компании, профили исполнителей,
-    диагностика и управление задачами.
+    Версия 0.3.0: детерминированный matching исполнителей с объяснениями,
+    оценкой покрытия данных и приглашениями в личном кабинете.
 servers:
   - url: http://localhost:8080
 paths:
@@ -581,6 +581,136 @@ paths:
       responses:
         "200":
           description: Обновлено
+  /api/v1/skills:
+    get:
+      operationId: listSkills
+      summary: Каталог навыков для профилей исполнителей
+      tags: [executors]
+      responses:
+        "200":
+          description: Каталог навыков
+  /api/v1/executors/me/skills:
+    get:
+      operationId: getMyExecutorSkills
+      summary: Навыки текущего исполнителя
+      tags: [executors]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Навыки профиля; неподтверждённые навыки явно помечены
+        "403":
+          description: Требуется роль исполнителя
+    put:
+      operationId: replaceMyExecutorSkills
+      summary: Заменить заявленные навыки профиля
+      description: Поле verified серверное и не может быть установлено исполнителем.
+      tags: [executors]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReplaceExecutorSkillsRequest"
+      responses:
+        "200":
+          description: Навыки обновлены
+        "400":
+          description: Некорректный навык или уровень
+        "403":
+          description: Требуется роль исполнителя
+  /api/v1/executors/me/projects:
+    get:
+      operationId: listMyPortfolioProjects
+      summary: Портфолио текущего исполнителя
+      tags: [executors]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Проекты профиля; созданные исполнителем проекты имеют статус unverified
+        "403":
+          description: Требуется роль исполнителя
+    post:
+      operationId: createPortfolioProject
+      summary: Добавить проект в портфолио
+      description: Проект считается заявленным, пока проверка результата не выполнена платформой.
+      tags: [executors]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePortfolioProjectRequest"
+      responses:
+        "201":
+          description: Проект добавлен со статусом unverified
+        "400":
+          description: Ошибка валидации
+        "403":
+          description: Требуется роль исполнителя
+  /api/v1/executors/me/matches:
+    get:
+      operationId: listMyMatchInvitations
+      summary: Приглашения на задачи текущего исполнителя
+      description: Внутренние приглашения платформы; внешние уведомления и принятие отклика относятся к следующему этапу.
+      tags: [matching]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Список приглашений
+        "403":
+          description: Требуется роль исполнителя
+  /api/v1/tasks/{id}/match:
+    post:
+      operationId: matchTask
+      summary: Подобрать до трёх исполнителей и создать приглашения
+      description: Фильтрует обязательные навыки до ранжирования. Без кандидатов задача остаётся PUBLISHED и подбор можно повторить.
+      tags: [matching]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Результаты ранжирования или явный ответ об отсутствии кандидатов
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MatchingResponse"
+        "403":
+          description: Задача принадлежит другому пользователю
+        "404":
+          description: Задача не найдена
+        "409":
+          description: Задача не находится в статусе PUBLISHED
+  /api/v1/tasks/{id}/matches:
+    get:
+      operationId: listTaskMatches
+      summary: Получить сохранённые результаты matching
+      tags: [matching]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Сохранённые совпадения с критериями и ограничениями
+        "403":
+          description: Задача принадлежит другому пользователю
+        "404":
+          description: Задача не найдена
 components:
   schemas:
     HealthStatus:
@@ -711,6 +841,8 @@ components:
           type: number
         availability:
           type: string
+        legal_form:
+          $ref: "#/components/schemas/LegalForm"
     UpdateExecutorProfileRequest:
       type: object
       properties:
@@ -726,6 +858,12 @@ components:
           type: number
         availability:
           type: string
+        legal_form:
+          $ref: "#/components/schemas/LegalForm"
+    LegalForm:
+      type: string
+      enum: ["", individual, self_employed, individual_entrepreneur, company]
+      description: Самостоятельно указанная форма; legal_verification_status устанавливает только платформа.
     StartDiagnosticRequest:
       type: object
       required: [company_id]
@@ -809,6 +947,11 @@ components:
         technologies:
           type: array
           items: { type: string }
+        required_legal_forms:
+          type: array
+          maxItems: 4
+          items:
+            $ref: "#/components/schemas/LegalForm"
         budget_min:
           type: number
           minimum: 0
@@ -849,6 +992,11 @@ components:
         technologies:
           type: array
           items: { type: string }
+        required_legal_forms:
+          type: array
+          maxItems: 4
+          items:
+            $ref: "#/components/schemas/LegalForm"
         budget_min:
           type: number
           minimum: 0
@@ -869,6 +1017,150 @@ components:
           items:
             type: object
             additionalProperties: true
+    ReplaceExecutorSkillsRequest:
+      type: object
+      required: [skills]
+      properties:
+        skills:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            required: [skill_id, proficiency_level]
+            properties:
+              skill_id:
+                type: string
+                format: uuid
+              proficiency_level:
+                type: integer
+                minimum: 1
+                maximum: 5
+    CreatePortfolioProjectRequest:
+      type: object
+      required: [title]
+      properties:
+        title:
+          type: string
+          maxLength: 255
+        description:
+          type: string
+          maxLength: 5000
+        technologies:
+          type: array
+          maxItems: 30
+          items: { type: string, maxLength: 100 }
+        industry:
+          type: string
+          maxLength: 100
+    MatchingResponse:
+      type: object
+      required: [task_id, task_status, matches, retryable]
+      properties:
+        task_id:
+          type: string
+          format: uuid
+        task_status:
+          $ref: "#/components/schemas/TaskStatus"
+        matches:
+          type: array
+          maxItems: 3
+          items:
+            $ref: "#/components/schemas/Match"
+        message:
+          type: string
+        unsupported_skills:
+          type: array
+          items: { type: string }
+        retryable:
+          type: boolean
+    Match:
+      type: object
+      required: [id, task_id, executor_id, match_score, score_coverage, status, matching_details, executor]
+      properties:
+        id:
+          type: string
+          format: uuid
+        task_id:
+          type: string
+          format: uuid
+        executor_id:
+          type: string
+          format: uuid
+          description: ID профиля исполнителя
+        match_score:
+          type: number
+          minimum: 0
+          maximum: 100
+        score_coverage:
+          type: number
+          minimum: 0
+          maximum: 100
+          description: Доля веса критериев, для которых есть сопоставимые данные
+        status:
+          type: string
+          enum: [INVITED, ACCEPTED, DECLINED]
+        matching_details:
+          $ref: "#/components/schemas/MatchDetails"
+        executor:
+          $ref: "#/components/schemas/MatchExecutorSummary"
+        created_at:
+          type: string
+          format: date-time
+    MatchExecutorSummary:
+      type: object
+      properties:
+        profile_id:
+          type: string
+          format: uuid
+        headline:
+          type: string
+        experience_years:
+          type: integer
+        specialization:
+          type: string
+        hourly_rate:
+          type: number
+          nullable: true
+        availability:
+          type: string
+        legal_form:
+          $ref: "#/components/schemas/LegalForm"
+        legal_verification_status:
+          type: string
+          enum: [unverified, pending, verified, rejected]
+    MatchDetails:
+      type: object
+      required: [criteria, explanation, limitations, scoring_model]
+      properties:
+        criteria:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/MatchCriterion"
+        explanation:
+          type: array
+          items: { type: string }
+        limitations:
+          type: array
+          items: { type: string }
+        scoring_model:
+          type: string
+    MatchCriterion:
+      type: object
+      required: [weight, score, status, evidence]
+      properties:
+        weight:
+          type: number
+        score:
+          type: number
+          minimum: 0
+          maximum: 100
+          nullable: true
+        status:
+          type: string
+          enum: [scored, insufficient_data, not_applicable]
+        evidence:
+          type: array
+          items: { type: string }
 securitySchemes:
   bearerAuth:
     type: http

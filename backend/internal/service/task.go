@@ -15,7 +15,7 @@ import (
 var (
 	ErrTaskNotFound     = repository.ErrTaskNotFound
 	ErrTaskState        = repository.ErrTaskState
-	ErrTaskForbidden    = errors.New("task belongs to another user")
+	ErrTaskForbidden    = repository.ErrTaskForbidden
 	ErrTaskInvalid      = errors.New("invalid task")
 	ErrTaskRoleRequired = errors.New("customer role is required")
 )
@@ -58,21 +58,22 @@ func (s *TaskService) Create(ctx context.Context, customerID string, input model
 		kpiData = json.RawMessage(`[]`)
 	}
 	task := &model.Task{
-		CustomerID:     customerID,
-		CompanyID:      input.CompanyID,
-		Title:          strings.TrimSpace(input.Title),
-		Description:    strings.TrimSpace(input.Description),
-		Category:       strings.TrimSpace(input.Category),
-		Industry:       industry,
-		RequiredSkills: normalizeStrings(input.RequiredSkills),
-		Technologies:   normalizeStrings(input.Technologies),
-		BudgetMin:      input.BudgetMin,
-		BudgetMax:      input.BudgetMax,
-		Currency:       normalizeCurrency(input.Currency),
-		Deadline:       input.Deadline,
-		Complexity:     normalizeComplexity(input.Complexity),
-		KPIData:        kpiData,
-		Status:         model.TaskStatusDraft,
+		CustomerID:         customerID,
+		CompanyID:          input.CompanyID,
+		Title:              strings.TrimSpace(input.Title),
+		Description:        strings.TrimSpace(input.Description),
+		Category:           strings.TrimSpace(input.Category),
+		Industry:           industry,
+		RequiredSkills:     normalizeStrings(input.RequiredSkills),
+		Technologies:       normalizeStrings(input.Technologies),
+		RequiredLegalForms: normalizeLegalForms(input.RequiredLegalForms),
+		BudgetMin:          input.BudgetMin,
+		BudgetMax:          input.BudgetMax,
+		Currency:           normalizeCurrency(input.Currency),
+		Deadline:           input.Deadline,
+		Complexity:         normalizeComplexity(input.Complexity),
+		KPIData:            kpiData,
+		Status:             model.TaskStatusDraft,
 	}
 	if err := validateTaskDraft(task); err != nil {
 		return nil, err
@@ -235,6 +236,14 @@ func validateTaskDraft(task *model.Task) error {
 	if len(task.RequiredSkills) > 50 || len(task.Technologies) > 50 {
 		return invalidTask("required_skills and technologies are limited to 50 entries")
 	}
+	if len(task.RequiredLegalForms) > 4 {
+		return invalidTask("required_legal_forms is limited to 4 entries")
+	}
+	for _, form := range task.RequiredLegalForms {
+		if !validLegalForm(form) {
+			return invalidTask("required_legal_forms contains an unsupported legal form")
+		}
+	}
 	var kpis []json.RawMessage
 	if !json.Valid(task.KPIData) || json.Unmarshal(task.KPIData, &kpis) != nil || kpis == nil {
 		return invalidTask("kpi_data must be a JSON array")
@@ -266,6 +275,9 @@ func applyTaskPatch(task *model.Task, patch model.TaskPatch) {
 	}
 	if patch.Technologies != nil {
 		task.Technologies = normalizeStrings(*patch.Technologies)
+	}
+	if patch.RequiredLegalForms != nil {
+		task.RequiredLegalForms = normalizeLegalForms(*patch.RequiredLegalForms)
 	}
 	if patch.BudgetMin != nil {
 		task.BudgetMin = patch.BudgetMin
@@ -315,6 +327,23 @@ func normalizeCurrency(value string) string {
 
 func normalizeComplexity(value string) string {
 	return strings.ToLower(strings.TrimSpace(value))
+}
+
+func normalizeLegalForms(values []string) []string {
+	result := normalizeStrings(values)
+	for i := range result {
+		result[i] = strings.ToLower(result[i])
+	}
+	return result
+}
+
+func validLegalForm(value string) bool {
+	switch value {
+	case "individual", "self_employed", "individual_entrepreneur", "company":
+		return true
+	default:
+		return false
+	}
 }
 
 func validCurrency(value string) bool {

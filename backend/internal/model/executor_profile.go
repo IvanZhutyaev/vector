@@ -3,16 +3,18 @@ package model
 import "time"
 
 type ExecutorProfile struct {
-	ID                 string     `json:"id" db:"id"`
-	UserID             string     `json:"user_id" db:"user_id"`
-	Headline           string     `json:"headline,omitempty" db:"headline"`
-	Description        string     `json:"description,omitempty" db:"description"`
-	ExperienceYears    int        `json:"experience_years,omitempty" db:"experience_years"`
-	Specialization     string     `json:"specialization,omitempty" db:"specialization"`
-	HourlyRate         *float64   `json:"hourly_rate,omitempty" db:"hourly_rate"`
-	Availability       string     `json:"availability,omitempty" db:"availability"`
-	TrustScore         float64    `json:"trust_score,omitempty" db:"trust_score"`
-	VerificationStatus string     `json:"verification_status,omitempty" db:"verification_status"`
-	CreatedAt          time.Time  `json:"created_at" db:"created_at"`
-	UpdatedAt          time.Time  `json:"updated_at" db:"updated_at"`
+	ID                      string    `json:"id" db:"id"`
+	UserID                  string    `json:"user_id" db:"user_id"`
+	Headline                string    `json:"headline,omitempty" db:"headline"`
+	Description             string    `json:"description,omitempty" db:"description"`
+	ExperienceYears         int       `json:"experience_years,omitempty" db:"experience_years"`
+	Specialization          string    `json:"specialization,omitempty" db:"specialization"`
+	HourlyRate              *float64  `json:"hourly_rate,omitempty" db:"hourly_rate"`
+	Availability            string    `json:"availability,omitempty" db:"availability"`
+	TrustScore              float64   `json:"trust_score,omitempty" db:"trust_score"`
+	VerificationStatus      string    `json:"verification_status,omitempty" db:"verification_status"`
+	LegalForm               string    `json:"legal_form,omitempty" db:"legal_form"`
+	LegalVerificationStatus string    `json:"legal_verification_status" db:"legal_verification_status"`
+	CreatedAt               time.Time `json:"created_at" db:"created_at"`
+	UpdatedAt               time.Time `json:"updated_at" db:"updated_at"`
 }
