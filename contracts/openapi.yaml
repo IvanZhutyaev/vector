@@ -1,11 +1,11 @@
 openapi: 3.0.3
 info:
   title: Вектор API
-  version: 0.4.0
+  version: 0.5.0
   description: >
     Публичный контракт между frontend и Go Backend.
-    Версия 0.4.0: отклики на приглашения, назначение исполнителя, пилоты,
-    передача KPI и только симуляция эскроу без реальных платежей.
+    Версия 0.5.0: журнал подтверждённых пилотов исполнителя; числовой Trust Score
+    пока не рассчитывается, реальные платежи не подключены.
 servers:
   - url: http://localhost:8080
 paths:
@@ -666,6 +666,28 @@ paths:
           description: Список приглашений
         "403":
           description: Требуется роль исполнителя
+  /api/v1/executors/me/trust:
+    get:
+      operationId: getMyTrustSummary
+      summary: Получить подтверждённые кейсы текущего исполнителя
+      description: >
+        Возвращает число пилотов, принятых заказчиком, и последние 20 подтверждений.
+        Числовой Trust Score не рассчитывается; события о доработках и отменах
+        не используются для начисления или списания баллов.
+      tags: [executors]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Сводка подтверждённых пилотов
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExecutorTrustEnvelope"
+        "403":
+          description: Требуется роль исполнителя
+        "404":
+          description: Профиль исполнителя не найден
   /api/v1/tasks/{id}/match:
     post:
       operationId: matchTask
@@ -937,6 +959,19 @@ components:
           enum: [true]
         data:
           $ref: "#/components/schemas/Pilot"
+        error:
+          allOf:
+            - $ref: "#/components/schemas/APIError"
+          nullable: true
+    ExecutorTrustEnvelope:
+      type: object
+      required: [success, data, error]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        data:
+          $ref: "#/components/schemas/ExecutorTrustSummary"
         error:
           allOf:
             - $ref: "#/components/schemas/APIError"
@@ -1276,6 +1311,53 @@ components:
           nullable: true
         simulated_escrow:
           $ref: "#/components/schemas/SimulatedEscrow"
+    ExecutorTrustSummary:
+      type: object
+      required: [confirmed_pilot_count, events, events_truncated]
+      properties:
+        confirmed_pilot_count:
+          type: integer
+          minimum: 0
+          description: Число пилотов, принятых заказчиком.
+        events:
+          type: array
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/TrustEvent"
+        events_truncated:
+          type: boolean
+          description: Указывает, что подтверждений больше, чем показано в events.
+    TrustEvent:
+      type: object
+      required: [id, pilot_id, task_id, event_type, event_data, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        pilot_id:
+          type: string
+          format: uuid
+        task_id:
+          type: string
+          format: uuid
+        event_type:
+          type: string
+          enum: [PILOT_ACCEPTED]
+        event_data:
+          type: object
+          required: [kpi_snapshot, results]
+          properties:
+            kpi_snapshot:
+              type: array
+              items:
+                $ref: "#/components/schemas/TaskKPI"
+            results:
+              type: array
+              items:
+                $ref: "#/components/schemas/KPIResult"
+        created_at:
+          type: string
+          format: date-time
     CreateTaskRequest:
       type: object
       required: [company_id, title]
@@ -1479,6 +1561,10 @@ components:
         legal_verification_status:
           type: string
           enum: [unverified, pending, verified, rejected]
+        confirmed_pilot_count:
+          type: integer
+          minimum: 0
+          description: Число принятых заказчиком пилотов; само по себе не влияет на matching score.
     MatchDetails:
       type: object
       required: [criteria, explanation, limitations, scoring_model]

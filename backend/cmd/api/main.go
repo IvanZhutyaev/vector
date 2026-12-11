@@ -70,6 +70,7 @@ func main() {
 	taskService := service.NewTaskService(taskRepo, companyRepo, userRepo)
 	matchingService := service.NewMatchingService(taskRepo, matchingRepo, executorEvidenceRepo, userRepo, executorRepo)
 	pilotService := service.NewPilotService(pilotRepo, taskRepo, userRepo, executorRepo)
+	trustService := service.NewTrustService(userRepo, executorRepo)
 
 	// Хендлеры
 	authHandler := handler.NewAuthHandler(authService)
@@ -80,6 +81,7 @@ func main() {
 	taskHandler := handler.NewTaskHandler(taskService)
 	matchingHandler := handler.NewMatchingHandler(matchingService)
 	pilotHandler := handler.NewPilotHandler(pilotService)
+	trustHandler := handler.NewTrustHandler(trustService)
 
 	// Middleware
 	authMiddleware := middleware.Auth([]byte(jwtSecret))
@@ -122,6 +124,7 @@ func main() {
 	mux.Handle("POST /api/v1/executors/me/projects", authMiddleware(http.HandlerFunc(executorEvidenceHandler.CreateProject)))
 	mux.Handle("GET /api/v1/executors/me/matches", authMiddleware(http.HandlerFunc(matchingHandler.ListMyInvitations)))
 	mux.Handle("POST /api/v1/executors/me/matches/{matchId}/respond", authMiddleware(http.HandlerFunc(matchingHandler.RespondToInvitation)))
+	mux.Handle("GET /api/v1/executors/me/trust", authMiddleware(http.HandlerFunc(trustHandler.GetMySummary)))
 
 	// AI-диагностика
 	mux.Handle("POST /api/v1/diagnostics", authMiddleware(http.HandlerFunc(diagnosticHandler.Start)))

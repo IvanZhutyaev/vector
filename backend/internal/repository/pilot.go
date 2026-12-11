@@ -245,6 +245,15 @@ func (r *PilotRepository) Decide(ctx context.Context, customerID, pilotID, decis
 		if _, err := tx.Exec(ctx, `UPDATE tasks SET status = 'COMPLETED', updated_at = NOW() WHERE id = $1`, taskID); err != nil {
 			return err
 		}
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO trust_events (pilot_id, task_id, executor_id, customer_id, event_type, event_data)
+			SELECT p.id, p.task_id, p.executor_id, p.customer_id, $2,
+			       jsonb_build_object('kpi_snapshot', p.kpi_snapshot, 'results', p.results)
+			FROM pilots p
+			WHERE p.id = $1
+		`, pilotID, model.TrustEventPilotAccepted); err != nil {
+			return fmt.Errorf("record accepted pilot trust event: %w", err)
+		}
 	case "revise":
 		if pilotStatus != model.PilotStatusSubmitted {
 			return ErrPilotState

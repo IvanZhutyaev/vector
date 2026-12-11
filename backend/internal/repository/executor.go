@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 
 	"github.com/IvanZhutyaev/vector/backend/internal/model"
@@ -31,9 +32,13 @@ func (r *ExecutorRepository) Create(ctx context.Context, p *model.ExecutorProfil
 func (r *ExecutorRepository) GetByID(ctx context.Context, id string) (*model.ExecutorProfile, error) {
 	p := &model.ExecutorProfile{}
 	err := r.db.QueryRow(ctx, `
-		SELECT id, user_id, headline, description, experience_years, specialization, hourly_rate, availability, trust_score, verification_status, legal_form, legal_verification_status, created_at, updated_at
-		FROM executor_profiles WHERE id = $1
-	`, id).Scan(&p.ID, &p.UserID, &p.Headline, &p.Description, &p.ExperienceYears, &p.Specialization, &p.HourlyRate, &p.Availability, &p.TrustScore, &p.VerificationStatus, &p.LegalForm, &p.LegalVerificationStatus, &p.CreatedAt, &p.UpdatedAt)
+		SELECT ep.id, ep.user_id, ep.headline, ep.description, ep.experience_years, ep.specialization,
+		       ep.hourly_rate, ep.availability, ep.trust_score, ep.verification_status, ep.legal_form,
+		       ep.legal_verification_status,
+		       (SELECT COUNT(*) FROM trust_events te WHERE te.executor_id = ep.id),
+		       ep.created_at, ep.updated_at
+		FROM executor_profiles ep WHERE ep.id = $1
+	`, id).Scan(&p.ID, &p.UserID, &p.Headline, &p.Description, &p.ExperienceYears, &p.Specialization, &p.HourlyRate, &p.Availability, &p.TrustScore, &p.VerificationStatus, &p.LegalForm, &p.LegalVerificationStatus, &p.ConfirmedPilotCount, &p.CreatedAt, &p.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrExecutorNotFound
 	}
@@ -46,9 +51,13 @@ func (r *ExecutorRepository) GetByID(ctx context.Context, id string) (*model.Exe
 func (r *ExecutorRepository) GetByUserID(ctx context.Context, userID string) (*model.ExecutorProfile, error) {
 	p := &model.ExecutorProfile{}
 	err := r.db.QueryRow(ctx, `
-		SELECT id, user_id, headline, description, experience_years, specialization, hourly_rate, availability, trust_score, verification_status, legal_form, legal_verification_status, created_at, updated_at
-		FROM executor_profiles WHERE user_id = $1
-	`, userID).Scan(&p.ID, &p.UserID, &p.Headline, &p.Description, &p.ExperienceYears, &p.Specialization, &p.HourlyRate, &p.Availability, &p.TrustScore, &p.VerificationStatus, &p.LegalForm, &p.LegalVerificationStatus, &p.CreatedAt, &p.UpdatedAt)
+		SELECT ep.id, ep.user_id, ep.headline, ep.description, ep.experience_years, ep.specialization,
+		       ep.hourly_rate, ep.availability, ep.trust_score, ep.verification_status, ep.legal_form,
+		       ep.legal_verification_status,
+		       (SELECT COUNT(*) FROM trust_events te WHERE te.executor_id = ep.id),
+		       ep.created_at, ep.updated_at
+		FROM executor_profiles ep WHERE ep.user_id = $1
+	`, userID).Scan(&p.ID, &p.UserID, &p.Headline, &p.Description, &p.ExperienceYears, &p.Specialization, &p.HourlyRate, &p.Availability, &p.TrustScore, &p.VerificationStatus, &p.LegalForm, &p.LegalVerificationStatus, &p.ConfirmedPilotCount, &p.CreatedAt, &p.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrExecutorNotFound
 	}
@@ -69,8 +78,12 @@ func (r *ExecutorRepository) Update(ctx context.Context, p *model.ExecutorProfil
 
 func (r *ExecutorRepository) List(ctx context.Context, limit, offset int) ([]*model.ExecutorProfile, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT id, user_id, headline, description, experience_years, specialization, hourly_rate, availability, trust_score, verification_status, legal_form, legal_verification_status, created_at, updated_at
-		FROM executor_profiles ORDER BY created_at DESC LIMIT $1 OFFSET $2
+		SELECT ep.id, ep.user_id, ep.headline, ep.description, ep.experience_years, ep.specialization,
+		       ep.hourly_rate, ep.availability, ep.trust_score, ep.verification_status, ep.legal_form,
+		       ep.legal_verification_status,
+		       (SELECT COUNT(*) FROM trust_events te WHERE te.executor_id = ep.id),
+		       ep.created_at, ep.updated_at
+		FROM executor_profiles ep ORDER BY ep.created_at DESC LIMIT $1 OFFSET $2
 	`, limit, offset)
 	if err != nil {
 		return nil, err
@@ -80,10 +93,46 @@ func (r *ExecutorRepository) List(ctx context.Context, limit, offset int) ([]*mo
 	var result []*model.ExecutorProfile
 	for rows.Next() {
 		p := &model.ExecutorProfile{}
-		if err := rows.Scan(&p.ID, &p.UserID, &p.Headline, &p.Description, &p.ExperienceYears, &p.Specialization, &p.HourlyRate, &p.Availability, &p.TrustScore, &p.VerificationStatus, &p.LegalForm, &p.LegalVerificationStatus, &p.CreatedAt, &p.UpdatedAt); err != nil {
+		if err := rows.Scan(&p.ID, &p.UserID, &p.Headline, &p.Description, &p.ExperienceYears, &p.Specialization, &p.HourlyRate, &p.Availability, &p.TrustScore, &p.VerificationStatus, &p.LegalForm, &p.LegalVerificationStatus, &p.ConfirmedPilotCount, &p.CreatedAt, &p.UpdatedAt); err != nil {
 			return nil, err
 		}
 		result = append(result, p)
 	}
 	return result, rows.Err()
+}
+
+func (r *ExecutorRepository) GetTrustSummary(ctx context.Context, userID string) (*model.ExecutorTrustSummary, error) {
+	summary := &model.ExecutorTrustSummary{Events: make([]model.TrustEvent, 0)}
+	var eventsJSON []byte
+	err := r.db.QueryRow(ctx, `
+		SELECT
+		    (SELECT COUNT(*)
+		     FROM trust_events te
+		     JOIN executor_profiles ep ON ep.id = te.executor_id
+		     WHERE ep.user_id = $1),
+		    COALESCE((
+		        SELECT jsonb_agg(to_jsonb(recent) ORDER BY recent.created_at DESC)
+		        FROM (
+		            SELECT te.id, te.pilot_id, te.task_id, te.event_type, te.event_data, te.created_at
+		            FROM trust_events te
+		            JOIN executor_profiles ep ON ep.id = te.executor_id
+		            WHERE ep.user_id = $1
+		            ORDER BY te.created_at DESC, te.id DESC
+		            LIMIT $2
+		        ) recent
+		    ), '[]'::jsonb)
+		FROM executor_profiles
+		WHERE user_id = $1
+	`, userID, model.TrustEventHistoryLimit).Scan(&summary.ConfirmedPilotCount, &eventsJSON)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrExecutorNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(eventsJSON, &summary.Events); err != nil {
+		return nil, err
+	}
+	summary.EventsTruncated = summary.ConfirmedPilotCount > len(summary.Events)
+	return summary, nil
 }

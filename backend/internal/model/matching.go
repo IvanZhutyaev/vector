@@ -15,6 +15,7 @@ type MatchCandidate struct {
 	Availability            string                  `json:"availability,omitempty"`
 	LegalForm               string                  `json:"legal_form,omitempty"`
 	LegalVerificationStatus string                  `json:"legal_verification_status"`
+	ConfirmedPilotCount     int                     `json:"confirmed_pilot_count"`
 	Skills                  []ExecutorSkillEvidence `json:"-"`
 	Projects                []ProjectEvidence       `json:"-"`
 }

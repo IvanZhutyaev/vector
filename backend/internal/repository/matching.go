@@ -29,6 +29,7 @@ func (r *MatchingRepository) ListCandidates(ctx context.Context, taskID string) 
 	rows, err := r.db.Query(ctx, `
 		SELECT ep.id, ep.user_id, ep.headline, ep.experience_years, ep.specialization,
 		       ep.hourly_rate::float8, ep.availability, ep.legal_form, ep.legal_verification_status,
+		       (SELECT COUNT(*) FROM trust_events te WHERE te.executor_id = ep.id),
 		       COALESCE((
 		           SELECT jsonb_agg(jsonb_build_object(
 		               'name', s.name,
@@ -69,7 +70,7 @@ func (r *MatchingRepository) ListCandidates(ctx context.Context, taskID string) 
 		if err := rows.Scan(
 			&candidate.ProfileID, &candidate.UserID, &candidate.Headline, &candidate.ExperienceYears,
 			&candidate.Specialization, &candidate.HourlyRate, &candidate.Availability, &candidate.LegalForm,
-			&candidate.LegalVerificationStatus, &skillsJSON, &projectsJSON,
+			&candidate.LegalVerificationStatus, &candidate.ConfirmedPilotCount, &skillsJSON, &projectsJSON,
 		); err != nil {
 			return nil, err
 		}
@@ -276,7 +277,8 @@ func (r *MatchingRepository) ListForTask(ctx context.Context, taskID string) ([]
 		SELECT m.id, m.task_id, m.executor_id, m.match_score::float8, m.score_coverage::float8,
 		       m.status, m.matching_details, m.created_at,
 		       ep.user_id, ep.headline, ep.experience_years, ep.specialization,
-		       ep.hourly_rate::float8, ep.availability, ep.legal_form, ep.legal_verification_status
+		       ep.hourly_rate::float8, ep.availability, ep.legal_form, ep.legal_verification_status,
+		       (SELECT COUNT(*) FROM trust_events te WHERE te.executor_id = ep.id)
 		FROM matches m
 		JOIN executor_profiles ep ON ep.id = m.executor_id
 		WHERE m.task_id = $1
@@ -296,6 +298,7 @@ func (r *MatchingRepository) ListForExecutor(ctx context.Context, userID string)
 		       m.status, m.matching_details, m.created_at,
 		       ep.user_id, ep.headline, ep.experience_years, ep.specialization,
 		       ep.hourly_rate::float8, ep.availability, ep.legal_form, ep.legal_verification_status,
+		       (SELECT COUNT(*) FROM trust_events te WHERE te.executor_id = ep.id),
 		       t.id, t.title, t.industry
 		FROM matches m
 		JOIN executor_profiles ep ON ep.id = m.executor_id
@@ -320,6 +323,7 @@ func (r *MatchingRepository) ListForExecutor(ctx context.Context, userID string)
 			&match.Status, &details, &match.CreatedAt,
 			&executor.UserID, &executor.Headline, &executor.ExperienceYears, &executor.Specialization,
 			&executor.HourlyRate, &executor.Availability, &executor.LegalForm, &executor.LegalVerificationStatus,
+			&executor.ConfirmedPilotCount,
 			&taskID, &title, &industry,
 		); err != nil {
 			return nil, err
@@ -344,6 +348,7 @@ func scanMatches(rows pgx.Rows) ([]*model.Match, error) {
 			&match.Status, &details, &match.CreatedAt,
 			&executor.UserID, &executor.Headline, &executor.ExperienceYears, &executor.Specialization,
 			&executor.HourlyRate, &executor.Availability, &executor.LegalForm, &executor.LegalVerificationStatus,
+			&executor.ConfirmedPilotCount,
 		); err != nil {
 			return nil, err
 		}

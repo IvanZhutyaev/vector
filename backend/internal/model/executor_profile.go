@@ -12,6 +12,7 @@ type ExecutorProfile struct {
 	HourlyRate              *float64  `json:"hourly_rate,omitempty" db:"hourly_rate"`
 	Availability            string    `json:"availability,omitempty" db:"availability"`
 	TrustScore              float64   `json:"trust_score,omitempty" db:"trust_score"`
+	ConfirmedPilotCount     int       `json:"confirmed_pilot_count" db:"confirmed_pilot_count"`
 	VerificationStatus      string    `json:"verification_status,omitempty" db:"verification_status"`
 	LegalForm               string    `json:"legal_form,omitempty" db:"legal_form"`
 	LegalVerificationStatus string    `json:"legal_verification_status" db:"legal_verification_status"`

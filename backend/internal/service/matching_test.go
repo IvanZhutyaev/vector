@@ -69,6 +69,18 @@ func TestScoreCandidateExposesEvidenceGapsInsteadOfUsingUnverifiedProjects(t *te
 	}
 }
 
+func TestConfirmedPilotCountDoesNotAffectMatchingScore(t *testing.T) {
+	task := &model.Task{RequiredSkills: []string{"Python"}}
+	candidate := model.MatchCandidate{Skills: []model.ExecutorSkillEvidence{{Name: "Python"}}}
+	scoreWithoutHistory, coverageWithoutHistory, _ := scoreCandidate(task, candidate)
+	candidate.ConfirmedPilotCount = 5
+	scoreWithHistory, coverageWithHistory, _ := scoreCandidate(task, candidate)
+	if scoreWithHistory != scoreWithoutHistory || coverageWithHistory != coverageWithoutHistory {
+		t.Fatalf("confirmed-pilot count changed match score/coverage: %.2f/%.2f -> %.2f/%.2f",
+			scoreWithoutHistory, coverageWithoutHistory, scoreWithHistory, coverageWithHistory)
+	}
+}
+
 func TestRankCandidatesReturnsDeterministicTopThree(t *testing.T) {
 	task := &model.Task{RequiredSkills: []string{"Go"}}
 	candidates := []model.MatchCandidate{
