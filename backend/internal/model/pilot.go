@@ -24,20 +24,21 @@ const (
 )
 
 type Pilot struct {
-	ID              string          `json:"id"`
-	TaskID          string          `json:"task_id"`
-	ExecutorID      string          `json:"executor_id"`
-	Status          PilotStatus     `json:"status"`
-	KPISnapshot     json.RawMessage `json:"kpi_snapshot"`
-	Results         json.RawMessage `json:"results,omitempty"`
-	CustomerNote    string          `json:"customer_note,omitempty"`
-	AgreedAmount    float64         `json:"agreed_amount"`
-	Currency        string          `json:"currency"`
-	CreatedAt       time.Time       `json:"created_at"`
-	UpdatedAt       time.Time       `json:"updated_at"`
-	SubmittedAt     *time.Time      `json:"submitted_at,omitempty"`
-	DecidedAt       *time.Time      `json:"decided_at,omitempty"`
-	SimulatedEscrow SimulatedEscrow `json:"simulated_escrow"`
+	ID                      string          `json:"id"`
+	TaskID                  string          `json:"task_id"`
+	ExecutorID              string          `json:"executor_id"`
+	Status                  PilotStatus     `json:"status"`
+	KPISnapshot             json.RawMessage `json:"kpi_snapshot"`
+	Results                 json.RawMessage `json:"results,omitempty"`
+	CustomerNote            string          `json:"customer_note,omitempty"`
+	AgreedAmount            float64         `json:"agreed_amount"`
+	Currency                string          `json:"currency"`
+	CreatedAt               time.Time       `json:"created_at"`
+	UpdatedAt               time.Time       `json:"updated_at"`
+	SubmittedAt             *time.Time      `json:"submitted_at,omitempty"`
+	DecidedAt               *time.Time      `json:"decided_at,omitempty"`
+	DeadlineExceptionReason string          `json:"deadline_exception_reason,omitempty"`
+	SimulatedEscrow         SimulatedEscrow `json:"simulated_escrow"`
 }
 
 type SimulatedEscrow struct {
@@ -65,6 +66,7 @@ type SubmitPilotInput struct {
 }
 
 type PilotDecisionInput struct {
-	Decision string `json:"decision"`
-	Note     string `json:"note,omitempty"`
+	Decision                string `json:"decision"`
+	Note                    string `json:"note,omitempty"`
+	DeadlineExceptionReason string `json:"deadline_exception_reason,omitempty"`
 }

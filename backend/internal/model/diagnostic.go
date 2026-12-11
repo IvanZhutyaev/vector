@@ -70,11 +70,13 @@ type DiagnosticResult struct {
 }
 
 type KPI struct {
-	Name        string   `json:"name"`
-	Description string   `json:"description"`
-	Unit        string   `json:"unit"`
-	Baseline    *float64 `json:"baseline,omitempty"`
-	Target      *float64 `json:"target,omitempty"`
+	Name              string   `json:"name"`
+	Description       string   `json:"description"`
+	Unit              string   `json:"unit"`
+	Baseline          *float64 `json:"baseline,omitempty"`
+	Target            *float64 `json:"target,omitempty"`
+	Direction         string   `json:"direction,omitempty"`
+	MeasurementMethod string   `json:"measurement_method,omitempty"`
 }
 
 type TaskDraft struct {

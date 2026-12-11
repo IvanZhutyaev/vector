@@ -25,7 +25,7 @@ func (r *ExecutorRepository) Create(ctx context.Context, p *model.ExecutorProfil
 		INSERT INTO executor_profiles (user_id, headline, description, experience_years, specialization, hourly_rate, availability, trust_score, verification_status, legal_form)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 		RETURNING id, created_at, updated_at
-	`, p.UserID, p.Headline, p.Description, p.ExperienceYears, p.Specialization, p.HourlyRate, p.Availability, p.TrustScore, p.VerificationStatus, p.LegalForm).
+	`, p.UserID, p.Headline, p.Description, p.ExperienceYears, p.Specialization, p.HourlyRate, p.Availability, p.StoredTrustScore, p.VerificationStatus, p.LegalForm).
 		Scan(&p.ID, &p.CreatedAt, &p.UpdatedAt)
 }
 
@@ -38,7 +38,7 @@ func (r *ExecutorRepository) GetByID(ctx context.Context, id string) (*model.Exe
 		       (SELECT COUNT(*) FROM trust_events te WHERE te.executor_id = ep.id),
 		       ep.created_at, ep.updated_at
 		FROM executor_profiles ep WHERE ep.id = $1
-	`, id).Scan(&p.ID, &p.UserID, &p.Headline, &p.Description, &p.ExperienceYears, &p.Specialization, &p.HourlyRate, &p.Availability, &p.TrustScore, &p.VerificationStatus, &p.LegalForm, &p.LegalVerificationStatus, &p.ConfirmedPilotCount, &p.CreatedAt, &p.UpdatedAt)
+	`, id).Scan(&p.ID, &p.UserID, &p.Headline, &p.Description, &p.ExperienceYears, &p.Specialization, &p.HourlyRate, &p.Availability, &p.StoredTrustScore, &p.VerificationStatus, &p.LegalForm, &p.LegalVerificationStatus, &p.ConfirmedPilotCount, &p.CreatedAt, &p.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrExecutorNotFound
 	}
@@ -57,7 +57,7 @@ func (r *ExecutorRepository) GetByUserID(ctx context.Context, userID string) (*m
 		       (SELECT COUNT(*) FROM trust_events te WHERE te.executor_id = ep.id),
 		       ep.created_at, ep.updated_at
 		FROM executor_profiles ep WHERE ep.user_id = $1
-	`, userID).Scan(&p.ID, &p.UserID, &p.Headline, &p.Description, &p.ExperienceYears, &p.Specialization, &p.HourlyRate, &p.Availability, &p.TrustScore, &p.VerificationStatus, &p.LegalForm, &p.LegalVerificationStatus, &p.ConfirmedPilotCount, &p.CreatedAt, &p.UpdatedAt)
+	`, userID).Scan(&p.ID, &p.UserID, &p.Headline, &p.Description, &p.ExperienceYears, &p.Specialization, &p.HourlyRate, &p.Availability, &p.StoredTrustScore, &p.VerificationStatus, &p.LegalForm, &p.LegalVerificationStatus, &p.ConfirmedPilotCount, &p.CreatedAt, &p.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrExecutorNotFound
 	}
@@ -93,7 +93,7 @@ func (r *ExecutorRepository) List(ctx context.Context, limit, offset int) ([]*mo
 	var result []*model.ExecutorProfile
 	for rows.Next() {
 		p := &model.ExecutorProfile{}
-		if err := rows.Scan(&p.ID, &p.UserID, &p.Headline, &p.Description, &p.ExperienceYears, &p.Specialization, &p.HourlyRate, &p.Availability, &p.TrustScore, &p.VerificationStatus, &p.LegalForm, &p.LegalVerificationStatus, &p.ConfirmedPilotCount, &p.CreatedAt, &p.UpdatedAt); err != nil {
+		if err := rows.Scan(&p.ID, &p.UserID, &p.Headline, &p.Description, &p.ExperienceYears, &p.Specialization, &p.HourlyRate, &p.Availability, &p.StoredTrustScore, &p.VerificationStatus, &p.LegalForm, &p.LegalVerificationStatus, &p.ConfirmedPilotCount, &p.CreatedAt, &p.UpdatedAt); err != nil {
 			return nil, err
 		}
 		result = append(result, p)

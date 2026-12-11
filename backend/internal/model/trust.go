@@ -23,4 +23,22 @@ type ExecutorTrustSummary struct {
 	ConfirmedPilotCount int          `json:"confirmed_pilot_count"`
 	Events              []TrustEvent `json:"events"`
 	EventsTruncated     bool         `json:"events_truncated"`
+	TrustScore          TrustScore   `json:"trust_score"`
+}
+
+type TrustScore struct {
+	Score                  *float64              `json:"score"`
+	Status                 string                `json:"status"`
+	DataCoverage           float64               `json:"data_coverage"`
+	AvailableCriteriaCount int                   `json:"available_criteria_count"`
+	ConfirmedPilotCount    int                   `json:"confirmed_pilot_count"`
+	Criteria               []TrustScoreCriterion `json:"criteria"`
+}
+
+type TrustScoreCriterion struct {
+	Name       string   `json:"name"`
+	Weight     float64  `json:"weight"`
+	Score      *float64 `json:"score"`
+	SampleSize int      `json:"sample_size"`
+	Status     string   `json:"status"`
 }

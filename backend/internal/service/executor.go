@@ -10,11 +10,12 @@ import (
 )
 
 type ExecutorService struct {
-	repo *repository.ExecutorRepository
+	repo  *repository.ExecutorRepository
+	trust *TrustService
 }
 
-func NewExecutorService(repo *repository.ExecutorRepository) *ExecutorService {
-	return &ExecutorService{repo: repo}
+func NewExecutorService(repo *repository.ExecutorRepository, trust *TrustService) *ExecutorService {
+	return &ExecutorService{repo: repo, trust: trust}
 }
 
 func (s *ExecutorService) Create(ctx context.Context, p *model.ExecutorProfile) error {
@@ -33,11 +34,25 @@ func (s *ExecutorService) Create(ctx context.Context, p *model.ExecutorProfile) 
 }
 
 func (s *ExecutorService) GetByID(ctx context.Context, id string) (*model.ExecutorProfile, error) {
-	return s.repo.GetByID(ctx, id)
+	profile, err := s.repo.GetByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.attachTrustScores(ctx, []*model.ExecutorProfile{profile}); err != nil {
+		return nil, err
+	}
+	return profile, nil
 }
 
 func (s *ExecutorService) GetByUserID(ctx context.Context, userID string) (*model.ExecutorProfile, error) {
-	return s.repo.GetByUserID(ctx, userID)
+	profile, err := s.repo.GetByUserID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.attachTrustScores(ctx, []*model.ExecutorProfile{profile}); err != nil {
+		return nil, err
+	}
+	return profile, nil
 }
 
 func (s *ExecutorService) Update(ctx context.Context, id string, p *model.ExecutorProfile) error {
@@ -57,7 +72,34 @@ func (s *ExecutorService) Update(ctx context.Context, id string, p *model.Execut
 }
 
 func (s *ExecutorService) List(ctx context.Context, limit, offset int) ([]*model.ExecutorProfile, error) {
-	return s.repo.List(ctx, limit, offset)
+	profiles, err := s.repo.List(ctx, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.attachTrustScores(ctx, profiles); err != nil {
+		return nil, err
+	}
+	return profiles, nil
+}
+
+func (s *ExecutorService) attachTrustScores(ctx context.Context, profiles []*model.ExecutorProfile) error {
+	if len(profiles) == 0 {
+		return nil
+	}
+	userIDs := make([]string, 0, len(profiles))
+	for _, profile := range profiles {
+		userIDs = append(userIDs, profile.UserID)
+	}
+	scores, err := s.trust.GetScoresByUserIDs(ctx, userIDs)
+	if err != nil {
+		return err
+	}
+	for _, profile := range profiles {
+		score := scores[profile.UserID]
+		profile.TrustRating = &score
+		profile.TrustScore = score.Score
+	}
+	return nil
 }
 
 var ErrExecutorNotFound = repository.ErrExecutorNotFound

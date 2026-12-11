@@ -16,6 +16,8 @@ type MatchCandidate struct {
 	LegalForm               string                  `json:"legal_form,omitempty"`
 	LegalVerificationStatus string                  `json:"legal_verification_status"`
 	ConfirmedPilotCount     int                     `json:"confirmed_pilot_count"`
+	TrustScore              *float64                `json:"trust_score,omitempty"`
+	TrustRating             *TrustScore             `json:"trust_rating,omitempty"`
 	Skills                  []ExecutorSkillEvidence `json:"-"`
 	Projects                []ProjectEvidence       `json:"-"`
 }

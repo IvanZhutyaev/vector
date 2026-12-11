@@ -57,7 +57,7 @@ func (h *ExecutorHandler) Create(w http.ResponseWriter, r *http.Request) {
 		Availability:            req.Availability,
 		LegalForm:               req.LegalForm,
 		VerificationStatus:      "unverified",
-		TrustScore:              0,
+		StoredTrustScore:        0,
 		LegalVerificationStatus: "unverified",
 	}
 	if err := h.executorService.Create(r.Context(), p); err != nil {
@@ -151,7 +151,9 @@ func (h *ExecutorHandler) Update(w http.ResponseWriter, r *http.Request) {
 		HourlyRate:              req.HourlyRate,
 		Availability:            req.Availability,
 		LegalForm:               legalForm,
+		StoredTrustScore:        existing.StoredTrustScore,
 		TrustScore:              existing.TrustScore,
+		TrustRating:             existing.TrustRating,
 		VerificationStatus:      existing.VerificationStatus,
 		LegalVerificationStatus: existing.LegalVerificationStatus,
 	}

@@ -669,11 +669,10 @@ paths:
   /api/v1/executors/me/trust:
     get:
       operationId: getMyTrustSummary
-      summary: Получить подтверждённые кейсы текущего исполнителя
+      summary: Получить Trust Score и подтверждённые кейсы исполнителя
       description: >
-        Возвращает число пилотов, принятых заказчиком, и последние 20 подтверждений.
-        Числовой Trust Score не рассчитывается; события о доработках и отменах
-        не используются для начисления или списания баллов.
+        Возвращает расчёт Trust Score, покрытие данных и последние 20 принятых заказчиком
+        пилотов. Доработки и отмены не дают и не отнимают баллы.
       tags: [executors]
       security:
         - bearerAuth: []
@@ -1193,8 +1192,18 @@ components:
         baseline:
           type: number
           nullable: true
+          description: Для KPI-компонента Trust Score baseline обязателен.
         target:
           type: number
+        direction:
+          type: string
+          enum: [increase, decrease]
+          description: Для Trust Score; increase требует target выше baseline, decrease — ниже.
+        measurement_method:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: Для Trust Score указывается согласованный до пилота способ измерения KPI.
     SubmitPilotRequest:
       type: object
       required: [results]
@@ -1226,6 +1235,11 @@ components:
         note:
           type: string
           maxLength: 2000
+          description: Обязательное пояснение для revise, cancel и зафиксированного исключения срока.
+        deadline_exception_reason:
+          type: string
+          enum: [CUSTOMER_DELAY, SCOPE_CHANGE]
+          description: При accept отмечает, что просрочка вызвана задержкой заказчика или согласованным изменением требований. Без поля действует NONE.
     PilotStatus:
       type: string
       enum: [ACTIVE, SUBMITTED, REVISION_REQUESTED, ACCEPTED, CANCELLED]
@@ -1309,11 +1323,15 @@ components:
           type: string
           format: date-time
           nullable: true
+        deadline_exception_reason:
+          type: string
+          enum: [NONE, CUSTOMER_DELAY, SCOPE_CHANGE, UNRECORDED]
+          description: Причина исключения срока; UNRECORDED используется для исторических принятых пилотов.
         simulated_escrow:
           $ref: "#/components/schemas/SimulatedEscrow"
     ExecutorTrustSummary:
       type: object
-      required: [confirmed_pilot_count, events, events_truncated]
+      required: [confirmed_pilot_count, events, events_truncated, trust_score]
       properties:
         confirmed_pilot_count:
           type: integer
@@ -1327,6 +1345,58 @@ components:
         events_truncated:
           type: boolean
           description: Указывает, что подтверждений больше, чем показано в events.
+        trust_score:
+          $ref: "#/components/schemas/TrustScore"
+    TrustScore:
+      type: object
+      required: [score, status, data_coverage, available_criteria_count, confirmed_pilot_count, criteria]
+      properties:
+        score:
+          type: number
+          minimum: 0
+          maximum: 100
+          nullable: true
+          description: null при INSUFFICIENT_DATA.
+        status:
+          type: string
+          enum: [INSUFFICIENT_DATA, PRELIMINARY, FINAL]
+        data_coverage:
+          type: number
+          minimum: 0
+          maximum: 100
+          description: Сумма исходных весов критериев с достаточными данными.
+        available_criteria_count:
+          type: integer
+          minimum: 0
+        confirmed_pilot_count:
+          type: integer
+          minimum: 0
+        criteria:
+          type: array
+          items:
+            $ref: "#/components/schemas/TrustScoreCriterion"
+    TrustScoreCriterion:
+      type: object
+      required: [name, weight, score, sample_size, status]
+      properties:
+        name:
+          type: string
+          enum: [confirmed_experience, kpi_achievement, on_time_delivery, repeat_customers, timely_invitation_response]
+        weight:
+          type: number
+          minimum: 0
+          maximum: 100
+        score:
+          type: number
+          minimum: 0
+          maximum: 100
+          nullable: true
+        sample_size:
+          type: integer
+          minimum: 0
+        status:
+          type: string
+          enum: [available, insufficient_data]
     TrustEvent:
       type: object
       required: [id, pilot_id, task_id, event_type, event_data, created_at]
@@ -1355,6 +1425,9 @@ components:
               type: array
               items:
                 $ref: "#/components/schemas/KPIResult"
+            deadline_exception_reason:
+              type: string
+              enum: [NONE, CUSTOMER_DELAY, SCOPE_CHANGE, UNRECORDED]
         created_at:
           type: string
           format: date-time

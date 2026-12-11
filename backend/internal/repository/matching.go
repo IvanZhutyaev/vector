@@ -144,7 +144,11 @@ func (r *MatchingRepository) RespondToInvitation(ctx context.Context, userID, ma
 	default:
 		return fmt.Errorf("unsupported invitation decision %q", decision)
 	}
-	if _, err := tx.Exec(ctx, `UPDATE matches SET status = $2 WHERE id = $1`, matchID, nextStatus); err != nil {
+	if _, err := tx.Exec(ctx, `
+		UPDATE matches
+		SET status = $2, responded_at = NOW(), closed_at = NOW()
+		WHERE id = $1
+	`, matchID, nextStatus); err != nil {
 		return err
 	}
 	if decision == "accept" && taskStatus == model.TaskStatusMatching {
@@ -224,7 +228,8 @@ func (r *MatchingRepository) AssignExecutor(ctx context.Context, taskID, custome
 	}
 	if _, err := tx.Exec(ctx, `
 		UPDATE matches
-		SET status = CASE WHEN id = $2 THEN 'SELECTED' ELSE 'NOT_SELECTED' END
+		SET status = CASE WHEN id = $2 THEN 'SELECTED' ELSE 'NOT_SELECTED' END,
+		    closed_at = COALESCE(closed_at, NOW())
 		WHERE task_id = $1 AND status IN ('INVITED', 'ACCEPTED')
 	`, taskID, matchID); err != nil {
 		return err

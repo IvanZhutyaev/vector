@@ -24,6 +24,7 @@ type MatchingService struct {
 	evidence  *repository.ExecutorEvidenceRepository
 	users     *repository.UserRepository
 	executors *repository.ExecutorRepository
+	trust     *TrustService
 }
 
 type rankedMatchCandidate struct {
@@ -39,8 +40,11 @@ func NewMatchingService(
 	evidence *repository.ExecutorEvidenceRepository,
 	users *repository.UserRepository,
 	executors *repository.ExecutorRepository,
+	trust *TrustService,
 ) *MatchingService {
-	return &MatchingService{tasks: tasks, matches: matches, evidence: evidence, users: users, executors: executors}
+	return &MatchingService{
+		tasks: tasks, matches: matches, evidence: evidence, users: users, executors: executors, trust: trust,
+	}
 }
 
 func (s *MatchingService) MatchTask(ctx context.Context, userID, taskID string) (*model.MatchingResponse, error) {
@@ -87,6 +91,19 @@ func (s *MatchingService) MatchTask(ctx context.Context, userID, taskID string) 
 	if err != nil {
 		return nil, err
 	}
+	userIDs := make([]string, 0, len(candidates))
+	for _, candidate := range candidates {
+		userIDs = append(userIDs, candidate.UserID)
+	}
+	trustScores, err := s.trust.GetScoresByUserIDs(ctx, userIDs)
+	if err != nil {
+		return nil, err
+	}
+	for i := range candidates {
+		trustScore := trustScores[candidates[i].UserID]
+		candidates[i].TrustRating = &trustScore
+		candidates[i].TrustScore = trustScore.Score
+	}
 	ranked := rankCandidates(task, candidates)
 	if len(ranked) == 0 {
 		return &model.MatchingResponse{
@@ -112,6 +129,9 @@ func (s *MatchingService) MatchTask(ctx context.Context, userID, taskID string) 
 	}
 	results, err := s.matches.ListForTask(ctx, task.ID)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.attachTrustScoresToMatches(ctx, results); err != nil {
 		return nil, err
 	}
 	return &model.MatchingResponse{
@@ -154,14 +174,49 @@ func (s *MatchingService) ListTaskMatches(ctx context.Context, userID, taskID st
 	if task.CustomerID != userID {
 		return nil, repository.ErrTaskForbidden
 	}
-	return s.matches.ListForTask(ctx, taskID)
+	matches, err := s.matches.ListForTask(ctx, taskID)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.attachTrustScoresToMatches(ctx, matches); err != nil {
+		return nil, err
+	}
+	return matches, nil
 }
 
 func (s *MatchingService) ListMyInvitations(ctx context.Context, userID string) ([]*model.MatchInvitation, error) {
 	if err := s.ensureExecutor(ctx, userID); err != nil {
 		return nil, err
 	}
-	return s.matches.ListForExecutor(ctx, userID)
+	invitations, err := s.matches.ListForExecutor(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	matches := make([]*model.Match, 0, len(invitations))
+	for _, invitation := range invitations {
+		matches = append(matches, &invitation.Match)
+	}
+	if err := s.attachTrustScoresToMatches(ctx, matches); err != nil {
+		return nil, err
+	}
+	return invitations, nil
+}
+
+func (s *MatchingService) attachTrustScoresToMatches(ctx context.Context, matches []*model.Match) error {
+	userIDs := make([]string, 0, len(matches))
+	for _, match := range matches {
+		userIDs = append(userIDs, match.Executor.UserID)
+	}
+	scores, err := s.trust.GetScoresByUserIDs(ctx, userIDs)
+	if err != nil {
+		return err
+	}
+	for _, match := range matches {
+		score := scores[match.Executor.UserID]
+		match.Executor.TrustRating = &score
+		match.Executor.TrustScore = score.Score
+	}
+	return nil
 }
 
 func (s *MatchingService) ensureCustomer(ctx context.Context, userID string) error {
@@ -280,15 +335,33 @@ func scoreCandidate(task *model.Task, candidate model.MatchCandidate) (float64, 
 	resultsScore := math.Min(float64(verifiedProjects), 3) / 3 * 100
 	add("verified_results", 10, &resultsScore, "scored", fmt.Sprintf("Подтверждённых проектов: %d", verifiedProjects))
 
-	add("trust_history", 5, nil, "insufficient_data",
-		"Подтверждённые пилоты журналируются, но числовой индекс доверия пока не определён и не используется.")
+	trustStatus, trustEvidence := "insufficient_data", []string{"Для расчёта Trust Score недостаточно подтверждённых данных."}
+	var trustScore *float64
+	if candidate.TrustRating != nil {
+		trustScore = candidate.TrustRating.Score
+		if trustScore != nil {
+			trustStatus = "scored"
+			trustEvidence = []string{
+				fmt.Sprintf("Trust Score: %.2f/100; статус: %s; покрытие данных: %.0f%%.",
+					*trustScore, candidate.TrustRating.Status, candidate.TrustRating.DataCoverage),
+			}
+		} else {
+			trustEvidence = []string{
+				fmt.Sprintf("Trust Score не рассчитан; статус: %s; покрытие данных: %.0f%%.",
+					candidate.TrustRating.Status, candidate.TrustRating.DataCoverage),
+			}
+		}
+	}
+	add("trust_history", 5, trustScore, trustStatus, trustEvidence...)
 	add("budget_and_timeline", 5, nil, "insufficient_data",
 		"Нет сопоставимого фиксированного предложения и оценки срока исполнения.")
 
 	limitations := []string{
 		"Заявленные навыки и проекты не считаются подтверждённой компетенцией без отдельной проверки.",
-		"Подтверждённые пилоты доступны в истории профиля, но индекс доверия пока не определён.",
 		"Бюджет задачи нельзя корректно сравнить с почасовой ставкой без оценки трудозатрат.",
+	}
+	if trustScore == nil {
+		limitations = append(limitations, "Trust Score не влияет на ранжирование без достаточных подтверждённых данных.")
 	}
 	if unverifiedSkills > 0 {
 		limitations = append(limitations, "Часть обязательных навыков указана исполнителем и не подтверждена.")
@@ -303,9 +376,12 @@ func scoreCandidate(task *model.Task, candidate model.MatchCandidate) (float64, 
 	if verifiedProjects > 0 {
 		explanation = append(explanation, fmt.Sprintf("В портфолио найдено %d подтверждённых проектов.", verifiedProjects))
 	}
+	if trustScore != nil {
+		explanation = append(explanation, fmt.Sprintf("Trust Score учитывается в истории доверия: %.2f/100.", *trustScore))
+	}
 	return round2(score), round2(coverage), model.MatchDetails{
 		Criteria: criteria, Explanation: explanation, Limitations: limitations,
-		ScoringModel: "weighted-attributes-v1; fixed weights 30/20/15/15/10/5/5; unavailable evidence earns no points",
+		ScoringModel: "weighted-attributes-v2; fixed weights 30/20/15/15/10/5/5; unavailable evidence earns no points",
 	}
 }
 

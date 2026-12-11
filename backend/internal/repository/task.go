@@ -147,7 +147,13 @@ func (r *TaskRepository) Transition(ctx context.Context, id string, from, to mod
 	if r.db == nil {
 		return errors.New("database is unavailable")
 	}
-	command, err := r.db.Exec(ctx, `
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	command, err := tx.Exec(ctx, `
 		UPDATE tasks
 		SET status = $3, updated_at = NOW()
 		WHERE id = $1 AND status = $2
@@ -158,7 +164,15 @@ func (r *TaskRepository) Transition(ctx context.Context, id string, from, to mod
 	if command.RowsAffected() == 0 {
 		return ErrTaskState
 	}
-	return nil
+	if to == model.TaskStatusCancelled {
+		if _, err := tx.Exec(ctx, `
+			UPDATE matches SET closed_at = COALESCE(closed_at, NOW())
+			WHERE task_id = $1 AND status IN ('INVITED', 'ACCEPTED')
+		`, id); err != nil {
+			return err
+		}
+	}
+	return tx.Commit(ctx)
 }
 
 func (r *TaskRepository) CanExecutorView(ctx context.Context, taskID, userID string) (bool, error) {

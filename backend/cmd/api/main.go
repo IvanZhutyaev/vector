@@ -53,6 +53,7 @@ func main() {
 	executorEvidenceRepo := repository.NewExecutorEvidenceRepository(databasePool)
 	matchingRepo := repository.NewMatchingRepository(databasePool)
 	pilotRepo := repository.NewPilotRepository(databasePool)
+	trustRepo := repository.NewTrustRepository(databasePool)
 	diagnosticRepo := repository.NewDiagnosticRepository(databasePool)
 	taskRepo := repository.NewTaskRepository(databasePool)
 
@@ -64,13 +65,13 @@ func main() {
 	}
 	authService := service.NewAuthService(userRepo, jwtSecret, 15*time.Minute, 7*24*time.Hour)
 	companyService := service.NewCompanyService(companyRepo)
-	executorService := service.NewExecutorService(executorRepo)
+	trustService := service.NewTrustService(userRepo, executorRepo, trustRepo)
+	executorService := service.NewExecutorService(executorRepo, trustService)
 	executorEvidenceService := service.NewExecutorEvidenceService(executorEvidenceRepo, executorRepo, userRepo)
 	diagnosticService := service.NewDiagnosticService(diagnosticRepo, companyRepo, client)
 	taskService := service.NewTaskService(taskRepo, companyRepo, userRepo)
-	matchingService := service.NewMatchingService(taskRepo, matchingRepo, executorEvidenceRepo, userRepo, executorRepo)
+	matchingService := service.NewMatchingService(taskRepo, matchingRepo, executorEvidenceRepo, userRepo, executorRepo, trustService)
 	pilotService := service.NewPilotService(pilotRepo, taskRepo, userRepo, executorRepo)
-	trustService := service.NewTrustService(userRepo, executorRepo)
 
 	// Хендлеры
 	authHandler := handler.NewAuthHandler(authService)

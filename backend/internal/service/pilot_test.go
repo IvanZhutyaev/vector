@@ -59,21 +59,28 @@ func TestValidateKPIResultsRejectsInvalidOrDuplicateResults(t *testing.T) {
 }
 
 func TestValidatePilotKPIsRequiresMeasurableUniqueKPIs(t *testing.T) {
-	valid := json.RawMessage(`[{"name":"Revenue","unit":"USD","target":100}]`)
+	valid := json.RawMessage(`[{"name":"Revenue","unit":"USD","baseline":50,"target":100,"direction":"increase","measurement_method":"monthly billing report"}]`)
 	if _, err := validatePilotKPIs(valid); err != nil {
 		t.Fatalf("valid task KPIs rejected: %v", err)
+	}
+	if _, err := validatePilotKPIs(json.RawMessage(`[{"name":"Revenue","unit":"USD","target":100}]`)); err != nil {
+		t.Fatalf("legacy KPI without Trust Score metadata rejected: %v", err)
+	}
+	if _, err := validatePilotKPIs(json.RawMessage(`[{"name":"Revenue","unit":"USD","baseline":50,"target":100}]`)); err != nil {
+		t.Fatalf("legacy KPI with optional baseline rejected: %v", err)
 	}
 	for _, raw := range []json.RawMessage{
 		json.RawMessage(`[]`),
 		json.RawMessage(`[{"name":"Revenue","unit":"USD"}]`),
-		json.RawMessage(`[{"name":"Revenue","target":100}]`),
-		json.RawMessage(`[{"name":"Revenue","unit":"USD","target":100},{"name":" revenue ","unit":"USD","target":120}]`),
+		json.RawMessage(`[{"name":"Revenue","unit":"USD","baseline":100,"target":100,"direction":"increase","measurement_method":"report"}]`),
+		json.RawMessage(`[{"name":"Revenue","unit":"USD","baseline":50,"target":100,"direction":"sideways","measurement_method":"report"}]`),
+		json.RawMessage(`[{"name":"Revenue","unit":"USD","baseline":50,"target":100,"direction":"increase","measurement_method":"report"},{"name":" revenue ","unit":"USD","baseline":50,"target":120,"direction":"increase","measurement_method":"report"}]`),
 	} {
 		if _, err := validatePilotKPIs(raw); err == nil {
 			t.Errorf("invalid task KPI data accepted: %s", raw)
 		}
 	}
-	tooMany := strings.TrimSuffix(strings.Repeat(`{"name":"Revenue","unit":"USD","target":100},`, 51), ",")
+	tooMany := strings.TrimSuffix(strings.Repeat(`{"name":"Revenue","unit":"USD","baseline":50,"target":100,"direction":"increase","measurement_method":"report"},`, 51), ",")
 	if _, err := validatePilotKPIs(json.RawMessage("[" + tooMany + "]")); err == nil {
 		t.Fatal("more than 50 task KPIs were accepted")
 	}

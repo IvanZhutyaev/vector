@@ -81,6 +81,26 @@ func TestConfirmedPilotCountDoesNotAffectMatchingScore(t *testing.T) {
 	}
 }
 
+func TestTrustScoreAffectsMatchingOnlyWhenAvailable(t *testing.T) {
+	task := &model.Task{RequiredSkills: []string{"Go"}, Technologies: []string{"Go"}}
+	candidate := model.MatchCandidate{
+		Skills: []model.ExecutorSkillEvidence{{Name: "Go"}},
+	}
+	withoutTrust, withoutTrustCoverage, _ := scoreCandidate(task, candidate)
+	trustValue := 100.0
+	candidate.TrustRating = &model.TrustScore{
+		Score: &trustValue, Status: trustStatusPreliminary, DataCoverage: 55,
+	}
+	withTrust, withTrustCoverage, details := scoreCandidate(task, candidate)
+	if withTrust <= withoutTrust || withTrustCoverage != withoutTrustCoverage+5 {
+		t.Fatalf("available Trust Score did not affect matching: %.2f/%.2f -> %.2f/%.2f",
+			withoutTrust, withoutTrustCoverage, withTrust, withTrustCoverage)
+	}
+	if details.Criteria["trust_history"].Score == nil {
+		t.Fatal("available Trust Score was omitted from the matching details")
+	}
+}
+
 func TestRankCandidatesReturnsDeterministicTopThree(t *testing.T) {
 	task := &model.Task{RequiredSkills: []string{"Go"}}
 	candidates := []model.MatchCandidate{

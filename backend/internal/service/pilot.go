@@ -109,9 +109,24 @@ func (s *PilotService) Decide(ctx context.Context, userID, pilotID string, input
 	}
 	input.Decision = strings.ToLower(strings.TrimSpace(input.Decision))
 	input.Note = strings.TrimSpace(input.Note)
+	input.DeadlineExceptionReason = strings.ToUpper(strings.TrimSpace(input.DeadlineExceptionReason))
 	switch input.Decision {
 	case "accept":
+		if input.DeadlineExceptionReason == "" {
+			input.DeadlineExceptionReason = "NONE"
+		}
+		if input.DeadlineExceptionReason != "NONE" &&
+			input.DeadlineExceptionReason != "CUSTOMER_DELAY" &&
+			input.DeadlineExceptionReason != "SCOPE_CHANGE" {
+			return nil, invalidPilot("deadline_exception_reason must be NONE, CUSTOMER_DELAY or SCOPE_CHANGE")
+		}
+		if input.DeadlineExceptionReason != "NONE" && input.Note == "" {
+			return nil, invalidPilot("note is required when recording a deadline exception")
+		}
 	case "revise", "cancel":
+		if input.DeadlineExceptionReason != "" {
+			return nil, invalidPilot("deadline_exception_reason is only accepted with accept")
+		}
 		if input.Note == "" {
 			return nil, invalidPilot("note is required for revise or cancel")
 		}
@@ -121,7 +136,7 @@ func (s *PilotService) Decide(ctx context.Context, userID, pilotID string, input
 	if len(input.Note) > 2000 {
 		return nil, invalidPilot("note must be at most 2000 characters")
 	}
-	if err := s.pilots.Decide(ctx, userID, pilotID, input.Decision, input.Note); err != nil {
+	if err := s.pilots.Decide(ctx, userID, pilotID, input.Decision, input.Note, input.DeadlineExceptionReason); err != nil {
 		return nil, err
 	}
 	return s.pilots.GetByID(ctx, userID, pilotID)
@@ -151,8 +166,28 @@ func validatePilotKPIs(raw json.RawMessage) ([]model.KPI, error) {
 	for i := range kpis {
 		kpis[i].Name = strings.TrimSpace(kpis[i].Name)
 		kpis[i].Unit = strings.TrimSpace(kpis[i].Unit)
+		kpis[i].Direction = strings.ToLower(strings.TrimSpace(kpis[i].Direction))
+		kpis[i].MeasurementMethod = strings.TrimSpace(kpis[i].MeasurementMethod)
 		if kpis[i].Name == "" || len(kpis[i].Name) > 200 || kpis[i].Target == nil || kpis[i].Unit == "" {
 			return nil, invalidPilot("each KPI requires a name, unit and target before the pilot")
+		}
+		hasScoringFields := kpis[i].Baseline != nil && kpis[i].Direction != "" && kpis[i].MeasurementMethod != ""
+		if hasScoringFields {
+			if len(kpis[i].MeasurementMethod) > 500 {
+				return nil, invalidPilot("KPI measurement_method must be at most 500 characters")
+			}
+			switch kpis[i].Direction {
+			case "increase":
+				if *kpis[i].Target <= *kpis[i].Baseline {
+					return nil, invalidPilot("increase KPI target must be greater than baseline")
+				}
+			case "decrease":
+				if *kpis[i].Target >= *kpis[i].Baseline {
+					return nil, invalidPilot("decrease KPI target must be less than baseline")
+				}
+			default:
+				return nil, invalidPilot("KPI direction must be increase or decrease")
+			}
 		}
 		key := strings.ToLower(kpis[i].Name)
 		if _, exists := seen[key]; exists {
