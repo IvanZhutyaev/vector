@@ -2,10 +2,14 @@ package repository
 
 import (
 	"context"
+	"errors"
 
 	"github.com/IvanZhutyaev/vector/backend/internal/model"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+var ErrCompanyNotFound = errors.New("company not found")
 
 type CompanyRepository struct {
 	db *pgxpool.Pool
@@ -25,11 +29,17 @@ func (r *CompanyRepository) Create(ctx context.Context, c *model.Company) error 
 }
 
 func (r *CompanyRepository) GetByID(ctx context.Context, id string) (*model.Company, error) {
+	if r.db == nil {
+		return nil, errors.New("database is unavailable")
+	}
 	c := &model.Company{}
 	err := r.db.QueryRow(ctx, `
 		SELECT id, owner_id, name, industry, description, employee_count, website, created_at, updated_at
 		FROM companies WHERE id = $1
 	`, id).Scan(&c.ID, &c.OwnerID, &c.Name, &c.Industry, &c.Description, &c.EmployeeCount, &c.Website, &c.CreatedAt, &c.UpdatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrCompanyNotFound
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -37,11 +47,17 @@ func (r *CompanyRepository) GetByID(ctx context.Context, id string) (*model.Comp
 }
 
 func (r *CompanyRepository) GetByOwnerID(ctx context.Context, ownerID string) (*model.Company, error) {
+	if r.db == nil {
+		return nil, errors.New("database is unavailable")
+	}
 	c := &model.Company{}
 	err := r.db.QueryRow(ctx, `
 		SELECT id, owner_id, name, industry, description, employee_count, website, created_at, updated_at
 		FROM companies WHERE owner_id = $1
 	`, ownerID).Scan(&c.ID, &c.OwnerID, &c.Name, &c.Industry, &c.Description, &c.EmployeeCount, &c.Website, &c.CreatedAt, &c.UpdatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrCompanyNotFound
+	}
 	if err != nil {
 		return nil, err
 	}

@@ -238,6 +238,164 @@ paths:
       responses:
         "200":
           description: Профиль
+  /api/v1/diagnostics:
+    post:
+      operationId: startDiagnostic
+      summary: Создать AI-диагностику
+      tags: [diagnostics]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StartDiagnosticRequest"
+      responses:
+        "201":
+          description: Диагностика создана
+        "403":
+          description: Компания принадлежит другому пользователю
+        "404":
+          description: Компания не найдена
+    get:
+      operationId: listDiagnostics
+      summary: Список диагностик текущего пользователя
+      tags: [diagnostics]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: limit
+          schema: { type: integer, default: 20, maximum: 100 }
+        - in: query
+          name: offset
+          schema: { type: integer, default: 0, minimum: 0 }
+      responses:
+        "200":
+          description: Список диагностик
+  /api/v1/diagnostics/{id}:
+    get:
+      operationId: getDiagnostic
+      summary: Получить диагностику и историю сообщений
+      tags: [diagnostics]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Диагностика с историей
+        "403":
+          description: Чужая диагностика
+        "404":
+          description: Диагностика не найдена
+  /api/v1/diagnostics/{id}/messages:
+    post:
+      operationId: addDiagnosticMessage
+      summary: Отправить сообщение в AI-диалог
+      tags: [diagnostics]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DiagnosticMessageRequest"
+      responses:
+        "201":
+          description: Ответ ассистента сохранён
+        "409":
+          description: Диагностика уже завершена или отменена
+  /api/v1/diagnostics/{id}/complete:
+    post:
+      operationId: completeDiagnostic
+      summary: Завершить диагностику и сформировать результат
+      tags: [diagnostics]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Структурированный результат диагностики
+        "422":
+          description: Ответ ИИ неполный
+        "409":
+          description: Диагностика уже завершена
+  /api/v1/diagnostics/{id}/result:
+    get:
+      operationId: getDiagnosticResult
+      summary: Получить результат и черновик ТЗ
+      tags: [diagnostics]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Результат и ТЗ
+        "409":
+          description: Диагностика ещё не завершена
+  /api/v1/diagnostics/{id}/task-draft:
+    patch:
+      operationId: updateDiagnosticTaskDraft
+      summary: Отредактировать черновик ТЗ
+      tags: [diagnostics]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskDraft"
+      responses:
+        "200":
+          description: Черновик обновлён
+        "409":
+          description: Черновик недоступен до завершения диагностики
+  /api/v1/diagnostics/{id}/cancel:
+    post:
+      operationId: cancelDiagnostic
+      summary: Отменить незавершённую диагностику
+      tags: [diagnostics]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Диагностика отменена
+        "403":
+          description: Чужая диагностика
+        "404":
+          description: Диагностика не найдена
+        "409":
+          description: Диагностика уже завершена или отменена
   /api/v1/executors/me:
     get:
       operationId: getMyExecutorProfile
@@ -428,6 +586,56 @@ components:
           type: number
         availability:
           type: string
+    StartDiagnosticRequest:
+      type: object
+      required: [company_id]
+      properties:
+        company_id:
+          type: string
+          format: uuid
+        context:
+          type: object
+          additionalProperties: true
+    DiagnosticMessageRequest:
+      type: object
+      required: [content]
+      properties:
+        content:
+          type: string
+          minLength: 1
+    TaskDraft:
+      type: object
+      required: [title, problem_description, goal]
+      properties:
+        title:
+          type: string
+        problem_description:
+          type: string
+        goal:
+          type: string
+        functional_requirements:
+          type: array
+          items: { type: string }
+        expected_result:
+          type: string
+        technology_approach:
+          type: array
+          items: { type: string }
+        acceptance_criteria:
+          type: array
+          items: { type: string }
+        kpis:
+          type: array
+          items:
+            type: object
+        limitations:
+          type: array
+          items: { type: string }
+        estimated_timeline:
+          type: string
+        required_resources:
+          type: array
+          items: { type: string }
 securitySchemes:
   bearerAuth:
     type: http

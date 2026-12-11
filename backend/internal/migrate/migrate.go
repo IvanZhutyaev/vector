@@ -49,7 +49,7 @@ func ApplyMigrations(ctx context.Context, pool *pgxpool.Pool) error {
 			continue
 		}
 
-		content, err := migrationFS.ReadFile(f)
+		content, err := migrationFS.ReadFile("migrations/" + f)
 		if err != nil {
 			return err
 		}
