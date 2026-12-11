@@ -49,6 +49,8 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		if errors.Is(err, service.ErrUserAlreadyExists) {
 			writeError(w, http.StatusConflict, "EMAIL_EXISTS", err.Error(), nil)
+		} else if errors.Is(err, service.ErrInvalidRole) {
+			writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error(), nil)
 		} else {
 			slog.Error("register failed", "err", err)
 			writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "registration failed", nil)

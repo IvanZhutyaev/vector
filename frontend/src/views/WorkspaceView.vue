@@ -35,6 +35,7 @@ const pilotEvents = reactive<Record<string, ApiPilotEvent[]>>({})
 const pilotAgreements = reactive<Record<string, ApiNDAAgreement | null>>({})
 const pilotNdaDoc = reactive<Record<string, string>>({})
 const kpiInputs = reactive<Record<string, Record<string, string>>>({})
+const kpiRows = ref<Array<{ name: string; unit: string; baseline: string; target: string; direction: string }>>([])
 const mySkills = ref<ApiMySkill[]>([])
 const mySkillSelection = reactive<Record<string, boolean>>({})
 const myProjects = ref<ApiPortfolioProject[]>([])
@@ -113,7 +114,8 @@ function syncDraftFromChat(taskDraft?: {
     draft.timeline = taskDraft.estimated_timeline || answers[3] || ''
     const suggestion = inferRequest(`${taskDraft.title} ${taskDraft.problem_description}`)
     draft.category = suggestion.category
-    workspace.diagnosticKpis = taskDraft.kpis || []
+    workspace.diagnosticKpis = taskDraft.kpis || workspace.diagnosticKpis
+    seedKpisFromResult()
     const recommended = (taskDraft.technology_approach || [])
       .map(value => availableSkills.value.find(skill => skill.name.toLocaleLowerCase('ru') === value.toLocaleLowerCase('ru'))?.skill_id)
       .filter((value): value is string => Boolean(value))
@@ -130,6 +132,45 @@ function syncDraftFromChat(taskDraft?: {
   if (answers[2]) draft.outcome = answers[2]
   if (answers[3]) draft.timeline = answers[3]
   if (answers[4]) draft.budget = answers[4]
+}
+
+function seedKpisFromResult() {
+  if (workspace.diagnosticKpis.length) return
+  const kpis = (diagResult.value?.task_draft?.kpis || diagResult.value?.preliminary_kpis || []) as ApiKPI[]
+  if (kpis.length) workspace.diagnosticKpis = kpis
+}
+
+function syncKpiRows() {
+  kpiRows.value = (workspace.diagnosticKpis as ApiKPI[]).map(kpi => ({
+    name: kpi.name || '',
+    unit: kpi.unit || '',
+    baseline: kpi.baseline != null ? String(kpi.baseline) : '',
+    target: kpi.target != null ? String(kpi.target) : '',
+    direction: kpi.direction === 'decrease' ? 'decrease' : 'increase',
+  }))
+}
+
+function addKpiRow() {
+  kpiRows.value.push({ name: '', unit: '', baseline: '', target: '', direction: 'increase' })
+}
+
+function parseKpiRows(): ApiKPI[] | null {
+  const rows = kpiRows.value.filter(row => row.name.trim() || row.unit.trim() || row.target.trim())
+  if (!rows.length) return null
+  const kpis = rows.map(row => {
+    const baseline = row.baseline.trim() === '' ? null : Number(row.baseline.replace(',', '.'))
+    const target = row.target.trim() === '' ? null : Number(row.target.replace(',', '.'))
+    return {
+      name: row.name.trim(),
+      unit: row.unit.trim(),
+      baseline: baseline !== null && Number.isFinite(baseline) ? baseline : null,
+      target: target !== null && Number.isFinite(target) ? target : null,
+      direction: row.direction === 'decrease' ? 'decrease' : 'increase',
+      description: '',
+    }
+  })
+  const valid = kpis.every(kpi => kpi.name && kpi.unit && kpi.target !== null)
+  return valid ? kpis : null
 }
 
 function statusFromBackend(status: string): Request['status'] {
@@ -287,6 +328,8 @@ onMounted(async () => {
       diagResult.value = result.result as Record<string, any>
       diagSource.value = result.ai_source || ''
       syncDraftFromChat(result.task_draft)
+      seedKpisFromResult()
+      syncKpiRows()
       availableSkills.value = await platformApi.listSkills()
     } catch (error) {
       apiError.value = error instanceof Error ? error.message : 'Не удалось восстановить черновик диагностики.'
@@ -351,6 +394,8 @@ async function finishDiagnostic() {
     diagResult.value = completed.result_data || null
     diagSource.value = completed.ai_source || ''
     syncDraftFromChat(completed.task_draft)
+    seedKpisFromResult()
+    syncKpiRows()
   }
   if (!availableSkills.value.length) availableSkills.value = await platformApi.listSkills()
 }
@@ -399,6 +444,12 @@ function parseBudget(value: string) {
 async function publish() {
   if (!chatComplete.value || !workspace.companyId) return
   apiError.value = ''
+  const kpis = parseKpiRows()
+  if (!kpis) {
+    apiError.value = 'Укажите хотя бы один KPI с названием, единицей измерения и целевым значением — без них пилот не запустить.'
+    return
+  }
+  workspace.diagnosticKpis = kpis
   try {
     if (!availableSkills.value.length) availableSkills.value = await platformApi.listSkills()
     if (!requiredSkills.value.length) throw new Error('Выберите хотя бы один обязательный навык для подбора.')
@@ -738,6 +789,7 @@ async function submitVerification() {
   apiError.value = ''
   try {
     await platformApi.submitExecutorVerification(legalFormSel.value || undefined)
+    if (workspace.executorProfileId) await loadExecutor(workspace.executorProfileId)
     notify('Профиль отправлен на верификацию')
   } catch (error) {
     apiError.value = error instanceof Error ? error.message : 'Не удалось отправить на верификацию.'
@@ -905,7 +957,7 @@ function statusText(r: Request) {
         </section>
         <aside class="surface chat-context"><span class="eyebrow">ДИАЛОГИ</span><h2>История запросов</h2><button class="chat-history-item" :class="{ active: !selectedChat }" type="button" @click="openChat(null)"><strong>Новый запрос</strong><small>{{ chatStage ? `В работе · ${chatStage} из ${diagnosticQuestions.length}` : 'Начните с описания проблемы' }}</small></button><button v-for="session in workspace.chatHistory" :key="session.id" class="chat-history-item" :class="{ active: selectedChatId === session.id }" type="button" @click="openChat(session.id)"><strong>{{ session.title }}</strong><small>{{ chatDate(session.startedAt) }}</small></button><p v-if="!workspace.chatHistory.length" class="chat-history-empty">После публикации запроса его диалог появится здесь.</p></aside>
       </div>
-      <form v-if="chatComplete && !selectedChat" class="surface chat-review" @submit.prevent="publish"><div class="section-heading"><div><span class="eyebrow">ПЕРЕД ПУБЛИКАЦИЕЙ</span><h2>Проверьте черновик запроса</h2></div></div><p>Вы можете изменить текст, сроки и бюджет. Запрос станет виден специалистам после вашего подтверждения.</p><div v-if="diagResult" class="content-block"><span>РЕЗУЛЬТАТ ДИАГНОСТИКИ</span><p v-if="diagResult.identified_problem"><strong>Выявленная проблема:</strong> {{ diagResult.identified_problem }}</p><p v-if="diagResult.proposed_solution"><strong>Предлагаемое решение:</strong> {{ diagResult.proposed_solution }}</p><p v-if="diagResult.ai_fit"><strong>Применимость ИИ:</strong> {{ diagResult.ai_fit }}</p><p v-if="diagResult.complexity"><strong>Сложность:</strong> {{ diagResult.complexity }}</p><p v-if="Array.isArray(diagResult.risks) && diagResult.risks.length"><strong>Риски:</strong> {{ diagResult.risks.join('; ') }}</p><p v-if="diagResult.economic_assessment &amp;&amp; Array.isArray(diagResult.economic_assessment.assumptions)" class="demo-note">{{ diagResult.economic_assessment.assumptions.join(' ') }}</p><p v-if="diagSource === 'demo' || diagResult.demo" class="demo-note">Демонстрационный режим: результат сформирован резервным модулем, а не внешней ИИ-моделью.</p></div><div class="chat-review-fields"><label>Название запроса <input v-model="draft.title" required maxlength="100" /></label><label>Что сейчас не работает? <textarea v-model="draft.problem" required rows="3"></textarea></label><label>Как устроен процесс сейчас? <textarea v-model="draft.process" required rows="3"></textarea></label><label>Ожидаемый результат <textarea v-model="draft.outcome" required rows="3"></textarea></label><div class="field-row"><label>Направление <select v-model="draft.category"><option>Клиентский сервис</option><option>Продажи</option><option>Операции</option><option>Другое</option></select></label><label>Срок <input v-model="draft.timeline" required /></label></div><label>Ориентир бюджета <input v-model="draft.budget" placeholder="Например, 250–400 тыс. ₽" /></label><label>Обязательные навыки для подбора <select v-model="requiredSkills" multiple required><option v-for="skill in availableSkills" :key="skill.skill_id" :value="skill.skill_id">{{ skill.name }}</option></select></label><small>Навыки сопоставляются с профилями исполнителей каталога.</small></div><div class="form-actions"><RouterLink class="button quiet" to="/requests">Вернуться к запросам</RouterLink><button class="button primary" type="submit" :disabled="isLoading">Опубликовать задачу <AppIcon name="arrow" :size="17" /></button></div></form>
+      <form v-if="chatComplete && !selectedChat" class="surface chat-review" @submit.prevent="publish"><div class="section-heading"><div><span class="eyebrow">ПЕРЕД ПУБЛИКАЦИЕЙ</span><h2>Проверьте черновик запроса</h2></div></div><p>Вы можете изменить текст, сроки и бюджет. Запрос станет виден специалистам после вашего подтверждения.</p><div v-if="diagResult" class="content-block"><span>РЕЗУЛЬТАТ ДИАГНОСТИКИ</span><p v-if="diagResult.identified_problem"><strong>Выявленная проблема:</strong> {{ diagResult.identified_problem }}</p><p v-if="diagResult.proposed_solution"><strong>Предлагаемое решение:</strong> {{ diagResult.proposed_solution }}</p><p v-if="diagResult.ai_fit"><strong>Применимость ИИ:</strong> {{ diagResult.ai_fit }}</p><p v-if="diagResult.complexity"><strong>Сложность:</strong> {{ diagResult.complexity }}</p><p v-if="Array.isArray(diagResult.risks) && diagResult.risks.length"><strong>Риски:</strong> {{ diagResult.risks.join('; ') }}</p><p v-if="diagResult.economic_assessment &amp;&amp; Array.isArray(diagResult.economic_assessment.assumptions)" class="demo-note">{{ diagResult.economic_assessment.assumptions.join(' ') }}</p><p v-if="diagSource === 'demo' || diagResult.demo" class="demo-note">Демонстрационный режим: результат сформирован резервным модулем, а не внешней ИИ-моделью.</p></div><div class="chat-review-fields"><label>Название запроса <input v-model="draft.title" required maxlength="100" /></label><label>Что сейчас не работает? <textarea v-model="draft.problem" required rows="3"></textarea></label><label>Как устроен процесс сейчас? <textarea v-model="draft.process" required rows="3"></textarea></label><label>Ожидаемый результат <textarea v-model="draft.outcome" required rows="3"></textarea></label><div class="field-row"><label>Направление <select v-model="draft.category"><option>Клиентский сервис</option><option>Продажи</option><option>Операции</option><option>Другое</option></select></label><label>Срок <input v-model="draft.timeline" required /></label></div><label>Ориентир бюджета <input v-model="draft.budget" placeholder="Например, 250–400 тыс. ₽" /></label><label>Обязательные навыки для подбора <select v-model="requiredSkills" multiple required><option v-for="skill in availableSkills" :key="skill.skill_id" :value="skill.skill_id">{{ skill.name }}</option></select></label><small>Навыки сопоставляются с профилями исполнителей каталога.</small><div class="content-block"><span>KPI ДЛЯ БУДУЩЕГО ПИЛОТА</span><div v-for="(kpi, kpiIndex) in kpiRows" :key="kpiIndex" class="field-row"><label>Название KPI <input v-model="kpi.name" placeholder="Например, время ответа" /></label><label>Ед. изм. <input v-model="kpi.unit" placeholder="минуты, %, шт." /></label><label>Базовое значение <input v-model="kpi.baseline" type="number" step="any" placeholder="Необязательно" /></label><label>Целевое значение <input v-model="kpi.target" type="number" step="any" placeholder="Обязательно" /></label><label>Направление <select v-model="kpi.direction"><option value="increase">Рост</option><option value="decrease">Снижение</option></select></label><button class="button quiet" type="button" @click="kpiRows.splice(kpiIndex, 1)">Удалить</button></div><button class="button quiet" type="button" @click="addKpiRow">Добавить KPI</button><small>Для запуска пилота у каждого KPI нужны название, единица измерения и целевое значение.</small></div></div><div class="form-actions"><RouterLink class="button quiet" to="/requests">Вернуться к запросам</RouterLink><button class="button primary" type="submit" :disabled="isLoading">Опубликовать задачу <AppIcon name="arrow" :size="17" /></button></div></form>
     </template>
 
     <template v-else-if="(page === 'request' || page === 'opportunity') && currentRequest">

@@ -157,11 +157,15 @@ func finalizeNDAIfComplete(ctx context.Context, q pilotQuerier, pilotID string) 
 
 func scanNDAAgreement(row pilotScanner) (*model.NDAAgreement, error) {
 	nda := &model.NDAAgreement{}
+	var documentRef *string
 	err := row.Scan(
 		&nda.ID, &nda.PilotID, &nda.CustomerID, &nda.ExecutorID, &nda.Status,
-		&nda.AcceptedByCustomerAt, &nda.AcceptedByExecutorAt, &nda.DocumentReference,
+		&nda.AcceptedByCustomerAt, &nda.AcceptedByExecutorAt, &documentRef,
 		&nda.CreatedAt, &nda.UpdatedAt,
 	)
+	if documentRef != nil {
+		nda.DocumentReference = *documentRef
+	}
 	return nda, err
 }
 

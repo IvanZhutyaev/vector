@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/IvanZhutyaev/vector/backend/internal/model"
@@ -34,6 +35,13 @@ func NewAuthService(userRepo *repository.UserRepository, jwtSecret string, acces
 }
 
 func (s *AuthService) Register(ctx context.Context, email, password, firstName, lastName, role string) (*model.User, *Tokens, error) {
+	role = strings.ToLower(strings.TrimSpace(role))
+	if role == "" {
+		role = model.RoleCustomer
+	}
+	if role != model.RoleCustomer && role != model.RoleExecutor {
+		return nil, nil, ErrInvalidRole
+	}
 	exists, err := s.userRepo.ExistsByEmail(ctx, email)
 	if err != nil {
 		return nil, nil, err
@@ -164,3 +172,4 @@ func hashToken(token string) string {
 }
 
 var ErrUserAlreadyExists = errors.New("email already registered")
+var ErrInvalidRole = errors.New("role must be customer or executor")
