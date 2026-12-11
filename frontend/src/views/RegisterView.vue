@@ -2,6 +2,7 @@
 import { reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import AppIcon from '../components/AppIcon.vue'
+import { ApiError, hasAuthTokens, platformApi, saveAuthTokens } from '../services/api'
 import { workspace, type Role } from '../services/workspace'
 
 const router = useRouter()
@@ -10,6 +11,7 @@ const role = ref<Role | null>(null)
 const profile = reactive({ ...workspace.profile })
 const password = ref('')
 const confirmation = ref('')
+const serverError = ref('')
 const errors = reactive<Record<string, string>>({})
 const purpose = ['Выберите роль', 'Создайте аккаунт', 'Расскажите о себе']
 
@@ -58,14 +60,71 @@ function next() {
   step.value += 1
 }
 function back() { if (step.value > 1) { clearErrors(); step.value -= 1 } }
-function finish() {
+async function finish() {
   if (!role.value || !validateProfile()) return
   Object.assign(workspace.profile, profile, { role: role.value, name: profile.name.trim(), email: profile.email.trim() })
-  workspace.chatAnswers = []
-  workspace.registered = true
-  password.value = ''
-  confirmation.value = ''
-  router.replace('/dashboard')
+  serverError.value = ''
+  try {
+    if (!hasAuthTokens()) {
+      const [firstName = '', ...lastName] = profile.name.trim().split(/\s+/)
+      const auth = await platformApi.register({
+        email: profile.email.trim(),
+        password: password.value,
+        first_name: firstName,
+        last_name: lastName.join(' '),
+        role: role.value === 'developer' ? 'executor' : 'customer',
+      })
+      saveAuthTokens(auth.tokens)
+    }
+
+    if (role.value === 'customer' && !workspace.companyId) {
+      const company = await platformApi.createCompany({
+        name: profile.company.trim(),
+        industry: profile.industry.trim(),
+        description: profile.description.trim(),
+      })
+      workspace.companyId = String(company.id)
+    }
+
+    if (role.value === 'developer') {
+      const skills = await platformApi.listSkills()
+      const selectedNames = profile.tools.split(',').map(skill => skill.trim().toLocaleLowerCase('ru')).filter(Boolean)
+      const selectedSkills = skills.filter(skill => selectedNames.includes(skill.name.toLocaleLowerCase('ru')))
+      if (!selectedSkills.length) {
+        throw new Error(`Укажите хотя бы один навык из каталога: ${skills.map(skill => skill.name).join(', ')}.`)
+      }
+      if (!workspace.executorProfileId) {
+        const executor = await platformApi.createExecutorProfile({
+          headline: profile.specialty.trim(),
+          description: profile.expertise.trim(),
+          specialization: profile.specialty.trim(),
+          experience_years: Number.parseInt(profile.experience.match(/\d+/)?.[0] || '0', 10),
+          availability: 'available',
+          legal_form: '',
+        })
+        workspace.executorProfileId = String(executor.id)
+      }
+      await platformApi.replaceMySkills(selectedSkills.map(skill => ({
+        skill_id: skill.id,
+        proficiency_level: 3,
+      })))
+    }
+
+    workspace.chatAnswers = []
+    workspace.chatAnswerTimes = []
+    workspace.chatAssistantMessages = []
+    workspace.diagnosticId = ''
+    workspace.registered = true
+    password.value = ''
+    confirmation.value = ''
+    router.replace('/dashboard')
+  } catch (error) {
+    serverError.value = error instanceof ApiError
+      ? error.message
+      : error instanceof Error
+        ? error.message
+        : 'Не удалось создать профиль. Проверьте соединение и попробуйте снова.'
+  }
 }
 </script>
 
@@ -92,7 +151,8 @@ function finish() {
         <form v-else key="profile" class="registration-form" novalidate @submit.prevent="finish">
           <span class="eyebrow">{{ role === 'customer' ? 'О ВАШЕМ БИЗНЕСЕ' : 'ВАШ ОПЫТ' }}</span><h1>{{ role === 'customer' ? 'Расскажите о компании' : 'Расскажите о специализации' }}</h1><p>{{ role === 'customer' ? 'Эти сведения помогут специалистам понять контекст будущих запросов.' : 'Заказчики увидят, какие задачи вы решаете и как работаете.' }}</p>
           <template v-if="role === 'customer'"><div class="field-row"><label>Название компании<input v-model="profile.company" placeholder="Например, Кофе и город" /><small v-if="errors.company" class="field-error" role="alert">{{ errors.company }}</small></label><label>Тип бизнеса<input v-model="profile.businessType" placeholder="Например, сеть кафе" /><small v-if="errors.businessType" class="field-error" role="alert">{{ errors.businessType }}</small></label></div><label>Отрасль<input v-model="profile.industry" placeholder="Например, рестораны и кафе" /><small v-if="errors.industry" class="field-error" role="alert">{{ errors.industry }}</small></label><label>Чем занимается компания?<textarea v-model="profile.description" rows="3" placeholder="Продукт, клиенты и масштаб"></textarea><small v-if="errors.description" class="field-error" role="alert">{{ errors.description }}</small></label><label>Какой процесс хотите улучшить?<textarea v-model="profile.process" rows="3" placeholder="Кто участвует и как всё устроено сейчас?"></textarea><small v-if="errors.process" class="field-error" role="alert">{{ errors.process }}</small></label><label>Что сейчас мешает работе?<textarea v-model="profile.challenge" rows="3" placeholder="Главная сложность и её последствия"></textarea><small v-if="errors.challenge" class="field-error" role="alert">{{ errors.challenge }}</small></label><label>Какого результата ожидаете?<textarea v-model="profile.goal" rows="3" placeholder="Что должно измениться для вашей команды?"></textarea><small v-if="errors.goal" class="field-error" role="alert">{{ errors.goal }}</small></label></template>
-          <template v-else><label>Специализация<input v-model="profile.specialty" placeholder="Например, AI для клиентского сервиса" /><small v-if="errors.specialty" class="field-error" role="alert">{{ errors.specialty }}</small></label><label>Технологии и инструменты<input v-model="profile.tools" placeholder="Python, NLP, CRM" /><small v-if="errors.tools" class="field-error" role="alert">{{ errors.tools }}</small></label><label>Какие задачи решаете лучше всего?<textarea v-model="profile.expertise" rows="3" placeholder="Ваша основная экспертиза"></textarea><small v-if="errors.expertise" class="field-error" role="alert">{{ errors.expertise }}</small></label><label>Опыт и проекты<textarea v-model="profile.experience" rows="3" placeholder="Ключевые проекты и результаты"></textarea><small v-if="errors.experience" class="field-error" role="alert">{{ errors.experience }}</small></label><label>Какие проекты вам интересны?<textarea v-model="profile.interests" rows="3" placeholder="Отрасли, задачи и формат работы"></textarea><small v-if="errors.interests" class="field-error" role="alert">{{ errors.interests }}</small></label></template>
+          <template v-else><label>Специализация<input v-model="profile.specialty" placeholder="Например, AI для клиентского сервиса" /><small v-if="errors.specialty" class="field-error" role="alert">{{ errors.specialty }}</small></label><label>Навыки из каталога<input v-model="profile.tools" placeholder="Python, Go, FastAPI, PostgreSQL, LLM, REST API, Vue.js, API integration" /><small>Перечислите точные названия через запятую — они используются для matching.</small><small v-if="errors.tools" class="field-error" role="alert">{{ errors.tools }}</small></label><label>Какие задачи решаете лучше всего?<textarea v-model="profile.expertise" rows="3" placeholder="Ваша основная экспертиза"></textarea><small v-if="errors.expertise" class="field-error" role="alert">{{ errors.expertise }}</small></label><label>Опыт и проекты<textarea v-model="profile.experience" rows="3" placeholder="Ключевые проекты и результаты"></textarea><small v-if="errors.experience" class="field-error" role="alert">{{ errors.experience }}</small></label><label>Какие проекты вам интересны?<textarea v-model="profile.interests" rows="3" placeholder="Отрасли, задачи и формат работы"></textarea><small v-if="errors.interests" class="field-error" role="alert">{{ errors.interests }}</small></label></template>
+          <p v-if="serverError" class="registration-error" role="alert">{{ serverError }}</p>
           <div class="registration-actions"><button class="button quiet" type="button" @click="back"><AppIcon name="back" :size="17" /> Назад</button><button class="button primary" type="submit">Создать профиль <AppIcon name="arrow" :size="17" /></button></div>
         </form>
       </Transition>

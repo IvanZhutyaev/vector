@@ -1,24 +1,35 @@
 <script setup lang="ts">
-import { computed, nextTick, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import AppIcon from '../components/AppIcon.vue'
 import { diagnosticComplete, diagnosticQuestions, inferRequest } from '../services/diagnostic'
-import { catalog, createProposal, createRequest, developerFor, notify, selectProposal, workspace, type Request } from '../services/workspace'
+import { ApiError, platformApi, type ApiMatch, type ApiSkill, type ApiTask } from '../services/api'
+import { catalog, developerFor, notify, workspace, type Developer, type Proposal, type Request } from '../services/workspace'
+
 const route = useRoute()
 const router = useRouter()
 const page = computed(() => String(route.params.page || 'dashboard'))
 const id = computed(() => String(route.params.id || ''))
 const isDeveloper = computed(() => workspace.profile.role === 'developer')
-const requests = computed(() => workspace.requests.filter(r => isDeveloper.value || r.company === workspace.profile.company))
+const requests = computed(() => workspace.requests.filter(r => isDeveloper.value || r.companyId === workspace.companyId))
 const currentRequest = computed(() => requests.value.find(r => r.id === id.value))
-const currentDeveloper = computed(() => catalog.developers.find(d => d.id === id.value) || catalog.developers[0]!)
+const currentDeveloper = computed(() => catalog.developers.find(d => d.id === id.value) || developerFor(id.value))
 const requestProposals = computed(() => workspace.proposals.filter(p => p.requestId === currentRequest.value?.id))
 const ownProposals = computed(() => workspace.proposals.filter(p => p.developerId === 'self'))
 const relevantProposals = computed(() => workspace.proposals.filter(p => requests.value.some(r => r.id === p.requestId)))
 const query = ref('')
 const category = ref('Все')
 const categories = ['Все', 'Клиентский сервис', 'Продажи', 'Операции']
-const visibleRequests = computed(() => requests.value.filter(r => (!isDeveloper.value || r.status !== 'selected') && !workspace.declined.includes(r.id) && (category.value === 'Все' || r.category === category.value) && `${r.title} ${r.company} ${r.problem}`.toLowerCase().includes(query.value.toLowerCase())))
+const apiError = ref('')
+const isLoading = ref(false)
+const availableSkills = ref<ApiSkill[]>([])
+const requiredSkills = ref<string[]>([])
+const visibleRequests = computed(() => requests.value.filter(r =>
+  (!isDeveloper.value || r.status !== 'selected') &&
+  !workspace.declined.includes(r.id) &&
+  (category.value === 'Все' || r.category === category.value) &&
+  `${r.title} ${r.company} ${r.problem}`.toLowerCase().includes(query.value.toLowerCase()),
+))
 const draft = reactive({ title: '', category: 'Клиентский сервис', problem: '', process: '', outcome: '', budget: '', timeline: '' })
 const chatInput = ref('')
 const chatBusy = ref(false)
@@ -26,25 +37,62 @@ const chatLog = ref<HTMLElement | null>(null)
 const selectedChatId = ref<string | null>(null)
 const selectedChat = computed(() => workspace.chatHistory.find(session => session.id === selectedChatId.value))
 const chatStage = computed(() => workspace.chatAnswers.length)
-const chatComplete = computed(() => chatStage.value >= diagnosticQuestions.length && !chatBusy.value)
+const chatComplete = computed(() => workspace.diagnosticCompleted && !chatBusy.value)
 const chatMessages = computed(() => {
   const session = selectedChat.value
   const answers = session?.answers || workspace.chatAnswers
   const times = session?.answerTimes || workspace.chatAnswerTimes
-  const messages: { from: 'assistant' | 'user'; text: string; time: string }[] = [{ from: 'assistant', text: diagnosticQuestions[0]!, time: session?.startedAt || workspace.chatStartedAt }]
+  const assistantMessages = session?.assistantMessages || workspace.chatAssistantMessages
+  const startedAt = session?.startedAt || workspace.chatStartedAt
+  const messages: { from: 'assistant' | 'user'; text: string; time: string }[] = [
+    { from: 'assistant', text: diagnosticQuestions[0]!, time: startedAt },
+  ]
   answers.forEach((answer, index) => {
-    messages.push({ from: 'user', text: answer, time: times[index] || session?.startedAt || workspace.chatStartedAt })
-    if (session || index < answers.length - 1 || !chatBusy.value) {
-      messages.push({ from: 'assistant', text: diagnosticQuestions[index + 1] || diagnosticComplete, time: times[index] || session?.startedAt || workspace.chatStartedAt })
-    }
+    messages.push({ from: 'user', text: answer, time: times[index] || startedAt })
+    const reply = assistantMessages[index] || diagnosticQuestions[index + 1]
+    if (reply) messages.push({ from: 'assistant', text: reply, time: times[index] || startedAt })
   })
+  if (chatComplete.value && !session) {
+    messages.push({ from: 'assistant', text: diagnosticComplete, time: workspace.chatStartedAt })
+  }
   return messages
 })
-function chatTime(value: string) { return new Date(value).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) }
-function chatDate(value: string) { return new Date(value).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }) }
-function openChat(id: string | null) { selectedChatId.value = id; scrollChat() }
-function syncDraftFromChat() {
+
+function chatTime(value: string) {
+  return new Date(value).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+}
+function chatDate(value: string) {
+  return new Date(value).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })
+}
+function openChat(chatId: string | null) {
+  selectedChatId.value = chatId
+  scrollChat()
+}
+function syncDraftFromChat(taskDraft?: {
+  title: string
+  problem_description: string
+  goal: string
+  expected_result?: string
+  estimated_timeline?: string
+  technology_approach?: string[]
+  kpis?: Array<Record<string, unknown>>
+}) {
   const answers = workspace.chatAnswers
+  if (taskDraft) {
+    draft.title = taskDraft.title
+    draft.problem = taskDraft.problem_description
+    draft.process = answers[1] || ''
+    draft.outcome = taskDraft.expected_result || taskDraft.goal
+    draft.timeline = taskDraft.estimated_timeline || answers[3] || ''
+    const suggestion = inferRequest(`${taskDraft.title} ${taskDraft.problem_description}`)
+    draft.category = suggestion.category
+    workspace.diagnosticKpis = taskDraft.kpis || []
+    const recommended = (taskDraft.technology_approach || [])
+      .map(value => availableSkills.value.find(skill => skill.name.toLocaleLowerCase('ru') === value.toLocaleLowerCase('ru'))?.id)
+      .filter((value): value is string => Boolean(value))
+    requiredSkills.value = recommended
+    return
+  }
   if (answers[0]) {
     draft.problem = answers[0]
     const suggestion = inferRequest(answers[0])
@@ -56,45 +104,378 @@ function syncDraftFromChat() {
   if (answers[3]) draft.timeline = answers[3]
   if (answers[4]) draft.budget = answers[4]
 }
-syncDraftFromChat()
-async function scrollChat() { await nextTick(); chatLog.value?.scrollTo({ top: chatLog.value.scrollHeight, behavior: 'smooth' }) }
-function sendChat() {
-  const answer = chatInput.value.trim()
-  if (!answer || chatBusy.value || chatComplete.value) return
-  if (!workspace.chatAnswers.length) workspace.chatStartedAt = new Date().toISOString()
-  workspace.chatAnswers.push(answer)
-  workspace.chatAnswerTimes.push(new Date().toISOString())
-  chatInput.value = ''
-  chatBusy.value = true
+
+function statusFromBackend(status: string): Request['status'] {
+  if (['ASSIGNED', 'PILOT_ACTIVE', 'COMPLETED'].includes(status)) return 'selected'
+  if (['MATCHING', 'IN_REVIEW'].includes(status)) return 'review'
+  return 'open'
+}
+
+function parseDescription(description: string) {
+  const extract = (label: string, nextLabel: string) => {
+    const pattern = new RegExp(`${label}:\\s*([\\s\\S]*?)(?=\\n\\n${nextLabel}:|$)`, 'i')
+    return description.match(pattern)?.[1]?.trim() || ''
+  }
+  const problem = extract('Проблема', 'Текущий процесс')
+  if (!problem) return { problem: description, process: '', outcome: '' }
+  return {
+    problem,
+    process: extract('Текущий процесс', 'Ожидаемый результат'),
+    outcome: description.match(/Ожидаемый результат:\\s*([\\s\\S]*)$/i)?.[1]?.trim() || '',
+  }
+}
+
+function money(value: number | undefined, currency = 'RUB') {
+  if (value === undefined || value === null) return ''
+  return `${new Intl.NumberFormat('ru-RU').format(value)} ${currency === 'RUB' ? '₽' : currency}`
+}
+
+function mapTask(task: ApiTask, company: string): Request {
+  const details = parseDescription(task.description || '')
+  const budget = task.budget_min == null && task.budget_max == null
+    ? 'Обсуждается'
+    : task.budget_min == null
+      ? `до ${money(task.budget_max, task.currency)}`
+      : task.budget_max == null
+        ? `от ${money(task.budget_min, task.currency)}`
+        : `${money(task.budget_min, task.currency)} – ${money(task.budget_max, task.currency)}`
+  const timeline = task.deadline
+    ? new Date(task.deadline).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })
+    : 'Не указан'
+  return {
+    id: task.id,
+    companyId: task.company_id,
+    title: task.title,
+    company,
+    industry: task.industry || workspace.profile.industry || 'Другая отрасль',
+    category: task.category || 'Другое',
+    ...details,
+    budget,
+    timeline,
+    status: statusFromBackend(task.status),
+    posted: new Date(task.created_at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }),
+    tags: [...new Set([task.category, ...(task.required_skills || [])].filter(Boolean))],
+  }
+}
+
+function matchDetails(match: ApiMatch) {
+  if (typeof match.matching_details === 'string') {
+    try {
+      return JSON.parse(match.matching_details) as { explanation?: string[]; limitations?: string[] }
+    } catch {
+      return { explanation: [] as string[], limitations: [] as string[] }
+    }
+  }
+  return match.matching_details || {}
+}
+
+function mapMatch(match: ApiMatch, own = false): Proposal {
+  const developerId = own ? 'self' : match.executor.profile_id || match.executor_id
+  const details = matchDetails(match)
+  const developer: Developer = {
+    id: developerId,
+    name: own ? workspace.profile.name : match.executor.headline || 'Исполнитель',
+    title: match.executor.specialization || match.executor.headline || 'Специалист',
+    location: '',
+    experience: `${match.executor.experience_years || 0} лет опыта`,
+    bio: (details.explanation || []).join(' '),
+    skills: [],
+    initials: (own ? workspace.profile.name : match.executor.headline || 'И').slice(0, 2).toUpperCase(),
+    color: 'sage',
+  }
+  if (!own && !catalog.developers.some(item => item.id === developerId)) catalog.developers.push(developer)
+  const status = match.status.toLowerCase()
+  return {
+    id: match.id,
+    matchId: match.id,
+    requestId: match.task_id,
+    developerId,
+    approach: (details.explanation || []).join(' ') || 'Подбор выполнен по требованиям задачи и данным профиля.',
+    outcome: `Совпадение: ${Math.round(match.match_score)}% · покрытие данных: ${Math.round(match.score_coverage)}%`,
+    duration: match.executor.trust_score == null ? 'Доверие пока не рассчитано' : `Trust Score: ${match.executor.trust_score}`,
+    price: match.executor.hourly_rate == null ? 'Ставка не указана' : `${money(match.executor.hourly_rate)} / час`,
+    status: status === 'selected' ? 'selected' : status === 'accepted' ? 'accepted' : status === 'declined' || status === 'not_selected' ? 'declined' : 'pending',
+  }
+}
+
+async function loadWorkspace() {
+  isLoading.value = true
+  apiError.value = ''
+  try {
+    const { items } = await platformApi.listTasks()
+    let taskList = isDeveloper.value
+      ? items
+      : items.filter(task => task.company_id === workspace.companyId)
+    let invitations: Array<{ match: ApiMatch; task: { id: string; title: string; industry: string } }> = []
+    if (isDeveloper.value) {
+      invitations = await platformApi.listMyMatches()
+      const knownIds = new Set(taskList.map(task => task.id))
+      const invitedTasks = await Promise.all(
+        invitations.filter(item => !knownIds.has(item.task.id)).map(item => platformApi.getTask(item.task.id)),
+      )
+      taskList = [...taskList, ...invitedTasks]
+    }
+
+    const companyNames = new Map<string, string>()
+    if (!isDeveloper.value && workspace.companyId) companyNames.set(workspace.companyId, workspace.profile.company)
+    const missingCompanies = [...new Set(taskList.map(task => task.company_id))]
+      .filter(companyId => !companyNames.has(companyId))
+    const companies = await Promise.all(missingCompanies.map(companyId => platformApi.getCompany(companyId)))
+    for (const company of companies) companyNames.set(String(company.id), String(company.name || 'Компания'))
+
+    workspace.requests = taskList.map(task => mapTask(task, companyNames.get(task.company_id) || 'Компания'))
+    catalog.developers.splice(0)
+    if (isDeveloper.value) {
+      workspace.proposals = invitations.map(item => mapMatch(item.match, true))
+    } else {
+      const matchableTasks = taskList.filter(task => ['MATCHING', 'IN_REVIEW', 'ASSIGNED', 'PILOT_ACTIVE', 'COMPLETED'].includes(task.status))
+      const matches = await Promise.all(matchableTasks.map(task => platformApi.getMatches(task.id)))
+      workspace.proposals = matches.flat().map(match => mapMatch(match))
+    }
+  } catch (error) {
+    apiError.value = error instanceof ApiError
+      ? error.message
+      : error instanceof Error
+        ? error.message
+        : 'Не удалось загрузить данные с сервера.'
+  } finally {
+    isLoading.value = false
+  }
+}
+
+onMounted(async () => {
   syncDraftFromChat()
-  scrollChat()
-  window.setTimeout(() => { chatBusy.value = false; scrollChat() }, 500)
+  await loadWorkspace()
+  if (workspace.diagnosticCompleted && workspace.diagnosticId) {
+    try {
+      const result = await platformApi.diagnosticResult(workspace.diagnosticId)
+      syncDraftFromChat(result.task_draft)
+      availableSkills.value = await platformApi.listSkills()
+    } catch (error) {
+      apiError.value = error instanceof Error ? error.message : 'Не удалось восстановить черновик диагностики.'
+    }
+  }
+})
+
+async function scrollChat() {
+  await nextTick()
+  chatLog.value?.scrollTo({ top: chatLog.value.scrollHeight, behavior: 'smooth' })
 }
-const offer = reactive({ approach: '', outcome: '', duration: '', price: '' })
-const showOffer = ref(false)
+
+async function sendChat() {
+  const answer = chatInput.value.trim()
+  if (!answer || chatBusy.value || chatComplete.value || chatStage.value >= diagnosticQuestions.length) return
+  chatBusy.value = true
+  apiError.value = ''
+  try {
+    if (!workspace.diagnosticId) {
+      if (!workspace.chatAnswers.length) workspace.chatStartedAt = new Date().toISOString()
+      const diagnostic = await platformApi.createDiagnostic({
+        company_id: workspace.companyId,
+        context: {
+          industry: workspace.profile.industry,
+          description: workspace.profile.description,
+          process: workspace.profile.process,
+          challenge: workspace.profile.challenge,
+          goal: workspace.profile.goal,
+        },
+      })
+      workspace.diagnosticId = diagnostic.id
+    }
+    const response = await platformApi.sendDiagnosticMessage(workspace.diagnosticId, answer)
+    workspace.chatAnswers.push(answer)
+    workspace.chatAnswerTimes.push(new Date().toISOString())
+    workspace.chatAssistantMessages.push(response.content)
+    chatInput.value = ''
+    syncDraftFromChat()
+    if (workspace.chatAnswers.length >= diagnosticQuestions.length) await finishDiagnostic()
+  } catch (error) {
+    apiError.value = error instanceof ApiError
+      ? error.message
+      : error instanceof Error
+        ? error.message
+        : 'Не удалось отправить сообщение в диагностику.'
+  } finally {
+    chatBusy.value = false
+    await scrollChat()
+  }
+}
+
+async function finishDiagnostic() {
+  if (!workspace.diagnosticId) return
+  if (!workspace.diagnosticCompleted) {
+    const completed = await platformApi.completeDiagnostic(workspace.diagnosticId)
+    workspace.diagnosticCompleted = true
+    syncDraftFromChat(completed.task_draft)
+  }
+  if (!availableSkills.value.length) availableSkills.value = await platformApi.listSkills()
+}
+
+async function retryFinishDiagnostic() {
+  chatBusy.value = true
+  apiError.value = ''
+  try {
+    await finishDiagnostic()
+  } catch (error) {
+    apiError.value = error instanceof Error ? error.message : 'Не удалось завершить диагностику.'
+  } finally {
+    chatBusy.value = false
+  }
+}
+
 const compareIds = ref<string[]>([])
-watch(() => route.fullPath, () => { showOffer.value = false; compareIds.value = []; if (page.value === 'new-request') selectedChatId.value = null })
+watch(() => route.fullPath, () => {
+  compareIds.value = []
+  apiError.value = ''
+  if (page.value === 'new-request') selectedChatId.value = null
+})
 const compareProposals = computed(() => requestProposals.value.filter(p => compareIds.value.includes(p.id)))
-function toggleCompare(pid: string) { compareIds.value = compareIds.value.includes(pid) ? compareIds.value.filter(x => x !== pid) : [...compareIds.value, pid].slice(-3) }
-function publish() {
-  if (!chatComplete.value) return
-  const request = createRequest({ ...draft })
-  workspace.chatHistory.unshift({ id: `chat-${Date.now()}`, requestId: request.id, title: request.title, startedAt: workspace.chatStartedAt, answers: [...workspace.chatAnswers], answerTimes: [...workspace.chatAnswerTimes] })
-  workspace.chatAnswers = []
-  workspace.chatAnswerTimes = []
-  workspace.chatStartedAt = new Date().toISOString()
-  selectedChatId.value = null
-  Object.assign(draft, { title: '', category: 'Клиентский сервис', problem: '', process: '', outcome: '', budget: '', timeline: '' })
-  router.push(`/request/${request.id}`)
+const currentInvitation = computed(() => ownProposals.value.find(p => p.requestId === currentRequest.value?.id))
+function toggleCompare(pid: string) {
+  compareIds.value = compareIds.value.includes(pid)
+    ? compareIds.value.filter(value => value !== pid)
+    : [...compareIds.value, pid].slice(-3)
 }
-function submitOffer() { if (!currentRequest.value) return; createProposal(currentRequest.value.id, { ...offer }); showOffer.value = false; router.push('/my-proposals') }
-function toggleSaved(rid: string) { workspace.saved = workspace.saved.includes(rid) ? workspace.saved.filter(x => x !== rid) : [...workspace.saved, rid]; notify(workspace.saved.includes(rid) ? 'Добавлено в сохранённое' : 'Удалено из сохранённого') }
-function decline(rid: string) { if (!workspace.declined.includes(rid)) workspace.declined.push(rid); notify('Возможность скрыта'); router.push('/opportunities') }
-function saveProfile() { notify('Профиль сохранён') }
-function statusText(r: Request) { return r.status === 'selected' ? 'Исполнитель выбран' : r.status === 'review' ? 'Есть предложения' : 'Открыт' }
+
+function parseBudget(value: string) {
+  const numbers = value.replace(/\s/g, '').match(/\d+(?:[.,]\d+)?/g)?.map(item => Number(item.replace(',', '.'))) || []
+  const multiplier = /млн/i.test(value) ? 1_000_000 : /тыс/i.test(value) ? 1_000 : 1
+  return {
+    budget_min: numbers.length ? Math.min(...numbers) * multiplier : undefined,
+    budget_max: numbers.length > 1 ? Math.max(...numbers) * multiplier : numbers.length ? numbers[0]! * multiplier : undefined,
+  }
+}
+
+async function publish() {
+  if (!chatComplete.value || !workspace.companyId) return
+  apiError.value = ''
+  try {
+    if (!availableSkills.value.length) availableSkills.value = await platformApi.listSkills()
+    if (!requiredSkills.value.length) throw new Error('Выберите хотя бы один обязательный навык для подбора.')
+    const budget = parseBudget(draft.budget)
+    const weeks = Number(draft.timeline.match(/\d+(?:[.,]\d+)?/)?.[0]?.replace(',', '.') || 0)
+    const task = await platformApi.createTask({
+      company_id: workspace.companyId,
+      title: draft.title,
+      description: `Проблема: ${draft.problem}\n\nТекущий процесс: ${draft.process}\n\nОжидаемый результат: ${draft.outcome}`,
+      category: draft.category,
+      industry: workspace.profile.industry,
+      required_skills: requiredSkills.value.map(skillId => availableSkills.value.find(skill => skill.id === skillId)?.name).filter(Boolean),
+      technologies: requiredSkills.value.map(skillId => availableSkills.value.find(skill => skill.id === skillId)?.name).filter(Boolean),
+      budget_min: budget.budget_min,
+      budget_max: budget.budget_max,
+      currency: 'RUB',
+      deadline: weeks > 0 ? new Date(Date.now() + weeks * 7 * 24 * 60 * 60 * 1000).toISOString() : undefined,
+      complexity: 'medium',
+      kpi_data: workspace.diagnosticKpis,
+    })
+    const published = await platformApi.publishTask(task.id)
+    try {
+      await platformApi.matchTask(published.id)
+    } catch (error) {
+      await loadWorkspace()
+      apiError.value = `Задача опубликована, но подбор не завершился: ${error instanceof Error ? error.message : 'ошибка сервера'}`
+      return
+    }
+    const history: import('../services/workspace').ChatSession = {
+      id: workspace.diagnosticId,
+      requestId: published.id,
+      title: draft.title,
+      startedAt: workspace.chatStartedAt,
+      answers: [...workspace.chatAnswers],
+      answerTimes: [...workspace.chatAnswerTimes],
+      assistantMessages: [...workspace.chatAssistantMessages],
+    }
+    workspace.chatHistory.unshift(history)
+    workspace.chatAnswers = []
+    workspace.chatAnswerTimes = []
+    workspace.chatAssistantMessages = []
+    workspace.chatStartedAt = new Date().toISOString()
+    workspace.diagnosticId = ''
+    workspace.diagnosticCompleted = false
+    workspace.diagnosticKpis = []
+    requiredSkills.value = []
+    await loadWorkspace()
+    router.push(`/request/${published.id}`)
+  } catch (error) {
+    apiError.value = error instanceof ApiError
+      ? error.message
+      : error instanceof Error
+        ? error.message
+        : 'Не удалось опубликовать задачу.'
+  }
+}
+
+async function selectProposal(proposal: Proposal) {
+  if (!currentRequest.value || proposal.status !== 'accepted') return
+  apiError.value = ''
+  try {
+    await platformApi.assignExecutor(currentRequest.value.id, proposal.matchId)
+    await loadWorkspace()
+    notify('Исполнитель выбран')
+  } catch (error) {
+    apiError.value = error instanceof Error ? error.message : 'Не удалось назначить исполнителя.'
+  }
+}
+
+async function respondToInvitation(decision: 'accept' | 'decline') {
+  const proposal = ownProposals.value.find(item => item.requestId === currentRequest.value?.id)
+  if (!proposal) return
+  apiError.value = ''
+  try {
+    await platformApi.respondToMatch(proposal.matchId, decision)
+    await loadWorkspace()
+    notify(decision === 'accept' ? 'Приглашение принято' : 'Приглашение отклонено')
+  } catch (error) {
+    apiError.value = error instanceof Error ? error.message : 'Не удалось ответить на приглашение.'
+  }
+}
+
+function toggleSaved(rid: string) {
+  workspace.saved = workspace.saved.includes(rid)
+    ? workspace.saved.filter(value => value !== rid)
+    : [...workspace.saved, rid]
+  notify(workspace.saved.includes(rid) ? 'Добавлено в сохранённое' : 'Удалено из сохранённого')
+}
+function decline(rid: string) {
+  if (!workspace.declined.includes(rid)) workspace.declined.push(rid)
+  notify('Возможность скрыта')
+  router.push('/opportunities')
+}
+async function saveProfile() {
+  apiError.value = ''
+  try {
+    if (isDeveloper.value) {
+      await platformApi.updateExecutorProfile(workspace.executorProfileId, {
+        headline: workspace.profile.specialty,
+        description: workspace.profile.expertise,
+        specialization: workspace.profile.specialty,
+        experience_years: Number.parseInt(workspace.profile.experience.match(/\d+/)?.[0] || '0', 10),
+        availability: 'available',
+        legal_form: '',
+      })
+    } else {
+      await platformApi.updateCompany(workspace.companyId, {
+        name: workspace.profile.company,
+        industry: workspace.profile.industry,
+        description: workspace.profile.description,
+      })
+    }
+    notify('Профиль сохранён')
+  } catch (error) {
+    apiError.value = error instanceof Error ? error.message : 'Не удалось сохранить профиль.'
+  }
+}
+function statusText(r: Request) {
+  return r.status === 'selected' ? 'Исполнитель выбран' : r.status === 'review' ? 'Подбор / ответы' : 'Открыт'
+}
 </script>
 <template>
   <div class="page-wrap">
+    <div v-if="apiError" class="surface empty-block" role="alert">
+      <p>{{ apiError }}</p>
+    </div>
+    <p v-if="isLoading" role="status">Загружаем данные с сервера…</p>
     <template v-if="page === 'dashboard' && !isDeveloper">
       <div class="page-intro"><div><span class="eyebrow">РАБОЧЕЕ ПРОСТРАНСТВО</span><h1>Добрый день<span v-if="workspace.profile.company">, {{ workspace.profile.company }}</span></h1><p>Здесь собраны ваши задачи, предложения специалистов и следующие шаги.</p></div><RouterLink class="button primary" :class="{ 'dashboard-primary-action': !relevantProposals.length }" to="/new-request"><AppIcon name="plus" :size="18" /> Новый запрос</RouterLink></div>
       <div class="summary-grid"><div class="summary-card"><span>Активные запросы</span><strong>{{ requests.length }}</strong><small>Задачи вашего бизнеса</small></div><div class="summary-card"><span>Предложения</span><strong>{{ relevantProposals.length }}</strong><small>Подходы специалистов</small></div><div class="summary-card"><span>Ожидают решения</span><strong>{{ relevantProposals.filter(p => p.status === 'pending').length }}</strong><small>Можно сравнить сейчас</small></div></div>
@@ -111,20 +492,82 @@ function statusText(r: Request) { return r.status === 'selected' ? 'Исполн
         <section class="surface request-chat" aria-label="Диалог о задаче">
           <div class="chat-top"><span class="chat-avatar"><AppIcon name="spark" :size="20" /></span><div><strong>{{ selectedChat ? selectedChat.title : 'Помощник VECTOR' }}</strong><small>{{ selectedChat ? `Опубликовано ${chatDate(selectedChat.startedAt)}` : 'Помогает сформулировать задачу' }}</small></div><span v-if="!selectedChat" class="chat-progress">{{ Math.min(chatStage, diagnosticQuestions.length) }} / {{ diagnosticQuestions.length }}</span></div>
           <div ref="chatLog" class="conversation" aria-live="polite"><div v-for="(message, index) in chatMessages" :key="index" class="chat-message" :class="message.from"><span v-if="message.from === 'assistant'" class="chat-avatar small"><AppIcon name="spark" :size="14" /></span><div class="chat-message-body"><div class="chat-message-meta"><strong>{{ message.from === 'assistant' ? 'VECTOR' : 'Вы' }}</strong><time :datetime="message.time">{{ chatTime(message.time) }}</time></div><div class="chat-bubble"><p>{{ message.text }}</p></div></div></div><div v-if="chatBusy && !selectedChat" class="chat-message assistant"><span class="chat-avatar small"><AppIcon name="spark" :size="14" /></span><div class="chat-message-body"><div class="chat-message-meta"><strong>VECTOR</strong><span>печатает…</span></div><div class="chat-bubble chat-typing" role="status" aria-label="Помощник готовит ответ"><i></i><i></i><i></i></div></div></div></div>
-          <form v-if="!selectedChat && !chatComplete" class="chat-composer" @submit.prevent="sendChat"><div class="chat-input-wrap"><label class="sr-only" for="request-chat-answer">Ваш ответ</label><textarea id="request-chat-answer" v-model="chatInput" rows="2" :disabled="chatBusy" placeholder="Напишите ответ своими словами" @keydown.enter.exact.prevent="sendChat"></textarea><small>Enter — отправить · Shift+Enter — новая строка</small></div><button class="button primary" type="submit" :disabled="!chatInput.trim() || chatBusy" aria-label="Отправить сообщение"><AppIcon name="send" :size="17" /><span>Отправить</span></button></form>
+          <form v-if="!selectedChat && !chatComplete && chatStage < diagnosticQuestions.length" class="chat-composer" @submit.prevent="sendChat"><div class="chat-input-wrap"><label class="sr-only" for="request-chat-answer">Ваш ответ</label><textarea id="request-chat-answer" v-model="chatInput" rows="2" :disabled="chatBusy" placeholder="Напишите ответ своими словами" @keydown.enter.exact.prevent="sendChat"></textarea><small>Enter — отправить · Shift+Enter — новая строка</small></div><button class="button primary" type="submit" :disabled="!chatInput.trim() || chatBusy" aria-label="Отправить сообщение"><AppIcon name="send" :size="17" /><span>Отправить</span></button></form>
+          <button v-else-if="!selectedChat && !chatComplete" class="button primary" type="button" :disabled="chatBusy" @click="retryFinishDiagnostic">Завершить диагностику <AppIcon name="arrow" :size="17" /></button>
           <div v-else-if="selectedChat" class="chat-finished"><AppIcon name="check" :size="18" /> Запрос опубликован. <RouterLink :to="`/request/${selectedChat.requestId}`">Открыть запрос</RouterLink></div>
-          <div v-else class="chat-finished"><AppIcon name="check" :size="18" /> Черновик готов. Проверьте его перед публикацией.</div>
+          <div v-else-if="chatComplete" class="chat-finished"><AppIcon name="check" :size="18" /> Диагностика завершена. Проверьте черновик перед публикацией.</div>
         </section>
         <aside class="surface chat-context"><span class="eyebrow">ДИАЛОГИ</span><h2>История запросов</h2><button class="chat-history-item" :class="{ active: !selectedChat }" type="button" @click="openChat(null)"><strong>Новый запрос</strong><small>{{ chatStage ? `В работе · ${chatStage} из ${diagnosticQuestions.length}` : 'Начните с описания проблемы' }}</small></button><button v-for="session in workspace.chatHistory" :key="session.id" class="chat-history-item" :class="{ active: selectedChatId === session.id }" type="button" @click="openChat(session.id)"><strong>{{ session.title }}</strong><small>{{ chatDate(session.startedAt) }}</small></button><p v-if="!workspace.chatHistory.length" class="chat-history-empty">После публикации запроса его диалог появится здесь.</p></aside>
       </div>
-      <form v-if="chatComplete && !selectedChat" class="surface chat-review" @submit.prevent="publish"><div class="section-heading"><div><span class="eyebrow">ПЕРЕД ПУБЛИКАЦИЕЙ</span><h2>Проверьте черновик запроса</h2></div></div><p>Вы можете изменить текст, сроки и бюджет. Запрос станет виден специалистам после вашего подтверждения.</p><div class="chat-review-fields"><label>Название запроса <input v-model="draft.title" required maxlength="100" /></label><label>Что сейчас не работает? <textarea v-model="draft.problem" required rows="3"></textarea></label><label>Как устроен процесс сейчас? <textarea v-model="draft.process" required rows="3"></textarea></label><label>Ожидаемый результат <textarea v-model="draft.outcome" required rows="3"></textarea></label><div class="field-row"><label>Направление <select v-model="draft.category"><option>Клиентский сервис</option><option>Продажи</option><option>Операции</option><option>Другое</option></select></label><label>Срок <input v-model="draft.timeline" required /></label></div><label>Ориентир бюджета <input v-model="draft.budget" required /></label></div><div class="form-actions"><RouterLink class="button quiet" to="/requests">Вернуться к запросам</RouterLink><button class="button primary" type="submit">Опубликовать запрос <AppIcon name="arrow" :size="17" /></button></div></form>
+      <form v-if="chatComplete && !selectedChat" class="surface chat-review" @submit.prevent="publish"><div class="section-heading"><div><span class="eyebrow">ПЕРЕД ПУБЛИКАЦИЕЙ</span><h2>Проверьте черновик запроса</h2></div></div><p>Вы можете изменить текст, сроки и бюджет. Запрос станет виден специалистам после вашего подтверждения.</p><div class="chat-review-fields"><label>Название запроса <input v-model="draft.title" required maxlength="100" /></label><label>Что сейчас не работает? <textarea v-model="draft.problem" required rows="3"></textarea></label><label>Как устроен процесс сейчас? <textarea v-model="draft.process" required rows="3"></textarea></label><label>Ожидаемый результат <textarea v-model="draft.outcome" required rows="3"></textarea></label><div class="field-row"><label>Направление <select v-model="draft.category"><option>Клиентский сервис</option><option>Продажи</option><option>Операции</option><option>Другое</option></select></label><label>Срок <input v-model="draft.timeline" required /></label></div><label>Ориентир бюджета <input v-model="draft.budget" placeholder="Например, 250–400 тыс. ₽" /></label><label>Обязательные навыки для подбора <select v-model="requiredSkills" multiple required><option v-for="skill in availableSkills" :key="skill.id" :value="skill.id">{{ skill.name }}</option></select></label><small>Навыки сопоставляются с профилями исполнителей каталога.</small></div><div class="form-actions"><RouterLink class="button quiet" to="/requests">Вернуться к запросам</RouterLink><button class="button primary" type="submit" :disabled="isLoading">Опубликовать задачу <AppIcon name="arrow" :size="17" /></button></div></form>
     </template>
 
-    <template v-else-if="(page === 'request' || page === 'opportunity') && currentRequest"><div class="page-intro detail-intro"><div><RouterLink class="back-link" :to="isDeveloper ? '/opportunities' : '/requests'"><AppIcon name="back" :size="17" /> {{ isDeveloper ? 'К возможностям' : 'К запросам' }}</RouterLink><span class="eyebrow">{{ currentRequest.category }} · {{ currentRequest.posted }}</span><h1>{{ currentRequest.title }}</h1><p>{{ currentRequest.company }} · {{ currentRequest.industry }}</p></div><span class="status" :class="currentRequest.status">{{ statusText(currentRequest) }}</span></div><div class="detail-grid"><div class="detail-main"><section class="surface content-section"><h2>О бизнесе и задаче</h2><div class="content-block"><span>ПРОБЛЕМА</span><p>{{ currentRequest.problem }}</p></div><div class="content-block"><span>ТЕКУЩИЙ ПРОЦЕСС</span><p>{{ currentRequest.process }}</p></div><div class="content-block"><span>ЖЕЛАЕМЫЙ РЕЗУЛЬТАТ</span><p>{{ currentRequest.outcome }}</p></div></section><section v-if="!isDeveloper" class="surface content-section"><div class="section-heading"><div><span class="eyebrow">ОТКЛИКИ</span><h2>Предложения специалистов</h2></div><RouterLink v-if="requestProposals.length > 1" class="subtle-link" :to="`/compare/${currentRequest.id}`">Сравнить все <AppIcon name="arrow" :size="16" /></RouterLink></div><div v-if="requestProposals.length" class="proposal-list"><article v-for="p in requestProposals" :key="p.id" class="proposal-row"><div class="proposal-person"><span class="person-avatar" :class="developerFor(p.developerId).color">{{ developerFor(p.developerId).initials }}</span><div><strong>{{ developerFor(p.developerId).name }}</strong><small>{{ developerFor(p.developerId).title }}</small></div></div><p>{{ p.approach }}</p><div class="proposal-meta"><span>{{ p.duration }}</span><strong>{{ p.price }}</strong><span v-if="p.status === 'selected'" class="status selected">Выбран</span></div><div class="proposal-actions"><RouterLink class="button quiet" :to="`/specialist/${p.developerId}`">Профиль</RouterLink><button v-if="p.status !== 'selected' && currentRequest.status !== 'selected'" class="button outline" @click="selectProposal(p.id)">Выбрать специалиста</button></div></article></div><div v-else class="empty-block"><p>Предложений пока нет. Когда специалисты откликнутся, они появятся здесь.</p></div></section><section v-else-if="showOffer" class="surface content-section"><h2>Предложить решение</h2><p>Покажите заказчику ваш план и ожидаемый результат.</p><form class="stack-form" @submit.prevent="submitOffer"><label>Ваш подход <textarea v-model="offer.approach" required rows="5" placeholder="С чего начнёте и как решите задачу?"></textarea></label><label>Ожидаемый результат <textarea v-model="offer.outcome" required rows="3" placeholder="Что получит бизнес?"></textarea></label><div class="field-row"><label>Срок <input v-model="offer.duration" required placeholder="5 недель" /></label><label>Стоимость <input v-model="offer.price" required placeholder="340 тыс. ₽" /></label></div><div class="form-actions"><button type="button" class="button quiet" @click="showOffer = false">Отмена</button><button type="submit" class="button primary">Отправить предложение <AppIcon name="send" :size="17" /></button></div></form></section></div><aside class="detail-side"><section class="surface facts-card"><span class="eyebrow">УСЛОВИЯ ПРОЕКТА</span><div class="fact"><span>Бюджет</span><strong>{{ currentRequest.budget }}</strong></div><div class="fact"><span>Срок</span><strong>{{ currentRequest.timeline }}</strong></div><div class="fact"><span>Направление</span><strong>{{ currentRequest.category }}</strong></div><template v-if="isDeveloper"><button v-if="!ownProposals.some(p => p.requestId === currentRequest?.id)" class="button primary full" @click="showOffer = true">Предложить решение <AppIcon name="arrow" :size="17" /></button><span v-else class="status selected full-status">Предложение отправлено</span><div class="side-actions"><button class="text-button" @click="toggleSaved(currentRequest.id)"><AppIcon name="bookmark" :size="17" /> {{ workspace.saved.includes(currentRequest.id) ? 'Сохранено' : 'Сохранить' }}</button><button class="text-button" @click="decline(currentRequest.id)"><AppIcon name="close" :size="17" /> Не подходит</button></div></template><RouterLink v-else-if="requestProposals.length > 1" class="button dark full" :to="`/compare/${currentRequest.id}`">Сравнить предложения <AppIcon name="arrow" :size="17" /></RouterLink></section><section class="surface company-card"><span class="eyebrow">КОМПАНИЯ</span><div class="company-logo">{{ currentRequest.company.slice(0, 1) }}</div><h3>{{ currentRequest.company }}</h3><p>{{ currentRequest.industry }}</p><p v-if="!isDeveloper && currentRequest.company === workspace.profile.company">{{ workspace.profile.description }}</p></section></aside></div></template>
+    <template v-else-if="(page === 'request' || page === 'opportunity') && currentRequest">
+      <div class="page-intro detail-intro">
+        <div><RouterLink class="back-link" :to="isDeveloper ? '/opportunities' : '/requests'"><AppIcon name="back" :size="17" /> {{ isDeveloper ? 'К возможностям' : 'К запросам' }}</RouterLink><span class="eyebrow">{{ currentRequest.category }} · {{ currentRequest.posted }}</span><h1>{{ currentRequest.title }}</h1><p>{{ currentRequest.company }} · {{ currentRequest.industry }}</p></div>
+        <span class="status" :class="currentRequest.status">{{ statusText(currentRequest) }}</span>
+      </div>
+      <div class="detail-grid">
+        <div class="detail-main">
+          <section class="surface content-section">
+            <h2>О бизнесе и задаче</h2>
+            <div class="content-block"><span>ПРОБЛЕМА</span><p>{{ currentRequest.problem }}</p></div>
+            <div v-if="currentRequest.process" class="content-block"><span>ТЕКУЩИЙ ПРОЦЕСС</span><p>{{ currentRequest.process }}</p></div>
+            <div v-if="currentRequest.outcome" class="content-block"><span>ЖЕЛАЕМЫЙ РЕЗУЛЬТАТ</span><p>{{ currentRequest.outcome }}</p></div>
+          </section>
+          <section v-if="!isDeveloper" class="surface content-section">
+            <div class="section-heading"><div><span class="eyebrow">ПОДБОР</span><h2>Подходящие специалисты</h2></div><RouterLink v-if="requestProposals.length > 1" class="subtle-link" :to="`/compare/${currentRequest.id}`">Сравнить <AppIcon name="arrow" :size="16" /></RouterLink></div>
+            <div v-if="requestProposals.length" class="proposal-list">
+              <article v-for="proposal in requestProposals" :key="proposal.id" class="proposal-row">
+                <div class="proposal-person"><span class="person-avatar" :class="developerFor(proposal.developerId).color">{{ developerFor(proposal.developerId).initials }}</span><div><strong>{{ developerFor(proposal.developerId).name }}</strong><small>{{ developerFor(proposal.developerId).title }}</small></div></div>
+                <p>{{ proposal.approach }}</p>
+                <div class="proposal-meta"><span>{{ proposal.duration }}</span><strong>{{ proposal.price }}</strong><span v-if="proposal.status === 'selected'" class="status selected">Выбран</span></div>
+                <div class="proposal-actions"><RouterLink class="button quiet" :to="`/specialist/${proposal.developerId}`">Профиль</RouterLink><button v-if="proposal.status === 'accepted' && currentRequest.status !== 'selected'" class="button outline" @click="selectProposal(proposal)">Выбрать специалиста</button><span v-else-if="proposal.status === 'pending'" class="status">Ожидает ответа</span></div>
+              </article>
+            </div>
+            <div v-else class="empty-block"><p>Подходящих специалистов пока нет. Matching учитывает навыки и подтверждённые данные профилей.</p></div>
+          </section>
+          <section v-else class="surface content-section">
+            <h2>Приглашение</h2>
+            <p v-if="currentInvitation">Вы получили персональное приглашение по результатам matching. {{ currentInvitation.approach }}</p>
+            <p v-else>На эту задачу пока нет приглашения для вашего профиля.</p>
+            <div v-if="currentInvitation?.status === 'pending'" class="form-actions"><button class="button quiet" type="button" @click="respondToInvitation('decline')">Отклонить</button><button class="button primary" type="button" @click="respondToInvitation('accept')">Принять приглашение <AppIcon name="arrow" :size="17" /></button></div>
+            <span v-else-if="currentInvitation?.status === 'accepted'" class="status selected">Приглашение принято · ожидается решение заказчика</span>
+            <span v-else-if="currentInvitation?.status === 'selected'" class="status selected">Вы выбраны для проекта</span>
+          </section>
+        </div>
+        <aside class="detail-side">
+          <section class="surface facts-card">
+            <span class="eyebrow">УСЛОВИЯ ПРОЕКТА</span>
+            <div class="fact"><span>Бюджет</span><strong>{{ currentRequest.budget }}</strong></div>
+            <div class="fact"><span>Срок</span><strong>{{ currentRequest.timeline }}</strong></div>
+            <div class="fact"><span>Направление</span><strong>{{ currentRequest.category }}</strong></div>
+            <template v-if="isDeveloper"><div class="side-actions"><button class="text-button" @click="toggleSaved(currentRequest.id)"><AppIcon name="bookmark" :size="17" /> {{ workspace.saved.includes(currentRequest.id) ? 'Сохранено' : 'Сохранить' }}</button><button class="text-button" @click="decline(currentRequest.id)"><AppIcon name="close" :size="17" /> Не подходит</button></div></template>
+            <RouterLink v-else-if="requestProposals.length > 1" class="button dark full" :to="`/compare/${currentRequest.id}`">Сравнить специалистов <AppIcon name="arrow" :size="17" /></RouterLink>
+          </section>
+          <section class="surface company-card"><span class="eyebrow">КОМПАНИЯ</span><div class="company-logo">{{ currentRequest.company.slice(0, 1) }}</div><h3>{{ currentRequest.company }}</h3><p>{{ currentRequest.industry }}</p><p v-if="!isDeveloper && currentRequest.company === workspace.profile.company">{{ workspace.profile.description }}</p></section>
+        </aside>
+      </div>
+    </template>
 
     <template v-else-if="page === 'proposals' || page === 'my-proposals'"><div class="page-intro"><div><span class="eyebrow">{{ isDeveloper ? 'ВАШИ ОТКЛИКИ' : 'ВЫБОР РЕШЕНИЯ' }}</span><h1>{{ isDeveloper ? 'Мои предложения' : 'Предложения' }}</h1><p>{{ isDeveloper ? 'Следите за предложениями, которые отправили заказчикам.' : 'Изучите подходы специалистов и выберите подходящее решение.' }}</p></div></div><div class="proposal-index"><article v-for="p in (isDeveloper ? ownProposals : relevantProposals)" :key="p.id" class="surface proposal-index-card"><div class="proposal-person"><span class="person-avatar" :class="developerFor(p.developerId).color">{{ developerFor(p.developerId).initials }}</span><div><strong>{{ isDeveloper ? workspace.requests.find(r => r.id === p.requestId)?.company : developerFor(p.developerId).name }}</strong><small>{{ isDeveloper ? workspace.requests.find(r => r.id === p.requestId)?.title : developerFor(p.developerId).title }}</small></div></div><h2>{{ workspace.requests.find(r => r.id === p.requestId)?.title }}</h2><p>{{ p.approach }}</p><div class="proposal-index-foot"><span>{{ p.duration }} · {{ p.price }}</span><RouterLink class="subtle-link" :to="`/${isDeveloper ? 'opportunity' : 'request'}/${p.requestId}`">Открыть запрос <AppIcon name="arrow" :size="16" /></RouterLink></div></article></div><div v-if="!(isDeveloper ? ownProposals : relevantProposals).length" class="surface empty-block"><h2>Пока нет предложений</h2><p>{{ isDeveloper ? 'Изучите доступные запросы и отправьте первый отклик.' : 'Предложения появятся, когда специалисты откликнутся на ваши запросы.' }}</p><RouterLink class="button primary" :to="isDeveloper ? '/opportunities' : '/requests'">{{ isDeveloper ? 'Смотреть возможности' : 'Мои запросы' }}</RouterLink></div></template>
 
-    <template v-else-if="page === 'compare' && currentRequest"><div class="page-intro"><div><RouterLink class="back-link" :to="`/request/${currentRequest.id}`"><AppIcon name="back" :size="17" /> К запросу</RouterLink><span class="eyebrow">СРАВНЕНИЕ</span><h1>Выберите подход</h1><p>{{ currentRequest.title }}</p></div></div><div class="compare-select"><span>Выберите до трёх предложений:</span><label v-for="p in requestProposals" :key="p.id"><input type="checkbox" :checked="compareIds.includes(p.id)" @change="toggleCompare(p.id)" />{{ developerFor(p.developerId).name }}</label></div><div class="compare-grid"><article v-for="p in (compareProposals.length ? compareProposals : requestProposals)" :key="p.id" class="surface compare-card"><div class="proposal-person"><span class="person-avatar" :class="developerFor(p.developerId).color">{{ developerFor(p.developerId).initials }}</span><div><strong>{{ developerFor(p.developerId).name }}</strong><small>{{ developerFor(p.developerId).title }}</small></div></div><div class="compare-field"><span>ПОДХОД</span><p>{{ p.approach }}</p></div><div class="compare-field"><span>РЕЗУЛЬТАТ</span><p>{{ p.outcome }}</p></div><div class="compare-field"><span>СРОК И СТОИМОСТЬ</span><strong>{{ p.duration }} · {{ p.price }}</strong></div><RouterLink class="subtle-link" :to="`/specialist/${p.developerId}`">Открыть профиль <AppIcon name="arrow" :size="16" /></RouterLink><button v-if="currentRequest.status !== 'selected'" class="button primary full" @click="selectProposal(p.id)">Выбрать специалиста</button><span v-else-if="p.status === 'selected'" class="status selected">Выбран</span></article></div></template>
+    <template v-else-if="page === 'compare' && currentRequest">
+      <div class="page-intro"><div><RouterLink class="back-link" :to="`/request/${currentRequest.id}`"><AppIcon name="back" :size="17" /> К запросу</RouterLink><span class="eyebrow">СРАВНЕНИЕ</span><h1>Сравните специалистов</h1><p>{{ currentRequest.title }}</p></div></div>
+      <div class="compare-select"><span>Выберите до трёх специалистов:</span><label v-for="proposal in requestProposals" :key="proposal.id"><input type="checkbox" :checked="compareIds.includes(proposal.id)" @change="toggleCompare(proposal.id)" />{{ developerFor(proposal.developerId).name }}</label></div>
+      <div class="compare-grid">
+        <article v-for="proposal in (compareProposals.length ? compareProposals : requestProposals)" :key="proposal.id" class="surface compare-card">
+          <div class="proposal-person"><span class="person-avatar" :class="developerFor(proposal.developerId).color">{{ developerFor(proposal.developerId).initials }}</span><div><strong>{{ developerFor(proposal.developerId).name }}</strong><small>{{ developerFor(proposal.developerId).title }}</small></div></div>
+          <div class="compare-field"><span>ОБЪЯСНЕНИЕ ПОДБОРА</span><p>{{ proposal.approach }}</p></div>
+          <div class="compare-field"><span>РЕЗУЛЬТАТ MATCHING</span><p>{{ proposal.outcome }}</p></div>
+          <div class="compare-field"><span>ПРОФИЛЬ</span><strong>{{ proposal.duration }} · {{ proposal.price }}</strong></div>
+          <RouterLink class="subtle-link" :to="`/specialist/${proposal.developerId}`">Открыть профиль <AppIcon name="arrow" :size="16" /></RouterLink>
+          <button v-if="proposal.status === 'accepted' && currentRequest.status !== 'selected'" class="button primary full" @click="selectProposal(proposal)">Выбрать специалиста</button>
+          <span v-else-if="proposal.status === 'selected'" class="status selected">Выбран</span>
+          <span v-else-if="proposal.status === 'pending'" class="status">Ожидает ответа исполнителя</span>
+        </article>
+      </div>
+    </template>
 
     <template v-else-if="page === 'specialists'"><div class="page-intro"><div><span class="eyebrow">СООБЩЕСТВО СПЕЦИАЛИСТОВ</span><h1>Специалисты</h1><p>Узнайте об опыте и подходе разработчиков, прежде чем выбрать решение.</p></div></div><div class="people-grid"><article v-for="d in catalog.developers" :key="d.id" class="surface person-card"><span class="person-avatar large" :class="d.color">{{ d.initials }}</span><h2>{{ d.name }}</h2><p class="person-title">{{ d.title }}</p><div class="tag-row"><span v-for="skill in d.skills" :key="skill">{{ skill }}</span></div><p class="person-bio">{{ d.bio }}</p><RouterLink class="subtle-link" :to="`/specialist/${d.id}`">Смотреть профиль <AppIcon name="arrow" :size="16" /></RouterLink></article></div></template>
     <template v-else-if="page === 'specialist'"><div class="page-intro"><div><RouterLink class="back-link" to="/specialists"><AppIcon name="back" :size="17" /> К специалистам</RouterLink><span class="eyebrow">ПРОФИЛЬ СПЕЦИАЛИСТА</span><h1>{{ currentDeveloper.name }}</h1><p>{{ currentDeveloper.title }}</p></div></div><div class="detail-grid"><section class="surface content-section"><div class="profile-heading"><span class="person-avatar extra-large" :class="currentDeveloper.color">{{ currentDeveloper.initials }}</span><div><h2>{{ currentDeveloper.name }}</h2><p>{{ currentDeveloper.title }} · {{ currentDeveloper.location }}</p></div></div><div class="content-block"><span>О СПЕЦИАЛИСТЕ</span><p>{{ currentDeveloper.bio }}</p></div><div class="content-block"><span>НАВЫКИ И ИНСТРУМЕНТЫ</span><div class="tag-row"><span v-for="skill in currentDeveloper.skills" :key="skill">{{ skill }}</span></div></div></section><aside class="surface facts-card"><span class="eyebrow">КРАТКО</span><div class="fact"><span>Опыт</span><strong>{{ currentDeveloper.experience }}</strong></div><div class="fact"><span>Город</span><strong>{{ currentDeveloper.location }}</strong></div><RouterLink class="button dark full" to="/proposals">Смотреть предложения <AppIcon name="arrow" :size="17" /></RouterLink></aside></div></template>
