@@ -12,7 +12,9 @@ import (
 
 	"github.com/IvanZhutyaev/vector/backend/internal/aiclient"
 	"github.com/IvanZhutyaev/vector/backend/internal/config"
+	"github.com/IvanZhutyaev/vector/backend/internal/db"
 	"github.com/IvanZhutyaev/vector/backend/internal/handler"
+	"github.com/IvanZhutyaev/vector/backend/internal/migrate"
 )
 
 func main() {
@@ -20,12 +22,27 @@ func main() {
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 	slog.SetDefault(logger)
 
+	database, err := db.New(cfg.DatabaseURL)
+	if err != nil {
+		slog.Warn("database setup failed", "err", err)
+	}
+
+	if database != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		if err := migrate.ApplyMigrations(ctx, database.Pool); err != nil {
+			slog.Warn("auto migration failed", "err", err)
+		}
+		defer database.Close()
+	}
+
 	client := aiclient.New(cfg.AIBaseURL)
-	health := handler.NewHealth(client)
+	health := handler.NewHealth(client, database)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", health.Backend)
 	mux.HandleFunc("GET /health/dependencies", health.Dependencies)
+	mux.HandleFunc("GET /health/ready", health.Ready)
 
 	server := &http.Server{
 		Addr:              ":" + cfg.Port,
@@ -37,6 +54,7 @@ func main() {
 		"port", cfg.Port,
 		"ai_base_url", cfg.AIBaseURL,
 		"database_configured", cfg.DatabaseURL != "",
+		"database_connected", database != nil,
 	)
 
 	go func() {
@@ -55,6 +73,9 @@ func main() {
 	if err := server.Shutdown(ctx); err != nil {
 		logger.Error("shutdown", "err", err)
 		os.Exit(1)
+	}
+	if database != nil {
+		database.Close()
 	}
 }
 

@@ -51,6 +51,37 @@ paths:
               example:
                 status: unavailable
                 error: ai core is unreachable
+  /health/ready:
+    get:
+      operationId: getReady
+      summary: Готовность базы данных
+      tags: [health]
+      responses:
+        "200":
+          description: Postgres доступен
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+              example:
+                success: true
+                data:
+                  status: ok
+                  service: postgres
+                error: null
+        "503":
+          description: Postgres недоступен
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+              example:
+                success: false
+                data: null
+                error:
+                  code: DB_UNAVAILABLE
+                  message: postgres is not reachable
+                  details: null
 components:
   schemas:
     HealthStatus:
@@ -74,3 +105,31 @@ components:
           $ref: "#/components/schemas/HealthStatus"
         error:
           type: string
+    Envelope:
+      type: object
+      required: [success]
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          type: object
+          nullable: true
+          example:
+            status: ok
+            service: postgres
+        error:
+          $ref: "#/components/schemas/APIError"
+    APIError:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          example: DB_UNAVAILABLE
+        message:
+          type: string
+          example: postgres is not reachable
+        details:
+          type: object
+          nullable: true
