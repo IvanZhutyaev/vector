@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field, conlist
+from pydantic import BaseModel, Field, conlist, field_validator
 from typing import List, Optional
 
 class ChatMessage(BaseModel):
@@ -41,12 +41,17 @@ class DiagnosticResult(BaseModel):
     complexity: str
     missing_information: List[str]
     confidence: str
-    
-    # Текст для людей (внутри него тоже будут требования)
     draft_task: str 
-    
-    # Структура для алгоритма матчинга
     executor_requirements: ExecutorRequirements
+
+    # --- МАГИЯ ЗДЕСЬ ---
+    # Если ИИ вернет список вместо строки, мы склеим его через запятую
+    @field_validator('problem_causes', 'expected_outcomes', mode='before')
+    @classmethod
+    def convert_list_to_string(cls, v):
+        if isinstance(v, list):
+            return ", ".join(str(item) for item in v)
+        return v
 
 # --- Обновляем запрос для матчинга ---
 class MatchRequest(BaseModel):

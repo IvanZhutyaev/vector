@@ -9,11 +9,24 @@ from app.schemas.diagnostic import (
 
 router = APIRouter()
 
+def extract_json(text: str) -> str:
+    """Вырезает JSON-объект из ответа ИИ, отбрасывая лишний текст до и после."""
+    start = text.find("{")
+    end = text.rfind("}")
+    if start != -1 and end != -1 and end > start:
+        return text[start:end+1]
+    return text
+
 @router.post("/diagnostics/chat", response_model=DiagnosticChatResponse)
 async def chat_with_diagnostic(request: DiagnosticChatRequest):
+    user_messages_count = sum(1 for m in request.history if m.role == "user")
+    if user_messages_count >= 6:
+        return DiagnosticChatResponse(next_question="", is_ready_to_complete=True)
+
     history_text = "\n".join([f"{m.role}: {m.content}" for m in request.history])
     prompt = f"{DIALOGUE_SYSTEM_PROMPT}\n\nКонтекст: {request.company_info}\n\nИстория:\n{history_text}\n\nassistant:"
     answer = ask_llm(prompt).strip()
+
     if "ГОТОВ_К_ЗАВЕРШЕНИЮ" in answer:
         return DiagnosticChatResponse(next_question="", is_ready_to_complete=True)
     return DiagnosticChatResponse(next_question=answer, is_ready_to_complete=False)
@@ -22,9 +35,12 @@ async def chat_with_diagnostic(request: DiagnosticChatRequest):
 async def complete_diagnostic(request: DiagnosticChatRequest):
     history_text = "\n".join([f"{m.role}: {m.content}" for m in request.history])
     prompt = FINAL_REPORT_PROMPT.format(history=history_text)
-    raw_json = ask_llm(prompt).replace("```json", "").replace("```", "").strip()
+    
+    raw_response = ask_llm(prompt)
+    clean_json = extract_json(raw_response)
+    
     try:
-        return DiagnosticResult.model_validate_json(raw_json)
+        return DiagnosticResult.model_validate_json(clean_json)
     except Exception as e:
         print(f"[JSON Error] {e}")
         raise HTTPException(status_code=500, detail="AI вернул некорректный JSON")
@@ -38,7 +54,6 @@ async def match_executors(request: MatchRequest):
         {"name": "Петя (Физлицо)", "legal_status": "Физлицо", "skills": ["Вайбкодинг"], "nda": False}
     ]
     
-    # Передаем всю структуру требований в виде строки
     req_str = json.dumps(request.executor_requirements.model_dump(), ensure_ascii=False)
     
     prompt = MATCHING_PROMPT.format(
@@ -48,9 +63,11 @@ async def match_executors(request: MatchRequest):
         executors_json=json.dumps(executors_mock, ensure_ascii=False)
     )
     
-    raw_json = ask_llm(prompt).replace("```json", "").replace("```", "").strip()
+    raw_response = ask_llm(prompt)
+    clean_json = extract_json(raw_response)
+    
     try:
-        return MatchResponse.model_validate_json(raw_json)
+        return MatchResponse.model_validate_json(clean_json)
     except Exception as e:
         print(f"[Match JSON Error] {e}")
         raise HTTPException(status_code=500, detail="Ошибка матчинга")
