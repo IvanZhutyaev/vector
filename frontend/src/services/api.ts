@@ -141,6 +141,7 @@ export type ApiExecutorProfile = {
   portfolio_url?: string
   trust_score?: number | null
   trust_rating?: ApiTrustScore
+  created_at?: string
   skills?: Array<{ skill_id: string; name: string; category?: string; proficiency_level?: number; verified?: boolean }>
   projects?: Array<{ id: string; title: string; description?: string; technologies?: string[]; industry?: string; project_status?: string; verification_status?: string }>
 }

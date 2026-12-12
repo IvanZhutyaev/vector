@@ -7,6 +7,11 @@ import { usePlatformStore } from '../../stores/platform'
 const workspace = useWorkspaceStore()
 const platform = usePlatformStore()
 
+function memberSince(iso?: string) {
+  if (!iso) return ''
+  return new Date(iso).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })
+}
+
 onMounted(async () => {
   await platform.refreshMe()
   await platform.loadWorkspace()
@@ -31,6 +36,7 @@ onMounted(async () => {
 <span class="person-avatar large" :class="d.color">{{ d.initials }}</span>
 <h2>{{ d.name }}</h2>
 <p class="person-title">{{ d.title }}</p>
+<p v-if="d.memberSince" class="person-title">На платформе с {{ memberSince(d.memberSince) }}</p>
 <div class="tag-row">
 <span v-for="skill in d.skills" :key="skill">{{ skill }}</span>
 </div>

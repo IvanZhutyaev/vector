@@ -41,6 +41,7 @@ export type Developer = {
   skills: string[]
   initials: string
   color: string
+  memberSince?: string
 }
 export type Profile = {
   role: Role

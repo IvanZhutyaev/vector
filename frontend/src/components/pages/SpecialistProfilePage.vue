@@ -12,6 +12,10 @@ const route = useRoute()
 
 const developerId = computed(() => String(route.params.id || ''))
 const currentDeveloper = computed(() => workspace.catalog.developers.find(d => d.id === developerId.value) || workspace.developerFor(developerId.value))
+const memberSinceDate = computed(() => {
+  const iso = platform.executorDetail?.created_at || currentDeveloper.value.memberSince
+  return iso ? new Date(iso).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }) : ''
+})
 
 async function load() {
   await platform.refreshMe()
@@ -108,7 +112,11 @@ watch(developerId, load)
 </div>
 <div class="fact">
 <span>Город</span>
-<strong>{{ currentDeveloper.location }}</strong>
+<strong>{{ currentDeveloper.location || '—' }}</strong>
+</div>
+<div v-if="memberSinceDate" class="fact">
+<span>На платформе с</span>
+<strong>{{ memberSinceDate }}</strong>
 </div>
 <RouterLink class="button dark full" to="/proposals">Смотреть предложения <AppIcon name="arrow" :size="17" />
 </RouterLink>

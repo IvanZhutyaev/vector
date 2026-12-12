@@ -232,7 +232,11 @@ export const usePlatformStore = defineStore('platform', () => {
     try {
       const executors = await platformApi.listExecutors()
       for (const profile of executors) {
-        if (workspace.catalog.developers.some(item => item.id === profile.id)) continue
+        const existing = workspace.catalog.developers.find(item => item.id === profile.id)
+        if (existing) {
+          if (!existing.memberSince && profile.created_at) existing.memberSince = profile.created_at
+          continue
+        }
         const name = profile.headline || 'Исполнитель'
         workspace.catalog.developers.push({
           id: profile.id,
@@ -244,6 +248,7 @@ export const usePlatformStore = defineStore('platform', () => {
           skills: (profile.skills || []).map(skill => skill.name),
           initials: name.slice(0, 2).toUpperCase(),
           color: 'sage',
+          memberSince: profile.created_at,
         })
       }
     } catch {
