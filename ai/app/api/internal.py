@@ -58,7 +58,7 @@ def _company_text(company) -> str:
 
 
 @internal_router.post("/internal/diagnostics/messages", response_model=InternalDiagnosticMessageResponse)
-async def internal_diagnostic_message(request: InternalDiagnosticRequest):
+def internal_diagnostic_message(request: InternalDiagnosticRequest):
     history = _history_text(request.messages)
     if request.message and (not request.messages or request.messages[-1].content != request.message):
         history += f"\nКлиент: {request.message}"
@@ -90,7 +90,7 @@ async def internal_diagnostic_message(request: InternalDiagnosticRequest):
 
 
 @internal_router.post("/internal/diagnostics/complete", response_model=InternalDiagnosticCompleteResponse)
-async def internal_diagnostic_complete(request: InternalDiagnosticRequest):
+def internal_diagnostic_complete(request: InternalDiagnosticRequest):
     history = _history_text(request.messages)
     prompt = INTERNAL_REPORT_PROMPT.format(
         company=_company_text(request.company),

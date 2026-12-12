@@ -1,3 +1,4 @@
+import json
 import time
 import uuid
 import base64
@@ -40,10 +41,30 @@ def get_access_token():
     _token_cache["expires_at"] = time.time() + 1700
     return data['access_token']
 
+def log_usage(kind: str, source: str, latency_ms: float,
+              prompt_tokens: int | None = None,
+              completion_tokens: int | None = None,
+              model: str | None = None) -> None:
+    """Пишет одну JSON-строку в stdout — собирается в docker logs (ai_usage_logs)."""
+    entry = {
+        "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "kind": kind,
+        "source": source,
+        "model": model,
+        "latency_ms": round(latency_ms, 1),
+        "prompt_tokens": prompt_tokens,
+        "completion_tokens": completion_tokens,
+        "total_tokens": (prompt_tokens or 0) + (completion_tokens or 0) if prompt_tokens is not None or completion_tokens is not None else None,
+    }
+    print(f"[USAGE] {json.dumps(entry, ensure_ascii=False)}", flush=True)
+
 def ask_llm(prompt: str, kind: str = "generic") -> tuple[str, str]:
     """Возвращает (текст_ответа, источник). Источник: 'gigachat' или 'mock'."""
+    started = time.monotonic()
     if settings.USE_MOCK == 1:
-        return get_mock_response(prompt, kind), "mock"
+        text = get_mock_response(prompt, kind)
+        log_usage(kind, "mock", (time.monotonic() - started) * 1000)
+        return text, "mock"
 
     try:
         token = get_access_token()
@@ -64,7 +85,16 @@ def ask_llm(prompt: str, kind: str = "generic") -> tuple[str, str]:
             timeout=60,
             max_tokens=4000
         )
+        usage = getattr(response, "usage", None)
+        log_usage(
+            kind, "gigachat", (time.monotonic() - started) * 1000,
+            prompt_tokens=getattr(usage, "prompt_tokens", None),
+            completion_tokens=getattr(usage, "completion_tokens", None),
+            model="GigaChat",
+        )
         return response.choices[0].message.content, "gigachat"
     except Exception as e:
         print(f"[GigaChat Error] {type(e).__name__}: {e}")
-        return get_mock_response(prompt, kind), "mock"
+        text = get_mock_response(prompt, kind)
+        log_usage(kind, "mock", (time.monotonic() - started) * 1000)
+        return text, "mock"

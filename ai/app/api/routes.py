@@ -18,7 +18,7 @@ def extract_json(text: str) -> str:
     return text
 
 @router.post("/diagnostics/chat", response_model=DiagnosticChatResponse)
-async def chat_with_diagnostic(request: DiagnosticChatRequest):
+def chat_with_diagnostic(request: DiagnosticChatRequest):
     user_messages_count = sum(1 for m in request.history if m.role == "user")
     if user_messages_count >= 6:
         return DiagnosticChatResponse(next_question="", is_ready_to_complete=True)
@@ -33,7 +33,7 @@ async def chat_with_diagnostic(request: DiagnosticChatRequest):
     return DiagnosticChatResponse(next_question=answer, is_ready_to_complete=False)
 
 @router.post("/diagnostics/complete", response_model=DiagnosticResult)
-async def complete_diagnostic(request: DiagnosticChatRequest):
+def complete_diagnostic(request: DiagnosticChatRequest):
     history_text = "\n".join([f"{m.role}: {m.content}" for m in request.history])
     prompt = FINAL_REPORT_PROMPT.format(history=history_text)
     
@@ -47,7 +47,7 @@ async def complete_diagnostic(request: DiagnosticChatRequest):
         raise HTTPException(status_code=500, detail="AI вернул некорректный JSON")
 
 @router.post("/match", response_model=MatchResponse)
-async def match_executors(request: MatchRequest):
+def match_executors(request: MatchRequest):
     executors_mock = [
         {"name": "ООО 'НейроЛаб'", "legal_status": "ООО", "skills": ["LLM", "Python"], "nda": True},
         {"name": "Иван (ИП)", "legal_status": "ИП", "skills": ["Чат-боты"], "nda": True},
