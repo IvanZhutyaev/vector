@@ -732,7 +732,7 @@ async function submitPilotResults() {
   const kpis: ApiKPI[] = pilot.kpi_snapshot || []
   const results = kpis.map(kpi => {
     const raw = kpiInputs[pilot.id]?.[kpi.name]
-    const value = raw === undefined || raw === '' ? null : Number(raw.replace(',', '.'))
+    const value = raw === undefined || raw === '' ? null : Number(String(raw).replace(',', '.'))
     return { name: kpi.name, actual_value: value !== null && Number.isFinite(value) ? value : null }
   })
   if (results.some(result => result.actual_value === null)) {
