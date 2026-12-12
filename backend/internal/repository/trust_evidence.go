@@ -13,8 +13,9 @@ type TrustRepository struct {
 }
 
 type TrustEvidence struct {
-	Pilots      []AcceptedPilotEvidence
-	Invitations []TrustInvitationEvidence
+	Pilots       []AcceptedPilotEvidence
+	Invitations  []TrustInvitationEvidence
+	OpenDisputes int
 }
 
 type AcceptedPilotEvidence struct {
@@ -112,6 +113,37 @@ func (r *TrustRepository) GetEvidence(ctx context.Context, userIDs []string) (ma
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("read executor invitation trust evidence: %w", err)
+	}
+
+	// Открытые споры: пилоты, по которым заказчик запросил доработку
+	// и решение ещё не принято. Нерешённый спор переводит Trust Score
+	// в статус UNDER_REVIEW.
+	rows, err = r.db.Query(ctx, `
+		SELECT ep.user_id::text, COUNT(*)::int
+		FROM pilots p
+		JOIN executor_profiles ep ON ep.id = p.executor_id
+		WHERE ep.user_id::text = ANY($1::text[]) AND p.status = 'REVISION_REQUESTED'
+		GROUP BY ep.user_id
+	`, userIDs)
+	if err != nil {
+		return nil, fmt.Errorf("read executor dispute trust evidence: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var userID string
+		var disputes int
+		if err := rows.Scan(&userID, &disputes); err != nil {
+			return nil, err
+		}
+		entry, ok := result[userID]
+		if !ok {
+			return nil, fmt.Errorf("trust evidence returned unknown executor user %q", userID)
+		}
+		entry.OpenDisputes = disputes
+		result[userID] = entry
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read executor dispute trust evidence: %w", err)
 	}
 	return result, nil
 }

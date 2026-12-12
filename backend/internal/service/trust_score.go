@@ -13,6 +13,7 @@ const (
 	trustStatusInsufficient = "INSUFFICIENT_DATA"
 	trustStatusPreliminary  = "PRELIMINARY"
 	trustStatusFinal        = "FINAL"
+	trustStatusUnderReview  = "UNDER_REVIEW"
 
 	trustInvitationResponseTime = 48 * time.Hour
 
@@ -172,6 +173,7 @@ func calculateTrustScore(evidence repository.TrustEvidence, now time.Time, scori
 		DataCoverage:           round2(coverage),
 		AvailableCriteriaCount: availableCount,
 		ConfirmedPilotCount:    pilotCount,
+		OpenDisputes:           evidence.OpenDisputes,
 		Criteria:               criteria,
 	}
 	if availableCount < 2 || coverage < 40 {
@@ -183,6 +185,10 @@ func calculateTrustScore(evidence repository.TrustEvidence, now time.Time, scori
 	result.Status = trustStatusFinal
 	if pilotCount < sc.FinalPilotCount || coverage < 100 {
 		result.Status = trustStatusPreliminary
+	}
+	// Нерешённый спор по результатам пилота ставит рейтинг на пересмотр.
+	if evidence.OpenDisputes > 0 {
+		result.Status = trustStatusUnderReview
 	}
 	return result
 }

@@ -17,14 +17,23 @@ var (
 	ErrPilotForbidden = errors.New("pilot access is forbidden")
 	ErrPilotState     = errors.New("pilot is not in the required state")
 	ErrPilotInvalid   = errors.New("invalid pilot")
+	ErrPilotQuota     = errors.New("active pilot quota exceeded")
 )
 
 type PilotRepository struct {
-	db *pgxpool.Pool
+	db                   *pgxpool.Pool
+	maxActivePerExecutor int
+	maxActivePerCustomer int
 }
 
-func NewPilotRepository(db *pgxpool.Pool) *PilotRepository {
-	return &PilotRepository{db: db}
+func NewPilotRepository(db *pgxpool.Pool, maxActivePerExecutor, maxActivePerCustomer int) *PilotRepository {
+	if maxActivePerExecutor <= 0 {
+		maxActivePerExecutor = 3
+	}
+	if maxActivePerCustomer <= 0 {
+		maxActivePerCustomer = 5
+	}
+	return &PilotRepository{db: db, maxActivePerExecutor: maxActivePerExecutor, maxActivePerCustomer: maxActivePerCustomer}
 }
 
 func (r *PilotRepository) Create(ctx context.Context, customerID, taskID string, input model.CreatePilotInput) (*model.Pilot, error) {
@@ -67,10 +76,36 @@ func (r *PilotRepository) Create(ctx context.Context, customerID, taskID string,
 		return nil, ErrPilotState
 	}
 
+	// Квоты на незавершённые пилоты: ограничивают нагрузку на исполнителя
+	// и заказчика. Считаются в той же транзакции под блокировкой задачи.
+	var executorActive, customerActive int
+	if err := tx.QueryRow(ctx, `
+		SELECT COUNT(*)::int FROM pilots
+		WHERE executor_id = $1 AND status IN ('ACTIVE', 'SUBMITTED', 'REVISION_REQUESTED')
+	`, assignedExecutorID).Scan(&executorActive); err != nil {
+		return nil, err
+	}
+	if executorActive >= r.maxActivePerExecutor {
+		return nil, fmt.Errorf("%w: executor already has %d active pilots (max %d)",
+			ErrPilotQuota, executorActive, r.maxActivePerExecutor)
+	}
+	if err := tx.QueryRow(ctx, `
+		SELECT COUNT(*)::int FROM pilots
+		WHERE customer_id = $1 AND status IN ('ACTIVE', 'SUBMITTED', 'REVISION_REQUESTED')
+	`, customerID).Scan(&customerActive); err != nil {
+		return nil, err
+	}
+	if customerActive >= r.maxActivePerCustomer {
+		return nil, fmt.Errorf("%w: customer already has %d active pilots (max %d)",
+			ErrPilotQuota, customerActive, r.maxActivePerCustomer)
+	}
+
 	var mentorID *string
 	var mentorLevel string
 	_ = tx.QueryRow(ctx, `SELECT COALESCE(mentor_id::text,''), COALESCE((SELECT level FROM executor_profiles WHERE id = $1), '') FROM executor_profiles WHERE id = $1`, assignedExecutorID).Scan(&mentorID, &mentorLevel)
-	if mentorID != nil && *mentorID == "" { mentorID = nil }
+	if mentorID != nil && *mentorID == "" {
+		mentorID = nil
+	}
 	pilot := &model.Pilot{
 		TaskID: taskID, ExecutorID: assignedExecutorID, Status: model.PilotStatusActive,
 		KPISnapshot: append(json.RawMessage(nil), kpiSnapshot...), AgreedAmount: input.AgreedAmount, Currency: currency,

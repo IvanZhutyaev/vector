@@ -1961,7 +1961,12 @@ components:
           description: null при INSUFFICIENT_DATA.
         status:
           type: string
-          enum: [INSUFFICIENT_DATA, PRELIMINARY, FINAL]
+          enum: [INSUFFICIENT_DATA, PRELIMINARY, FINAL, UNDER_REVIEW]
+          description: UNDER_REVIEW — по исполнителю есть открытый спор (запрошена доработка результата).
+        open_disputes:
+          type: integer
+          minimum: 0
+          description: Число пилотов в статусе REVISION_REQUESTED.
         data_coverage:
           type: number
           minimum: 0

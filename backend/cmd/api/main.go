@@ -52,7 +52,7 @@ func main() {
 	executorRepo := repository.NewExecutorRepository(databasePool)
 	executorEvidenceRepo := repository.NewExecutorEvidenceRepository(databasePool)
 	matchingRepo := repository.NewMatchingRepository(databasePool)
-	pilotRepo := repository.NewPilotRepository(databasePool)
+	pilotRepo := repository.NewPilotRepository(databasePool, cfg.PilotMaxActivePerExecutor, cfg.PilotMaxActivePerCustomer)
 	trustRepo := repository.NewTrustRepository(databasePool)
 	adminRepo := repository.NewAdminRepository(databasePool)
 	reviewRepo := repository.NewReviewRepository(databasePool)
@@ -88,6 +88,13 @@ func main() {
 		ReliabilityWeight:  cfg.Scoring.MatchReliabilityWeight,
 		NeutralReliability: cfg.Scoring.MatchNeutralReliability,
 		RepeatCollabBonus:  cfg.Scoring.MatchRepeatCollabBonus,
+
+		FitSkillsWeight:          cfg.Scoring.FitSkillsWeight,
+		FitStackWeight:           cfg.Scoring.FitStackWeight,
+		FitIndustryWeight:        cfg.Scoring.FitIndustryWeight,
+		FitSimilarProjectsWeight: cfg.Scoring.FitSimilarWeight,
+		FitBudgetTimelineWeight:  cfg.Scoring.FitBudgetTimelineWeight,
+		TrustHistoryWeight:       cfg.Scoring.TrustHistoryWeight,
 	}
 	matchingService := service.NewMatchingService(taskRepo, matchingRepo, executorEvidenceRepo, userRepo, executorRepo, trustService, notificationService, client, aiUsageRepo, matchScoring)
 	pilotService := service.NewPilotService(pilotRepo, taskRepo, userRepo, executorRepo, notificationService)

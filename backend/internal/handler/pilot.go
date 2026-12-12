@@ -143,6 +143,8 @@ func (h *PilotHandler) writeError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusForbidden, "FORBIDDEN", err.Error(), nil)
 	case errors.Is(err, repository.ErrTaskState), errors.Is(err, repository.ErrPilotState):
 		writeError(w, http.StatusConflict, "INVALID_PILOT_STATE", err.Error(), nil)
+	case errors.Is(err, repository.ErrPilotQuota):
+		writeError(w, http.StatusTooManyRequests, "PILOT_QUOTA_EXCEEDED", err.Error(), nil)
 	case errors.Is(err, service.ErrPilotInvalid), errors.Is(err, repository.ErrPilotInvalid):
 		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error(), nil)
 	default:

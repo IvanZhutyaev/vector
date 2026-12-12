@@ -53,6 +53,25 @@ func TestTrustScoreIncludesOnlyAvailableWeightsAndAcceptsFortyPercentCoverage(t 
 	}
 }
 
+func TestTrustScoreMovesToUnderReviewWhenDisputeIsOpen(t *testing.T) {
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	evidence := repository.TrustEvidence{OpenDisputes: 1}
+	for i := 0; i < trustMinimumInvitations; i++ {
+		createdAt := now.Add(-trustInvitationResponseTime)
+		responseAt := createdAt.Add(trustInvitationResponseTime)
+		evidence.Invitations = append(evidence.Invitations, repository.TrustInvitationEvidence{
+			CreatedAt: createdAt, RespondedAt: &responseAt,
+		})
+	}
+	score := calculateTrustScore(evidence, now)
+	if score.Status != trustStatusUnderReview {
+		t.Fatalf("open dispute should force UNDER_REVIEW, got %q", score.Status)
+	}
+	if score.OpenDisputes != 1 || score.Score == nil {
+		t.Fatalf("dispute metadata missing from score: %+v", score)
+	}
+}
+
 func TestTrustScoreExcludesInvitationsClosedBeforeResponseWindow(t *testing.T) {
 	now := time.Now().UTC()
 	evidence := repository.TrustEvidence{}

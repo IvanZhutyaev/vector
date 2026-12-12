@@ -11,14 +11,16 @@ import (
 )
 
 type Config struct {
-	Port                   string
-	AIBaseURL              string
-	DatabaseURL            string
-	CORSOrigin             string
-	JWTSecret              string
-	Scoring                ScoringConfig
-	AIRateLimitPerMinute   int
-	AuthRateLimitPerMinute int
+	Port                      string
+	AIBaseURL                 string
+	DatabaseURL               string
+	CORSOrigin                string
+	JWTSecret                 string
+	Scoring                   ScoringConfig
+	AIRateLimitPerMinute      int
+	AuthRateLimitPerMinute    int
+	PilotMaxActivePerExecutor int
+	PilotMaxActivePerCustomer int
 }
 
 // ScoringConfig настраивает веса алгоритмов matching и Trust Score.
@@ -30,6 +32,12 @@ type ScoringConfig struct {
 	MatchReliabilityWeight  float64            `json:"match_reliability_weight"`
 	MatchNeutralReliability float64            `json:"match_neutral_reliability"`
 	MatchRepeatCollabBonus  float64            `json:"match_repeat_collab_bonus"`
+	FitSkillsWeight         float64            `json:"fit_skills_weight"`
+	FitStackWeight          float64            `json:"fit_stack_weight"`
+	FitIndustryWeight       float64            `json:"fit_industry_weight"`
+	FitSimilarWeight        float64            `json:"fit_similar_projects_weight"`
+	FitBudgetTimelineWeight float64            `json:"fit_budget_timeline_weight"`
+	TrustHistoryWeight      float64            `json:"trust_history_weight"`
 	TrustCriterionWeights   map[string]float64 `json:"trust_criterion_weights"`
 	TrustMinKPIPilots       int                `json:"trust_min_kpi_pilots"`
 	TrustMinDeadlinePilots  int                `json:"trust_min_deadline_pilots"`
@@ -41,14 +49,16 @@ type ScoringConfig struct {
 func Load() Config {
 	loadEnvFiles()
 	return Config{
-		Port:                   getenv("BACKEND_PORT", "8080"),
-		AIBaseURL:              getenv("AI_BASE_URL", "http://localhost:8000"),
-		DatabaseURL:            os.Getenv("DATABASE_URL"),
-		CORSOrigin:             getenv("CORS_ORIGIN", "*"),
-		JWTSecret:              os.Getenv("JWT_SECRET"),
-		Scoring:                loadScoring(),
-		AIRateLimitPerMinute:   getenvInt("AI_RATE_LIMIT_RPM", 20),
-		AuthRateLimitPerMinute: getenvInt("AUTH_RATE_LIMIT_RPM", 10),
+		Port:                      getenv("BACKEND_PORT", "8080"),
+		AIBaseURL:                 getenv("AI_BASE_URL", "http://localhost:8000"),
+		DatabaseURL:               os.Getenv("DATABASE_URL"),
+		CORSOrigin:                getenv("CORS_ORIGIN", "*"),
+		JWTSecret:                 os.Getenv("JWT_SECRET"),
+		Scoring:                   loadScoring(),
+		AIRateLimitPerMinute:      getenvInt("AI_RATE_LIMIT_RPM", 20),
+		AuthRateLimitPerMinute:    getenvInt("AUTH_RATE_LIMIT_RPM", 10),
+		PilotMaxActivePerExecutor: getenvInt("PILOT_MAX_ACTIVE_PER_EXECUTOR", 3),
+		PilotMaxActivePerCustomer: getenvInt("PILOT_MAX_ACTIVE_PER_CUSTOMER", 5),
 	}
 }
 
@@ -67,6 +77,12 @@ func defaultScoring() ScoringConfig {
 		MatchReliabilityWeight:  0.30,
 		MatchNeutralReliability: 50,
 		MatchRepeatCollabBonus:  15,
+		FitSkillsWeight:         30,
+		FitStackWeight:          20,
+		FitIndustryWeight:       15,
+		FitSimilarWeight:        20,
+		FitBudgetTimelineWeight: 15,
+		TrustHistoryWeight:      5,
 		TrustCriterionWeights: map[string]float64{
 			"confirmed_experience":       30,
 			"kpi_achievement":            25,
@@ -93,6 +109,12 @@ func loadScoring() ScoringConfig {
 		MatchReliabilityWeight  *float64           `json:"match_reliability_weight"`
 		MatchNeutralReliability *float64           `json:"match_neutral_reliability"`
 		MatchRepeatCollabBonus  *float64           `json:"match_repeat_collab_bonus"`
+		FitSkillsWeight         *float64           `json:"fit_skills_weight"`
+		FitStackWeight          *float64           `json:"fit_stack_weight"`
+		FitIndustryWeight       *float64           `json:"fit_industry_weight"`
+		FitSimilarWeight        *float64           `json:"fit_similar_projects_weight"`
+		FitBudgetTimelineWeight *float64           `json:"fit_budget_timeline_weight"`
+		TrustHistoryWeight      *float64           `json:"trust_history_weight"`
 		TrustCriterionWeights   map[string]float64 `json:"trust_criterion_weights"`
 		TrustMinKPIPilots       *int               `json:"trust_min_kpi_pilots"`
 		TrustMinDeadlinePilots  *int               `json:"trust_min_deadline_pilots"`
@@ -114,6 +136,24 @@ func loadScoring() ScoringConfig {
 	}
 	if override.MatchRepeatCollabBonus != nil {
 		cfg.MatchRepeatCollabBonus = *override.MatchRepeatCollabBonus
+	}
+	if override.FitSkillsWeight != nil {
+		cfg.FitSkillsWeight = *override.FitSkillsWeight
+	}
+	if override.FitStackWeight != nil {
+		cfg.FitStackWeight = *override.FitStackWeight
+	}
+	if override.FitIndustryWeight != nil {
+		cfg.FitIndustryWeight = *override.FitIndustryWeight
+	}
+	if override.FitSimilarWeight != nil {
+		cfg.FitSimilarWeight = *override.FitSimilarWeight
+	}
+	if override.FitBudgetTimelineWeight != nil {
+		cfg.FitBudgetTimelineWeight = *override.FitBudgetTimelineWeight
+	}
+	if override.TrustHistoryWeight != nil {
+		cfg.TrustHistoryWeight = *override.TrustHistoryWeight
 	}
 	for name, weight := range override.TrustCriterionWeights {
 		cfg.TrustCriterionWeights[name] = weight

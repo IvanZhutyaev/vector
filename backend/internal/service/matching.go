@@ -8,6 +8,7 @@ import (
 	"math"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/IvanZhutyaev/vector/backend/internal/aiclient"
 	"github.com/IvanZhutyaev/vector/backend/internal/model"
@@ -19,13 +20,21 @@ var (
 	ErrMatchingInvalid   = errors.New("task cannot be matched")
 )
 
-// MatchScoring — конфигурируемые веса алгоритма мэтчинга (ТЗ §8.15).
+// MatchScoring — конфигурируемые веса алгоритма мэтчинга (ТЗ §8.15, доп. 1.1).
 // Match Score = TaskFitWeight*TaskFit + ReliabilityWeight*Reliability.
+// TaskFit по доп. 1.1: навыки / стек / отрасль / похожие задачи / бюджет-сроки.
 type MatchScoring struct {
 	TaskFitWeight      float64
 	ReliabilityWeight  float64
 	NeutralReliability float64
 	RepeatCollabBonus  float64
+
+	FitSkillsWeight          float64
+	FitStackWeight           float64
+	FitIndustryWeight        float64
+	FitSimilarProjectsWeight float64
+	FitBudgetTimelineWeight  float64
+	TrustHistoryWeight       float64
 }
 
 func DefaultMatchScoring() MatchScoring {
@@ -34,16 +43,42 @@ func DefaultMatchScoring() MatchScoring {
 		ReliabilityWeight:  0.30,
 		NeutralReliability: 50.0,
 		RepeatCollabBonus:  15.0,
+
+		FitSkillsWeight:          30,
+		FitStackWeight:           20,
+		FitIndustryWeight:        15,
+		FitSimilarProjectsWeight: 20,
+		FitBudgetTimelineWeight:  15,
+		TrustHistoryWeight:       5,
 	}
 }
 
 const matchMaxReliabilityScore = 100.0
 
 func resolveMatchScoring(scoring []MatchScoring) MatchScoring {
-	if len(scoring) > 0 && scoring[0].TaskFitWeight+scoring[0].ReliabilityWeight > 0 {
-		return scoring[0]
+	if len(scoring) == 0 {
+		return DefaultMatchScoring()
 	}
-	return DefaultMatchScoring()
+	sc := scoring[0]
+	defaults := DefaultMatchScoring()
+	if sc.TaskFitWeight+sc.ReliabilityWeight <= 0 {
+		sc.TaskFitWeight, sc.ReliabilityWeight = defaults.TaskFitWeight, defaults.ReliabilityWeight
+	}
+	if sc.NeutralReliability <= 0 {
+		sc.NeutralReliability = defaults.NeutralReliability
+	}
+	if sc.FitSkillsWeight+sc.FitStackWeight+sc.FitIndustryWeight+
+		sc.FitSimilarProjectsWeight+sc.FitBudgetTimelineWeight <= 0 {
+		sc.FitSkillsWeight = defaults.FitSkillsWeight
+		sc.FitStackWeight = defaults.FitStackWeight
+		sc.FitIndustryWeight = defaults.FitIndustryWeight
+		sc.FitSimilarProjectsWeight = defaults.FitSimilarProjectsWeight
+		sc.FitBudgetTimelineWeight = defaults.FitBudgetTimelineWeight
+	}
+	if sc.TrustHistoryWeight <= 0 {
+		sc.TrustHistoryWeight = defaults.TrustHistoryWeight
+	}
+	return sc
 }
 
 type MatchingService struct {
@@ -514,20 +549,16 @@ func scoreCandidate(task *model.Task, candidate model.MatchCandidate, repeatColl
 		skillEvidence = append(skillEvidence, label)
 	}
 	skillScore := 100.0
-	addFit("skills", 30, &skillScore, "scored", skillEvidence...)
+	addFit("skills", sc.FitSkillsWeight, &skillScore, "scored", skillEvidence...)
 
 	technologyScore, technologyEvidence, technologyStatus := technologyFit(task, candidate)
-	addFit("technology_stack", 20, technologyScore, technologyStatus, technologyEvidence...)
+	addFit("technology_stack", sc.FitStackWeight, technologyScore, technologyStatus, technologyEvidence...)
 
 	industryScore, industryEvidence, industryStatus := industryFit(task, candidate)
-	addFit("industry_experience", 15, industryScore, industryStatus, industryEvidence...)
+	addFit("industry_experience", sc.FitIndustryWeight, industryScore, industryStatus, industryEvidence...)
 
 	similarScore, similarEvidence, similarStatus := similarProjectFit(task, candidate)
-	addFit("similar_verified_projects", 15, similarScore, similarStatus, similarEvidence...)
-
-	verifiedProjects := countVerifiedProjects(candidate.Projects)
-	resultsScore := math.Min(float64(verifiedProjects), 3) / 3 * 100
-	addFit("verified_results", 10, &resultsScore, "scored", fmt.Sprintf("Подтверждённых проектов: %d", verifiedProjects))
+	addFit("similar_verified_projects", sc.FitSimilarProjectsWeight, similarScore, similarStatus, similarEvidence...)
 
 	trustStatus, trustEvidence := "insufficient_data", []string{"Для расчёта Trust Score недостаточно подтверждённых данных."}
 	var trustScore *float64
@@ -546,9 +577,9 @@ func scoreCandidate(task *model.Task, candidate model.MatchCandidate, repeatColl
 			}
 		}
 	}
-	add("trust_history", 5, trustScore, trustStatus, trustEvidence...)
-	addFit("budget_and_timeline", 5, nil, "insufficient_data",
-		"Нет сопоставимого фиксированного предложения и оценки срока исполнения.")
+	add("trust_history", sc.TrustHistoryWeight, trustScore, trustStatus, trustEvidence...)
+	budgetScore, budgetEvidence, budgetStatus := budgetTimelineFit(task, candidate)
+	addFit("budget_and_timeline", sc.FitBudgetTimelineWeight, budgetScore, budgetStatus, budgetEvidence...)
 
 	var taskFit *float64
 	if fitCoverage > 0 {
@@ -584,7 +615,9 @@ func scoreCandidate(task *model.Task, candidate model.MatchCandidate, repeatColl
 
 	limitations := []string{
 		"Заявленные навыки и проекты не считаются подтверждённой компетенцией без отдельной проверки.",
-		"Бюджет задачи нельзя корректно сравнить с почасовой ставкой без оценки трудозатрат.",
+	}
+	if budgetStatus != "scored" && budgetStatus != "not_applicable" {
+		limitations = append(limitations, "Бюджет и сроки оценены приблизительно: точная смета трудозатрат недоступна.")
 	}
 	if trustScore == nil {
 		limitations = append(limitations, "Trust Score не рассчитан: надёжность оценена нейтрально и не подтверждает исполнителя.")
@@ -595,6 +628,7 @@ func scoreCandidate(task *model.Task, candidate model.MatchCandidate, repeatColl
 	if candidate.LegalForm != "" && !strings.EqualFold(candidate.LegalVerificationStatus, "verified") {
 		limitations = append(limitations, "Юридическая форма указана исполнителем и не подтверждена платформой.")
 	}
+	verifiedProjects := countVerifiedProjects(candidate.Projects)
 	explanation := []string{"Профиль содержит все обязательные навыки; результат является предварительным."}
 	if technologyScore != nil {
 		explanation = append(explanation, "Технологический стек сопоставлен по заявленным навыкам и портфолио.")
@@ -618,7 +652,7 @@ func scoreCandidate(task *model.Task, candidate model.MatchCandidate, repeatColl
 	}
 	return round2(matchScore), round2(fitCoverage), model.MatchDetails{
 		Criteria: criteria, Explanation: explanation, Limitations: limitations,
-		ScoringModel: "match-score-v3; 70% task-fit (30/20/15/15/10/5) + 30% reliability (Trust Score, neutral 50 without data, +15 repeat collaboration); weights configurable",
+		ScoringModel: "match-score-v4; task-fit-1.1 (skills/stack/industry/similar-projects/budget-timeline, weights configurable) + reliability (Trust Score, neutral without data, repeat bonus); weights configurable",
 		TaskFit:      taskFit, TaskFitCoverage: fitCoverage,
 		Reliability: &reliability, ReliabilityStatus: reliabilityStatus,
 		RepeatCollaboration: repeatCollaboration,
@@ -736,6 +770,107 @@ func similarProjectFit(task *model.Task, candidate model.MatchCandidate) (*float
 		return nil, []string{"В портфолио недостаточно отраслевых или технологических данных."}, "insufficient_data"
 	}
 	return &best, []string{fmt.Sprintf("Максимальное совпадение атрибутов портфолио: %.0f%%.", best)}, "scored"
+}
+
+// complexityHours — оценка трудозатрат в часах по сложности задачи (доп. 1.1:
+// бюджет и сроки сравниваются через детерминированную смету, а не «на глаз»).
+var complexityHours = map[string]float64{
+	"low":    40,
+	"medium": 100,
+	"high":   200,
+}
+
+const budgetTimelineHoursPerDay = 8.0
+
+// budgetTimelineFit оценивает соответствие бюджета и срока задачи возможностям
+// исполнителя: смета = почасовая ставка × оценка трудозатрат по сложности.
+// Без ставки, бюджета или срока критерий уходит в insufficient_data.
+func budgetTimelineFit(task *model.Task, candidate model.MatchCandidate) (*float64, []string, string) {
+	hours := complexityHours[strings.ToLower(strings.TrimSpace(string(task.Complexity)))]
+	if hours <= 0 {
+		hours = complexityHours["medium"]
+	}
+
+	var scores []float64
+	var evidence []string
+
+	if candidate.HourlyRate != nil && (task.BudgetMin != nil || task.BudgetMax != nil) {
+		estimatedCost := *candidate.HourlyRate * hours
+		budgetScore := scoreBudgetFit(estimatedCost, task.BudgetMin, task.BudgetMax)
+		scores = append(scores, budgetScore)
+		evidence = append(evidence, fmt.Sprintf(
+			"Оценка стоимости %.0f %s (ставка %.0f/ч × ~%.0f ч) против бюджета задачи: %.0f/100.",
+			estimatedCost, task.Currency, *candidate.HourlyRate, hours, budgetScore))
+	}
+
+	if task.Deadline != nil {
+		requiredDays := hours / budgetTimelineHoursPerDay
+		availableDays := time.Until(*task.Deadline).Hours() / 24
+		var timelineScore float64
+		switch {
+		case availableDays <= 0:
+			timelineScore = 0
+			evidence = append(evidence, "Срок задачи уже наступил.")
+		default:
+			ratio := availableDays / requiredDays
+			switch {
+			case ratio >= 2:
+				timelineScore = 100
+			case ratio >= 1:
+				timelineScore = 85
+			case ratio >= 0.75:
+				timelineScore = 60
+			case ratio >= 0.5:
+				timelineScore = 30
+			default:
+				timelineScore = 10
+			}
+			evidence = append(evidence, fmt.Sprintf(
+				"До дедлайна %.0f дн. при оценке ~%.0f дн. работы: %.0f/100.",
+				availableDays, requiredDays, timelineScore))
+		}
+		scores = append(scores, timelineScore)
+	}
+
+	if len(scores) == 0 {
+		return nil, []string{
+			"Нет почасовой ставки, бюджета или срока для сопоставления.",
+		}, "insufficient_data"
+	}
+	total := 0.0
+	for _, score := range scores {
+		total += score
+	}
+	value := total / float64(len(scores))
+	return &value, evidence, "scored"
+}
+
+// scoreBudgetFit сравнивает смету с диапазоном бюджета задачи.
+// Внутри диапазона — 100; отклонение до 25% — 80; до 50% — 60; больше — 20.
+func scoreBudgetFit(cost float64, minBudget, maxBudget *float64) float64 {
+	under := minBudget != nil && cost < *minBudget
+	over := maxBudget != nil && cost > *maxBudget
+	if !under && !over {
+		return 100
+	}
+	bound := cost
+	if over && maxBudget != nil {
+		bound = *maxBudget
+	} else if under && minBudget != nil {
+		bound = *minBudget
+	}
+	if bound <= 0 {
+		return 20
+	}
+	deviation := math.Abs(cost-bound) / bound
+	switch {
+	case deviation <= 0.25:
+		return 80
+	case deviation <= 0.5:
+		return 60
+	default:
+		return 20
+	}
 }
 
 func countVerifiedProjects(projects []model.ProjectEvidence) int {

@@ -32,6 +32,7 @@ type TrustScore struct {
 	DataCoverage           float64               `json:"data_coverage"`
 	AvailableCriteriaCount int                   `json:"available_criteria_count"`
 	ConfirmedPilotCount    int                   `json:"confirmed_pilot_count"`
+	OpenDisputes           int                   `json:"open_disputes,omitempty"`
 	Criteria               []TrustScoreCriterion `json:"criteria"`
 }
 
