@@ -92,7 +92,10 @@ func main() {
 	reviewHandler := handler.NewReviewHandler(reviewService)
 
 	// Middleware
-	authMiddleware := middleware.Auth([]byte(jwtSecret))
+	jwtAuth := middleware.Auth([]byte(jwtSecret))
+	authMiddleware := func(h http.Handler) http.Handler {
+		return jwtAuth(middleware.ValidateUUIDParams(h))
+	}
 
 	health := handler.NewHealth(client, database)
 
@@ -117,15 +120,15 @@ func main() {
 	// Компании
 	mux.Handle("POST /api/v1/companies", authMiddleware(http.HandlerFunc(companyHandler.Create)))
 	mux.HandleFunc("GET /api/v1/companies", companyHandler.List)
-	mux.HandleFunc("GET /api/v1/companies/{id}", companyHandler.GetByID)
+	mux.Handle("GET /api/v1/companies/{id}", middleware.ValidateUUIDParams(http.HandlerFunc(companyHandler.GetByID)))
 	mux.Handle("GET /api/v1/companies/me", authMiddleware(http.HandlerFunc(companyHandler.GetMy)))
 	mux.Handle("PATCH /api/v1/companies/{id}", authMiddleware(http.HandlerFunc(companyHandler.Update)))
 
 	// Исполнители
 	mux.Handle("POST /api/v1/executors/profile", authMiddleware(http.HandlerFunc(executorHandler.Create)))
 	mux.HandleFunc("GET /api/v1/executors", executorHandler.List)
-	mux.HandleFunc("GET /api/v1/executors/{id}", executorHandler.GetByID)
-	mux.HandleFunc("GET /api/v1/executors/{id}/verification", executorHandler.Verification)
+	mux.Handle("GET /api/v1/executors/{id}", middleware.ValidateUUIDParams(http.HandlerFunc(executorHandler.GetByID)))
+	mux.Handle("GET /api/v1/executors/{id}/verification", middleware.ValidateUUIDParams(http.HandlerFunc(executorHandler.Verification)))
 	mux.Handle("POST /api/v1/executors/me/verification", authMiddleware(http.HandlerFunc(executorHandler.SubmitVerification)))
 	mux.Handle("GET /api/v1/executors/{id}/trust-score", authMiddleware(http.HandlerFunc(trustHandler.Score)))
 	mux.Handle("GET /api/v1/executors/{id}/trust-score/details", authMiddleware(http.HandlerFunc(trustHandler.Details)))

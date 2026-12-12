@@ -3,6 +3,7 @@ package handler
 import (
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/IvanZhutyaev/vector/backend/internal/middleware"
 	"github.com/IvanZhutyaev/vector/backend/internal/repository"
@@ -107,6 +108,9 @@ func (h *MatchingHandler) writeError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusConflict, "INVALID_TASK_STATE", err.Error(), nil)
 	case errors.Is(err, service.ErrMatchingInvalid):
 		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error(), nil)
+	case strings.Contains(err.Error(), "invalid input syntax"):
+		// Невалидный UUID в path-параметре — ошибка клиента, а не сервера.
+		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "invalid identifier", nil)
 	default:
 		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
 	}

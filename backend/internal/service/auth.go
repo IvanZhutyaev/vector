@@ -10,6 +10,7 @@ import (
 	"github.com/IvanZhutyaev/vector/backend/internal/model"
 	"github.com/IvanZhutyaev/vector/backend/internal/repository"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -47,7 +48,7 @@ func (s *AuthService) Register(ctx context.Context, email, password, firstName, 
 		return nil, nil, err
 	}
 	if exists {
-		return nil, nil, errors.New("email already registered")
+		return nil, nil, ErrUserAlreadyExists
 	}
 
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
@@ -64,6 +65,10 @@ func (s *AuthService) Register(ctx context.Context, email, password, firstName, 
 		Status:       model.StatusActive,
 	}
 	if err := s.userRepo.Create(ctx, u); err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return nil, nil, ErrUserAlreadyExists
+		}
 		return nil, nil, err
 	}
 
