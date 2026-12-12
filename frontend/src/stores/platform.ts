@@ -740,7 +740,8 @@ export const usePlatformStore = defineStore('platform', () => {
     try {
       await platformApi.assignExecutor(request.id, proposal.matchId)
       await loadWorkspace()
-      workspace.notify('Исполнитель выбран')
+      await loadPilot(request.id)
+      workspace.notify('Исполнитель выбран. Прокрутите вниз до «Пилотного внедрения» — укажите согласованную стоимость и запустите пилот.')
     } catch (err) {
       error.value = errorMessage(err, 'Не удалось назначить исполнителя.')
     }

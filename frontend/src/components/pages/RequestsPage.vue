@@ -17,12 +17,24 @@ const category = ref('Все')
 const categories = ['Все', 'Клиентский сервис', 'Продажи', 'Операции']
 
 const requests = computed(() => workspace.requests.filter(r => isDeveloper.value || r.companyId === workspace.companyId))
-const visibleRequests = computed(() => requests.value.filter(r =>
-  (!isDeveloper.value || r.status !== 'selected') &&
-  !workspace.declined.includes(r.id) &&
-  (category.value === 'Все' || r.category === category.value) &&
-  `${r.title} ${r.company} ${r.problem}`.toLowerCase().includes(query.value.toLowerCase()),
-))
+// На странице «Сохранённое» фильтры каталога (declined, selected) не
+// применяем — явное сохранение важнее авто-скрытия. Задачи, которые уже
+// недоступны (закрыты/ушли другому исполнителю), показываем пометкой.
+const savedIds = computed(() => new Set(workspace.saved))
+const missingSavedCount = computed(() =>
+  workspace.saved.filter(id => !workspace.requests.some(r => r.id === id)).length,
+)
+const visibleRequests = computed(() => {
+  const base = page.value === 'saved'
+    ? workspace.requests.filter(r => savedIds.value.has(r.id))
+    : requests.value
+  return base.filter(r =>
+    (page.value === 'saved' || (!isDeveloper.value || r.status !== 'selected')) &&
+    (page.value === 'saved' || !workspace.declined.includes(r.id)) &&
+    (category.value === 'Все' || r.category === category.value) &&
+    `${r.title} ${r.company} ${r.problem}`.toLowerCase().includes(query.value.toLowerCase()),
+  )
+})
 
 function toggleSaved(rid: string) {
   workspace.saved = workspace.saved.includes(rid)
@@ -84,6 +96,9 @@ onMounted(async () => {
 </div>
 </article>
 </template>
+</div>
+<div v-if="page === 'saved' && missingSavedCount" class="surface empty-block">
+<p>Ещё {{ missingSavedCount }} сохранённых {{ missingSavedCount === 1 ? 'задача' : 'задач' }} больше недоступн{{ missingSavedCount === 1 ? 'а' : 'ы' }} — закрыты или назначены другому исполнителю.</p>
 </div>
 <div v-if="page === 'saved' && !workspace.saved.length" class="surface empty-block">
 <h2>Пока ничего не сохранено</h2>
