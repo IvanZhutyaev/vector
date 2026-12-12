@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 	"time"
@@ -15,10 +16,11 @@ import (
 )
 
 type AuthService struct {
-	userRepo   *repository.UserRepository
-	jwtSecret  []byte
-	accessTTL  time.Duration
-	refreshTTL time.Duration
+	userRepo       *repository.UserRepository
+	notifications  *NotificationService
+	jwtSecret      []byte
+	accessTTL      time.Duration
+	refreshTTL     time.Duration
 }
 
 type Tokens struct {
@@ -26,12 +28,13 @@ type Tokens struct {
 	RefreshToken string `json:"refresh_token"`
 }
 
-func NewAuthService(userRepo *repository.UserRepository, jwtSecret string, accessTTL, refreshTTL time.Duration) *AuthService {
+func NewAuthService(userRepo *repository.UserRepository, notifications *NotificationService, jwtSecret string, accessTTL, refreshTTL time.Duration) *AuthService {
 	return &AuthService{
-		userRepo:   userRepo,
-		jwtSecret:  []byte(jwtSecret),
-		accessTTL:  accessTTL,
-		refreshTTL: refreshTTL,
+		userRepo:      userRepo,
+		notifications: notifications,
+		jwtSecret:     []byte(jwtSecret),
+		accessTTL:     accessTTL,
+		refreshTTL:    refreshTTL,
 	}
 }
 
@@ -71,6 +74,11 @@ func (s *AuthService) Register(ctx context.Context, email, password, firstName, 
 		}
 		return nil, nil, err
 	}
+
+	s.notifications.NotifyAdminsBestEffort(ctx, "admin",
+		"Новый пользователь",
+		fmt.Sprintf("Зарегистрирован %s: %s %s (%s).", role, firstName, lastName, email),
+		"/admin")
 
 	tokens, err := s.issueTokens(ctx, u.ID)
 	if err != nil {

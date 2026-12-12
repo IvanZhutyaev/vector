@@ -34,7 +34,9 @@ func (s *ReviewService) Create(ctx context.Context, userID, pilotID string, inpu
 		return nil, err
 	}
 	subjectUserID := review.SubjectID
+	link := "/request/" + review.TaskID
 	if review.SubjectType == "executor" {
+		link = "/opportunity/" + review.TaskID
 		if profile, perr := s.executors.GetByID(ctx, review.SubjectID); perr == nil {
 			subjectUserID = profile.UserID
 		}
@@ -42,7 +44,11 @@ func (s *ReviewService) Create(ctx context.Context, userID, pilotID string, inpu
 	s.notifications.NotifyBestEffort(ctx, subjectUserID, "review",
 		"Новый отзыв",
 		fmt.Sprintf("Вам оставлен отзыв (%d/5) по завершённому пилоту.", review.Rating),
-		"")
+		link)
+	s.notifications.NotifyAdminsBestEffort(ctx, "admin",
+		"Новый отзыв",
+		fmt.Sprintf("Оставлен отзыв (%d/5) по задаче пилота — проверьте при необходимости.", review.Rating),
+		"/admin")
 	return review, nil
 }
 

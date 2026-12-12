@@ -67,7 +67,8 @@ func main() {
 		jwtSecret = "dev-secret-change-me"
 		slog.Warn("using default JWT_SECRET, set JWT_SECRET env var")
 	}
-	authService := service.NewAuthService(userRepo, jwtSecret, 15*time.Minute, 7*24*time.Hour)
+	notificationService := service.NewNotificationService(notificationRepo, userRepo)
+	authService := service.NewAuthService(userRepo, notificationService, jwtSecret, 15*time.Minute, 7*24*time.Hour)
 	companyService := service.NewCompanyService(companyRepo)
 	trustScoring := service.TrustScoring{
 		CriterionWeights:   cfg.Scoring.TrustCriterionWeights,
@@ -84,9 +85,8 @@ func main() {
 		InputPerMillionRub:  cfg.AIInputTokenPriceRub,
 		OutputPerMillionRub: cfg.AIOutputTokenPriceRub,
 	}
-	diagnosticService := service.NewDiagnosticService(diagnosticRepo, companyRepo, client, aiUsageRepo, aiPricing)
+	diagnosticService := service.NewDiagnosticService(diagnosticRepo, companyRepo, client, aiUsageRepo, aiPricing, notificationService)
 	taskService := service.NewTaskService(taskRepo, companyRepo, userRepo)
-	notificationService := service.NewNotificationService(notificationRepo)
 	matchScoring := service.MatchScoring{
 		TaskFitWeight:      cfg.Scoring.MatchTaskFitWeight,
 		ReliabilityWeight:  cfg.Scoring.MatchReliabilityWeight,

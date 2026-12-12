@@ -76,4 +76,21 @@ func (r *UserRepository) ExistsByEmail(ctx context.Context, email string) (bool,
 	return exists, nil
 }
 
+func (r *UserRepository) ListIDsByRole(ctx context.Context, role string) ([]string, error) {
+	rows, err := r.db.Query(ctx, `SELECT id FROM users WHERE role = $1`, role)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
 var ErrUserNotFound = errors.New("user not found")

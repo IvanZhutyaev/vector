@@ -9,10 +9,11 @@ import (
 
 type NotificationService struct {
 	notifications *repository.NotificationRepository
+	users         *repository.UserRepository
 }
 
-func NewNotificationService(notifications *repository.NotificationRepository) *NotificationService {
-	return &NotificationService{notifications: notifications}
+func NewNotificationService(notifications *repository.NotificationRepository, users *repository.UserRepository) *NotificationService {
+	return &NotificationService{notifications: notifications, users: users}
 }
 
 // NotifyBestEffort пишет уведомление, не прерывая основной сценарий при ошибке.
@@ -23,6 +24,20 @@ func (s *NotificationService) NotifyBestEffort(ctx context.Context, userID, typ,
 	_ = s.notifications.Insert(ctx, &model.Notification{
 		UserID: userID, Type: typ, Title: title, Message: message, Link: link,
 	})
+}
+
+// NotifyAdminsBestEffort рассылает уведомление всем пользователям с ролью admin.
+func (s *NotificationService) NotifyAdminsBestEffort(ctx context.Context, typ, title, message, link string) {
+	if s == nil || s.users == nil {
+		return
+	}
+	ids, err := s.users.ListIDsByRole(ctx, model.RoleAdmin)
+	if err != nil {
+		return
+	}
+	for _, id := range ids {
+		s.NotifyBestEffort(ctx, id, typ, title, message, link)
+	}
 }
 
 func (s *NotificationService) List(ctx context.Context, userID string, unreadOnly bool, limit int) ([]*model.Notification, int, error) {

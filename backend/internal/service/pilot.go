@@ -72,6 +72,10 @@ func (s *PilotService) Start(ctx context.Context, userID, taskID string, input m
 			fmt.Sprintf("По задаче «%s» создан пилот на %.0f %s — проверьте условия и NDA.", task.Title, input.AgreedAmount, pilot.Currency),
 			"/opportunity/"+taskID)
 	}
+	s.notifications.NotifyAdminsBestEffort(ctx, "admin",
+		"Запущен пилот",
+		fmt.Sprintf("По задаче «%s» запущен пилот на %.0f %s.", task.Title, input.AgreedAmount, pilot.Currency),
+		"/admin")
 	return pilot, nil
 }
 
@@ -196,6 +200,14 @@ func (s *PilotService) Decide(ctx context.Context, userID, pilotID string, input
 					"Решение по пилоту",
 					fmt.Sprintf("Заказчик %s результат пилота по задаче «%s».", verb, task.Title),
 					"/opportunity/"+updated.TaskID)
+			}
+		}
+		if input.Decision == "cancel" {
+			if task, terr := s.tasks.GetByID(ctx, updated.TaskID); terr == nil {
+				s.notifications.NotifyAdminsBestEffort(ctx, "admin",
+					"Пилот отменён",
+					fmt.Sprintf("Заказчик отменил пилот по задаче «%s»: %s", task.Title, input.Note),
+					"/admin")
 			}
 		}
 	}

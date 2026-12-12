@@ -23,15 +23,16 @@ var (
 const MaxDiagnosticMessageLength = 10_000
 
 type DiagnosticService struct {
-	repo      *repository.DiagnosticRepository
-	companies *repository.CompanyRepository
-	ai        *aiclient.Client
-	aiUsage   *repository.AIUsageRepository
-	pricing   AIUsagePricing
+	repo          *repository.DiagnosticRepository
+	companies     *repository.CompanyRepository
+	ai            *aiclient.Client
+	aiUsage       *repository.AIUsageRepository
+	pricing       AIUsagePricing
+	notifications *NotificationService
 }
 
-func NewDiagnosticService(repo *repository.DiagnosticRepository, companies *repository.CompanyRepository, ai *aiclient.Client, aiUsage *repository.AIUsageRepository, pricing AIUsagePricing) *DiagnosticService {
-	return &DiagnosticService{repo: repo, companies: companies, ai: ai, aiUsage: aiUsage, pricing: pricing}
+func NewDiagnosticService(repo *repository.DiagnosticRepository, companies *repository.CompanyRepository, ai *aiclient.Client, aiUsage *repository.AIUsageRepository, pricing AIUsagePricing, notifications *NotificationService) *DiagnosticService {
+	return &DiagnosticService{repo: repo, companies: companies, ai: ai, aiUsage: aiUsage, pricing: pricing, notifications: notifications}
 }
 
 func (s *DiagnosticService) recordAIUsage(ctx context.Context, userID, serviceType, source string, usage *aiclient.AIUsage, demo bool) {
@@ -251,6 +252,10 @@ func (s *DiagnosticService) Complete(ctx context.Context, userID, id string) (*m
 	if err := s.repo.Complete(ctx, id, mustMarshal(result), taskDraftRaw, source); err != nil {
 		return nil, err
 	}
+	s.notifications.NotifyBestEffort(ctx, userID, "diagnostic",
+		"Диагностика завершена",
+		"ИИ сформировал отчёт по диагностике и черновик технического задания — откройте раздел «Диагностика».",
+		"/diagnostics")
 	return s.repo.GetByID(ctx, id)
 }
 
