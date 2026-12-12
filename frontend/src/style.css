@@ -118,3 +118,5 @@ html{-webkit-font-smoothing:antialiased}
 .notif-item p { margin: 2px 0; font-size: 13px; }
 .notif-item small { color: #888; }
 .junior-badge { display: inline-block; padding: 2px 10px; border-radius: 999px; background: #fff3cd; color: #8a6d00; font-size: 12px; font-weight: 600; }
+.chat-missing { display: block; font-size: 10px; color: #8495a4; margin-top: 3px; }
+.chat-finish-link { display: block; margin: 8px auto 0; font-size: 12px; }

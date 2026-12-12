@@ -132,11 +132,15 @@ def internal_diagnostic_message(request: InternalDiagnosticRequest):
     payload = _extract_json(raw) or {}
 
     question = payload.get("question") or payload.get("next_question") or ""
-    if not question:
+    ready = bool(payload.get("ready") or payload.get("is_ready_to_complete"))
+
+    if ready:
+        # Диагностика завершена: не возвращаем пользователю JSON/сырой текст модели.
+        question = question or "Спасибо! Информации достаточно — формирую отчёт диагностики."
+    elif not question:
         # LLM вернула не JSON — считаем весь текст вопросом.
         question = raw.strip() if isinstance(raw, str) else ""
 
-    ready = bool(payload.get("ready") or payload.get("is_ready_to_complete"))
     missing = payload.get("missing") or payload.get("missing_information") or []
     if not isinstance(missing, list):
         missing = [str(missing)]

@@ -397,7 +397,14 @@ export const platformApi = {
   createDiagnostic: (data: ApiPayload) =>
     apiRequest<ApiDiagnostic>('/diagnostics', { method: 'POST', body: json(data) }),
   sendDiagnosticMessage: (id: string, content: string) =>
-    apiRequest<{ content: string; sender_type: string }>(`/diagnostics/${id}/messages`, {
+    apiRequest<{
+      id: string
+      diagnostic_id: string
+      sender_type: string
+      content: string
+      metadata?: { missing?: string[]; ready?: boolean; demo?: boolean; source?: string }
+      created_at: string
+    }>(`/diagnostics/${id}/messages`, {
       method: 'POST',
       body: json({ content }),
     }),

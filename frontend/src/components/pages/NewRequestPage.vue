@@ -96,7 +96,8 @@ onMounted(async () => {
 <strong>{{ selectedChat ? selectedChat.title : 'Помощник VECTOR' }}</strong>
 <small>{{ selectedChat ? `Опубликовано ${chatDate(selectedChat.startedAt)}` : 'Помогает сформулировать задачу' }}</small>
 </div>
-<span v-if="!selectedChat" class="chat-progress">{{ Math.min(chatStage, diagnosticQuestions.length) }} / {{ diagnosticQuestions.length }}</span>
+<span v-if="!selectedChat" class="chat-progress">Вопросов: {{ chatStage }}</span>
+<small v-if="!selectedChat && platform.chatMissing.length" class="chat-missing">Уточнить: {{ platform.chatMissing.join(' · ') }}</small>
 </div>
           <div ref="chatLog" class="conversation" aria-live="polite">
 <div v-for="(message, index) in chatMessages" :key="index" class="chat-message" :class="message.from">
@@ -133,7 +134,7 @@ onMounted(async () => {
 </div>
 </div>
 </div>
-          <form v-if="!selectedChat && !chatComplete && chatStage < diagnosticQuestions.length" class="chat-composer" @submit.prevent="sendChat">
+          <form v-if="!selectedChat && !chatComplete && chatStage < platform.chatLimit" class="chat-composer" @submit.prevent="sendChat">
 <div class="chat-input-wrap">
 <label class="sr-only" for="request-chat-answer">Ваш ответ</label>
 <textarea id="request-chat-answer" v-model="chatInput" rows="2" :disabled="platform.chatBusy" placeholder="Напишите ответ своими словами" @keydown.enter.exact.prevent="sendChat">
@@ -145,6 +146,7 @@ onMounted(async () => {
 <span>Отправить</span>
 </button>
 </form>
+          <button v-if="!selectedChat && !chatComplete && chatStage < platform.chatLimit" class="text-button chat-finish-link" type="button" :disabled="platform.chatBusy" @click="platform.retryFinishDiagnostic">Достаточно данных — завершить</button>
           <button v-else-if="!selectedChat && !chatComplete" class="button primary" type="button" :disabled="platform.chatBusy" @click="platform.retryFinishDiagnostic">Завершить диагностику <AppIcon name="arrow" :size="17" />
 </button>
           <div v-else-if="selectedChat" class="chat-finished">
@@ -158,7 +160,7 @@ onMounted(async () => {
 <h2>История запросов</h2>
 <button class="chat-history-item" :class="{ active: !selectedChat }" type="button" @click="openChat(null)">
 <strong>Новый запрос</strong>
-<small>{{ chatStage ? `В работе · ${chatStage} из ${diagnosticQuestions.length}` : 'Начните с описания проблемы' }}</small>
+<small>{{ chatStage ? `В работе · ${chatStage} вопросов отвечено` : 'Начните с описания проблемы' }}</small>
 </button>
 <button v-for="session in workspace.chatHistory" :key="session.id" class="chat-history-item" :class="{ active: selectedChatId === session.id }" type="button" @click="openChat(session.id)">
 <strong>{{ session.title }}</strong>

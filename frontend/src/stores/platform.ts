@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, reactive, ref } from 'vue'
 import { router } from '../router'
-import { diagnosticQuestions, inferRequest } from '../services/diagnostic'
+import { inferRequest } from '../services/diagnostic'
 import {
   ApiError,
   platformApi,
@@ -117,6 +117,8 @@ export const usePlatformStore = defineStore('platform', () => {
   const diagSource = ref('')
   const draft = reactive({ title: '', category: 'Клиентский сервис', problem: '', process: '', outcome: '', budget: '', timeline: '', isMicrotask: false })
   const chatBusy = ref(false)
+  const chatMissing = ref<string[]>([])
+  const chatLimit = 12
 
   const isDeveloper = computed(() => workspace.profile.role === 'developer')
   const isAdmin = computed(() => workspace.backendRole === 'admin')
@@ -353,7 +355,7 @@ export const usePlatformStore = defineStore('platform', () => {
   }
 
   async function sendChat(answer: string) {
-    if (!answer || chatBusy.value || workspace.diagnosticCompleted || workspace.chatAnswers.length >= diagnosticQuestions.length) return
+    if (!answer || chatBusy.value || workspace.diagnosticCompleted || workspace.chatAnswers.length >= chatLimit) return
     chatBusy.value = true
     error.value = ''
     try {
@@ -375,8 +377,9 @@ export const usePlatformStore = defineStore('platform', () => {
       workspace.chatAnswers.push(answer)
       workspace.chatAnswerTimes.push(new Date().toISOString())
       workspace.chatAssistantMessages.push(response.content)
+      chatMissing.value = Array.isArray(response.metadata?.missing) ? response.metadata.missing : []
       syncDraftFromChat()
-      if (workspace.chatAnswers.length >= diagnosticQuestions.length) await finishDiagnostic()
+      if (response.metadata?.ready === true || workspace.chatAnswers.length >= chatLimit) await finishDiagnostic()
     } catch (err) {
       error.value = err instanceof ApiError
         ? err.message
@@ -507,6 +510,7 @@ export const usePlatformStore = defineStore('platform', () => {
       diagResult.value = null
       diagSource.value = ''
       requiredSkills.value = []
+      chatMissing.value = []
       await loadWorkspace()
       router.push(`/request/${published.id}`)
     } catch (err) {
@@ -802,9 +806,32 @@ export const usePlatformStore = defineStore('platform', () => {
     }
   }
 
-  function resumeDiagnostic(item: ApiDiagnostic) {
+  async function resumeDiagnostic(item: ApiDiagnostic) {
     workspace.diagnosticId = item.id
     workspace.diagnosticCompleted = item.status === 'COMPLETED'
+    chatMissing.value = []
+    if (item.status === 'IN_PROGRESS') {
+      try {
+        const detail = await platformApi.getDiagnostic(item.id)
+        const answers: string[] = []
+        const times: string[] = []
+        const replies: string[] = []
+        for (const message of detail.messages) {
+          if (message.sender_type === 'user') {
+            answers.push(message.content)
+            times.push(message.created_at)
+          } else if (message.sender_type === 'assistant') {
+            replies.push(message.content)
+          }
+        }
+        workspace.chatAnswers = answers
+        workspace.chatAnswerTimes = times
+        workspace.chatAssistantMessages = replies
+        if (detail.messages[0]?.created_at) workspace.chatStartedAt = detail.messages[0].created_at
+      } catch {
+        // Если историю не удалось загрузить — диалог начнётся с чистого листа.
+      }
+    }
     router.push('/new-request')
   }
 
@@ -932,6 +959,8 @@ export const usePlatformStore = defineStore('platform', () => {
     diagSource,
     draft,
     chatBusy,
+    chatMissing,
+    chatLimit,
     loadWorkspace,
     refreshMe,
     loadSpecialistsDirectory,
