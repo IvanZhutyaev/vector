@@ -10,6 +10,9 @@ type Company struct {
 	Description  string     `json:"description,omitempty" db:"description"`
 	EmployeeCount int        `json:"employee_count,omitempty" db:"employee_count"`
 	Website      string     `json:"website,omitempty" db:"website"`
+	Inn               string     `json:"inn,omitempty" db:"inn"`
+	VerificationStatus string    `json:"verification_status" db:"verification_status"`
+	VerificationNote   string     `json:"verification_note,omitempty" db:"verification_note"`
 	CreatedAt    time.Time  `json:"created_at" db:"created_at"`
 	UpdatedAt    time.Time  `json:"updated_at" db:"updated_at"`
 }

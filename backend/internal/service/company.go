@@ -8,6 +8,8 @@ import (
 	"github.com/IvanZhutyaev/vector/backend/internal/repository"
 )
 
+var ErrCompanyInvalid = errors.New("invalid company data")
+
 type CompanyService struct {
 	repo *repository.CompanyRepository
 }
@@ -16,14 +18,24 @@ func NewCompanyService(repo *repository.CompanyRepository) *CompanyService {
 	return &CompanyService{repo: repo}
 }
 
-func (s *CompanyService) Create(ctx context.Context, ownerID, name, industry, description string, employeeCount int, website string) (*model.Company, error) {
+func (s *CompanyService) Create(ctx context.Context, ownerID, name, industry, description string, employeeCount int, website, inn string) (*model.Company, error) {
+	inn = NormalizeINN(inn)
+	status := "unverified"
+	if inn != "" {
+		if !ValidateINN(inn) {
+			return nil, ErrCompanyInvalid
+		}
+		status = "pending"
+	}
 	c := &model.Company{
-		OwnerID:      ownerID,
-		Name:         name,
-		Industry:     industry,
-		Description:  description,
-		EmployeeCount: employeeCount,
-		Website:      website,
+		OwnerID:            ownerID,
+		Name:               name,
+		Industry:           industry,
+		Description:        description,
+		EmployeeCount:      employeeCount,
+		Website:            website,
+		Inn:                inn,
+		VerificationStatus: status,
 	}
 	if err := s.repo.Create(ctx, c); err != nil {
 		return nil, err
@@ -48,6 +60,22 @@ func (s *CompanyService) Update(ctx context.Context, id string, c *model.Company
 		return errors.New("forbidden: not your company")
 	}
 	c.ID = id
+	c.Inn = NormalizeINN(c.Inn)
+	if c.Inn != "" && !ValidateINN(c.Inn) {
+		return ErrCompanyInvalid
+	}
+	switch {
+	case c.Inn == "":
+		c.VerificationStatus = "unverified"
+		c.VerificationNote = ""
+	case c.Inn == existing.Inn && existing.VerificationStatus == "verified":
+		// ИНН не менялся и компания уже подтверждена — статус сохраняем.
+		c.VerificationStatus = "verified"
+		c.VerificationNote = existing.VerificationNote
+	default:
+		c.VerificationStatus = "pending"
+		c.VerificationNote = ""
+	}
 	return s.repo.Update(ctx, c)
 }
 

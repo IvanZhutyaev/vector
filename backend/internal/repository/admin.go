@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/IvanZhutyaev/vector/backend/internal/model"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -150,7 +151,8 @@ func (r *AdminRepository) SetUserStatus(ctx context.Context, userID, status stri
 
 func (r *AdminRepository) SetExecutorVerification(ctx context.Context, userID, status string) error {
 	command, err := r.db.Exec(ctx, `
-		UPDATE executor_profiles SET verification_status = $2, updated_at = NOW()
+		UPDATE executor_profiles
+		SET verification_status = $2, legal_verification_status = $2, updated_at = NOW()
 		WHERE user_id = $1
 	`, userID, status)
 	if err != nil {
@@ -160,6 +162,73 @@ func (r *AdminRepository) SetExecutorVerification(ctx context.Context, userID, s
 		return ErrExecutorNotFound
 	}
 	return nil
+}
+
+func (r *AdminRepository) ListPendingExecutors(ctx context.Context) ([]model.AdminVerificationExecutor, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT u.id, u.email,
+		       TRIM(BOTH ' ' FROM CONCAT_WS(' ', u.first_name, u.last_name)),
+		       COALESCE(ep.legal_form, ''), ep.verification_status, ep.legal_verification_status,
+		       COALESCE(ep.inn, ''), COALESCE(ep.portfolio_url, ''), ep.updated_at
+		FROM executor_profiles ep
+		JOIN users u ON u.id = ep.user_id
+		WHERE ep.verification_status = 'pending' OR ep.legal_verification_status = 'pending'
+		ORDER BY ep.updated_at ASC
+	`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := make([]model.AdminVerificationExecutor, 0)
+	for rows.Next() {
+		var item model.AdminVerificationExecutor
+		if err := rows.Scan(&item.UserID, &item.Email, &item.Name, &item.LegalForm,
+			&item.VerificationStatus, &item.LegalVerifyStatus, &item.Inn, &item.PortfolioURL, &item.SubmittedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	return items, rows.Err()
+}
+
+func (r *AdminRepository) ListPendingCompanies(ctx context.Context) ([]model.AdminVerificationCompany, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT c.id, c.name, u.email, COALESCE(c.inn, ''), c.created_at
+		FROM companies c
+		JOIN users u ON u.id = c.owner_id
+		WHERE c.verification_status = 'pending'
+		ORDER BY c.created_at ASC
+	`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := make([]model.AdminVerificationCompany, 0)
+	for rows.Next() {
+		var item model.AdminVerificationCompany
+		if err := rows.Scan(&item.ID, &item.Name, &item.OwnerEmail, &item.Inn, &item.CreatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	return items, rows.Err()
+}
+
+func (r *AdminRepository) SetCompanyVerification(ctx context.Context, companyID, status, note string) (string, error) {
+	var ownerID string
+	err := r.db.QueryRow(ctx, `
+		UPDATE companies
+		SET verification_status = $2, verification_note = NULLIF($3, ''), updated_at = NOW()
+		WHERE id = $1
+		RETURNING owner_id
+	`, companyID, status, note).Scan(&ownerID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrCompanyNotFound
+	}
+	if err != nil {
+		return "", err
+	}
+	return ownerID, nil
 }
 
 var ErrAdminForbidden = errors.New("admin role is required")

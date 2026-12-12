@@ -217,7 +217,9 @@ func (h *ExecutorHandler) Verification(w http.ResponseWriter, r *http.Request) {
 }
 
 type submitVerificationRequest struct {
-	LegalForm string `json:"legal_form,omitempty"`
+	LegalForm    string `json:"legal_form,omitempty"`
+	Inn          string `json:"inn,omitempty"`
+	PortfolioURL string `json:"portfolio_url,omitempty"`
 }
 
 func (h *ExecutorHandler) SubmitVerification(w http.ResponseWriter, r *http.Request) {
@@ -227,7 +229,7 @@ func (h *ExecutorHandler) SubmitVerification(w http.ResponseWriter, r *http.Requ
 		writeError(w, http.StatusBadRequest, "INVALID_REQUEST", err.Error(), nil)
 		return
 	}
-	p, err := h.executorService.SubmitVerification(r.Context(), userID, req.LegalForm)
+	p, err := h.executorService.SubmitVerification(r.Context(), userID, req.LegalForm, req.Inn, req.PortfolioURL)
 	if err != nil {
 		if errors.Is(err, service.ErrExecutorNotFound) {
 			writeError(w, http.StatusNotFound, "NOT_FOUND", err.Error(), nil)

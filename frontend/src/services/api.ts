@@ -137,6 +137,8 @@ export type ApiExecutorProfile = {
   mentor_name?: string
   verification_status?: string
   confirmed_pilot_count?: number
+  inn?: string
+  portfolio_url?: string
   trust_score?: number | null
   trust_rating?: ApiTrustScore
 }
@@ -233,6 +235,28 @@ export type ApiAdminUser = {
   role: string
   status: string
   created_at: string
+}
+export type ApiAdminVerificationExecutor = {
+  user_id: string
+  email: string
+  name?: string
+  legal_form?: string
+  verification_status: string
+  legal_verification_status: string
+  inn?: string
+  portfolio_url?: string
+  submitted_at: string
+}
+export type ApiAdminVerificationCompany = {
+  id: string
+  name: string
+  owner_email: string
+  inn?: string
+  created_at: string
+}
+export type ApiAdminVerificationQueue = {
+  executors: ApiAdminVerificationExecutor[]
+  companies: ApiAdminVerificationCompany[]
 }
 export type ApiAdminTask = {
   id: string
@@ -494,10 +518,10 @@ export const platformApi = {
     apiRequest<{ executor_id: string; verification_status: string; legal_form?: string; legal_verification_status: string }>(
       `/executors/${profileId}/verification`,
     ),
-  submitExecutorVerification: (legalForm?: string) =>
+  submitExecutorVerification: (legalForm?: string, inn?: string, portfolioUrl?: string) =>
     apiRequest<ApiExecutorProfile>('/executors/me/verification', {
       method: 'POST',
-      body: json({ legal_form: legalForm || '' }),
+      body: json({ legal_form: legalForm || '', inn: inn || '', portfolio_url: portfolioUrl || '' }),
     }),
   getExecutorTrustScore: (profileId: string) => apiRequest<ApiTrustScore>(`/executors/${profileId}/trust-score`),
   getExecutorTrustDetails: (profileId: string) =>
@@ -538,6 +562,12 @@ export const platformApi = {
     apiRequest<{ moderated: boolean }>(`/admin/users/${userId}/moderate`, {
       method: 'POST',
       body: json({ action }),
+    }),
+  adminVerifications: () => apiRequest<ApiAdminVerificationQueue>('/admin/verifications'),
+  moderateCompanyVerification: (companyId: string, action: 'verify' | 'reject', note?: string) =>
+    apiRequest<{ moderated: boolean }>(`/admin/companies/${companyId}/verification`, {
+      method: 'POST',
+      body: json({ action, note: note || '' }),
     }),
   listMyMatches: () =>
     apiRequest<Array<{ match: ApiMatch; task: { id: string; title: string; industry: string } }>>(

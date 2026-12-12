@@ -35,10 +35,11 @@ func (r *ExecutorRepository) GetByID(ctx context.Context, id string) (*model.Exe
 		SELECT ep.id, ep.user_id, ep.headline, ep.description, ep.experience_years, ep.specialization,
 		       ep.hourly_rate, ep.availability, ep.trust_score, ep.verification_status, ep.legal_form,
 		       ep.legal_verification_status, ep.level, ep.mentor_id,
+		       COALESCE(ep.inn, '') AS inn, COALESCE(ep.portfolio_url, '') AS portfolio_url,
 		       (SELECT COUNT(*) FROM trust_events te WHERE te.executor_id = ep.id),
 		       ep.created_at, ep.updated_at
 		FROM executor_profiles ep WHERE ep.id = $1
-	`, id).Scan(&p.ID, &p.UserID, &p.Headline, &p.Description, &p.ExperienceYears, &p.Specialization, &p.HourlyRate, &p.Availability, &p.StoredTrustScore, &p.VerificationStatus, &p.LegalForm, &p.LegalVerificationStatus, &p.Level, &p.MentorID, &p.ConfirmedPilotCount, &p.CreatedAt, &p.UpdatedAt)
+	`, id).Scan(&p.ID, &p.UserID, &p.Headline, &p.Description, &p.ExperienceYears, &p.Specialization, &p.HourlyRate, &p.Availability, &p.StoredTrustScore, &p.VerificationStatus, &p.LegalForm, &p.LegalVerificationStatus, &p.Level, &p.MentorID, &p.Inn, &p.PortfolioURL, &p.ConfirmedPilotCount, &p.CreatedAt, &p.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrExecutorNotFound
 	}
@@ -54,10 +55,11 @@ func (r *ExecutorRepository) GetByUserID(ctx context.Context, userID string) (*m
 		SELECT ep.id, ep.user_id, ep.headline, ep.description, ep.experience_years, ep.specialization,
 		       ep.hourly_rate, ep.availability, ep.trust_score, ep.verification_status, ep.legal_form,
 		       ep.legal_verification_status, ep.level, ep.mentor_id,
+		       COALESCE(ep.inn, '') AS inn, COALESCE(ep.portfolio_url, '') AS portfolio_url,
 		       (SELECT COUNT(*) FROM trust_events te WHERE te.executor_id = ep.id),
 		       ep.created_at, ep.updated_at
 		FROM executor_profiles ep WHERE ep.user_id = $1
-	`, userID).Scan(&p.ID, &p.UserID, &p.Headline, &p.Description, &p.ExperienceYears, &p.Specialization, &p.HourlyRate, &p.Availability, &p.StoredTrustScore, &p.VerificationStatus, &p.LegalForm, &p.LegalVerificationStatus, &p.Level, &p.MentorID, &p.ConfirmedPilotCount, &p.CreatedAt, &p.UpdatedAt)
+	`, userID).Scan(&p.ID, &p.UserID, &p.Headline, &p.Description, &p.ExperienceYears, &p.Specialization, &p.HourlyRate, &p.Availability, &p.StoredTrustScore, &p.VerificationStatus, &p.LegalForm, &p.LegalVerificationStatus, &p.Level, &p.MentorID, &p.Inn, &p.PortfolioURL, &p.ConfirmedPilotCount, &p.CreatedAt, &p.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrExecutorNotFound
 	}
@@ -81,6 +83,7 @@ func (r *ExecutorRepository) List(ctx context.Context, limit, offset int) ([]*mo
 		SELECT ep.id, ep.user_id, ep.headline, ep.description, ep.experience_years, ep.specialization,
 		       ep.hourly_rate, ep.availability, ep.trust_score, ep.verification_status, ep.legal_form,
 		       ep.legal_verification_status, ep.level, ep.mentor_id,
+		       COALESCE(ep.inn, '') AS inn, COALESCE(ep.portfolio_url, '') AS portfolio_url,
 		       (SELECT COUNT(*) FROM trust_events te WHERE te.executor_id = ep.id),
 		       ep.created_at, ep.updated_at
 		FROM executor_profiles ep ORDER BY ep.created_at DESC LIMIT $1 OFFSET $2
@@ -93,7 +96,7 @@ func (r *ExecutorRepository) List(ctx context.Context, limit, offset int) ([]*mo
 	var result []*model.ExecutorProfile
 	for rows.Next() {
 		p := &model.ExecutorProfile{}
-		if err := rows.Scan(&p.ID, &p.UserID, &p.Headline, &p.Description, &p.ExperienceYears, &p.Specialization, &p.HourlyRate, &p.Availability, &p.StoredTrustScore, &p.VerificationStatus, &p.LegalForm, &p.LegalVerificationStatus, &p.Level, &p.MentorID, &p.ConfirmedPilotCount, &p.CreatedAt, &p.UpdatedAt); err != nil {
+		if err := rows.Scan(&p.ID, &p.UserID, &p.Headline, &p.Description, &p.ExperienceYears, &p.Specialization, &p.HourlyRate, &p.Availability, &p.StoredTrustScore, &p.VerificationStatus, &p.LegalForm, &p.LegalVerificationStatus, &p.Level, &p.MentorID, &p.Inn, &p.PortfolioURL, &p.ConfirmedPilotCount, &p.CreatedAt, &p.UpdatedAt); err != nil {
 			return nil, err
 		}
 		result = append(result, p)
@@ -167,15 +170,17 @@ func (r *ExecutorRepository) GetTrustSummaryByProfileID(ctx context.Context, pro
 	return summary, nil
 }
 
-func (r *ExecutorRepository) SubmitVerification(ctx context.Context, userID string, legalForm *string) error {
+func (r *ExecutorRepository) SubmitVerification(ctx context.Context, userID string, legalForm, inn, portfolioURL *string) error {
 	command, err := r.db.Exec(ctx, `
 		UPDATE executor_profiles
 		SET verification_status = 'pending',
 		    legal_verification_status = 'pending',
 		    legal_form = COALESCE($2, legal_form),
+		    inn = COALESCE($3, inn),
+		    portfolio_url = COALESCE($4, portfolio_url),
 		    updated_at = NOW()
 		WHERE user_id = $1
-	`, userID, legalForm)
+	`, userID, legalForm, inn, portfolioURL)
 	if err != nil {
 		return err
 	}

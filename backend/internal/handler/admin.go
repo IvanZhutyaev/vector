@@ -116,11 +116,37 @@ func (h *AdminHandler) Moderate(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"success": true, "data": map[string]any{"moderated": true}, "error": nil})
 }
 
+func (h *AdminHandler) ListVerifications(w http.ResponseWriter, r *http.Request) {
+	queue, err := h.service.ListVerifications(r.Context(), h.userID(r))
+	if err != nil {
+		h.writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"success": true, "data": queue, "error": nil})
+}
+
+func (h *AdminHandler) ModerateCompany(w http.ResponseWriter, r *http.Request) {
+	var input struct {
+		Action string `json:"action"`
+		Note   string `json:"note,omitempty"`
+	}
+	if err := decodeEvidenceJSON(w, r, &input); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_REQUEST", err.Error(), nil)
+		return
+	}
+	err := h.service.ModerateCompany(r.Context(), h.userID(r), r.PathValue("id"), input.Action, input.Note)
+	if err != nil {
+		h.writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"success": true, "data": map[string]any{"moderated": true}, "error": nil})
+}
+
 func (h *AdminHandler) writeError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, repository.ErrAdminForbidden), errors.Is(err, service.ErrAdminForbidden):
 		writeError(w, http.StatusForbidden, "FORBIDDEN", err.Error(), nil)
-	case errors.Is(err, repository.ErrUserNotFound), errors.Is(err, repository.ErrExecutorNotFound):
+	case errors.Is(err, repository.ErrUserNotFound), errors.Is(err, repository.ErrExecutorNotFound), errors.Is(err, repository.ErrCompanyNotFound):
 		writeError(w, http.StatusNotFound, "NOT_FOUND", err.Error(), nil)
 	default:
 		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error(), nil)

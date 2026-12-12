@@ -9,6 +9,7 @@ import {
   type ApiAdminStats,
   type ApiAdminTask,
   type ApiAdminUser,
+  type ApiAdminVerificationQueue,
   type ApiDiagnostic,
   type ApiExecutorProfile,
   type ApiKPI,
@@ -113,14 +114,18 @@ export const usePlatformStore = defineStore('platform', () => {
   const mentorPilots = ref<ApiMentorPilot[]>([])
   const projectForm = reactive({ title: '', description: '', technologies: '', industry: '' })
   const legalFormSel = ref('')
+  const verificationInn = ref('')
+  const verificationPortfolio = ref('')
   const diagnosticsList = ref<ApiDiagnostic[]>([])
   const diagnosticDetail = ref<{ diagnostic: ApiDiagnostic; messages: Array<{ id: string; sender_type: string; content: string; created_at: string }> } | null>(null)
   const adminStats = ref<ApiAdminStats | null>(null)
+  const companyVerification = ref<{ inn: string; verification_status: string; verification_note: string } | null>(null)
   const adminUsers = ref<ApiPaged<ApiAdminUser> | null>(null)
   const adminTasks = ref<ApiPaged<ApiAdminTask> | null>(null)
   const adminPilots = ref<ApiPaged<ApiAdminPilot> | null>(null)
-  const adminTab = ref<'users' | 'tasks' | 'pilots' | 'ai'>('users')
+  const adminTab = ref<'users' | 'tasks' | 'pilots' | 'ai' | 'verification'>('users')
   const adminAI = ref<AdminAIUsage | null>(null)
+  const adminVerifications = ref<ApiAdminVerificationQueue | null>(null)
   const executorDetail = ref<ApiExecutorProfile | null>(null)
   const mentorOptions = ref<ApiExecutorProfile[]>([])
   const matchExplanations = ref<Record<string, { text: string; demo: boolean }>>({})
@@ -721,6 +726,8 @@ export const usePlatformStore = defineStore('platform', () => {
       const profile = await platformApi.getMyExecutorProfile()
       if (profile.id && !workspace.executorProfileId) workspace.executorProfileId = String(profile.id)
       if (profile.legal_form && !legalFormSel.value) legalFormSel.value = profile.legal_form
+      if (profile.inn) verificationInn.value = profile.inn
+      if (profile.portfolio_url) verificationPortfolio.value = profile.portfolio_url
     } catch {
       // Профиль исполнителя может отсутствовать у части аккаунтов.
     }
@@ -800,7 +807,11 @@ export const usePlatformStore = defineStore('platform', () => {
   async function submitVerification() {
     error.value = ''
     try {
-      await platformApi.submitExecutorVerification(legalFormSel.value || undefined)
+      await platformApi.submitExecutorVerification(
+        legalFormSel.value || undefined,
+        verificationInn.value || undefined,
+        verificationPortfolio.value || undefined,
+      )
       if (workspace.executorProfileId) await loadExecutor(workspace.executorProfileId)
       workspace.notify('Профиль отправлен на верификацию')
     } catch (err) {
@@ -856,18 +867,20 @@ export const usePlatformStore = defineStore('platform', () => {
   async function loadAdmin() {
     if (workspace.backendRole !== 'admin') return
     try {
-      const [stats, users, tasks, pilots, aiUsage] = await Promise.all([
+      const [stats, users, tasks, pilots, aiUsage, verifications] = await Promise.all([
         platformApi.adminStats(),
         platformApi.adminUsers({ limit: 50 }),
         platformApi.adminTasks(50),
         platformApi.adminPilots(50),
         platformApi.adminAIUsage(30, 50),
+        platformApi.adminVerifications(),
       ])
       adminStats.value = stats
       adminUsers.value = users
       adminTasks.value = tasks
       adminPilots.value = pilots
       adminAI.value = aiUsage
+      adminVerifications.value = verifications
     } catch (err) {
       error.value = errorMessage(err, 'Нет доступа к панели администратора.')
     }
@@ -879,6 +892,17 @@ export const usePlatformStore = defineStore('platform', () => {
       await platformApi.moderateUser(userId, action)
       await loadAdmin()
       workspace.notify('Действие применено')
+    } catch (err) {
+      error.value = errorMessage(err, 'Не удалось выполнить действие.')
+    }
+  }
+
+  async function moderateCompany(companyId: string, action: 'verify' | 'reject') {
+    error.value = ''
+    try {
+      await platformApi.moderateCompanyVerification(companyId, action)
+      await loadAdmin()
+      workspace.notify('Решение по верификации применено')
     } catch (err) {
       error.value = errorMessage(err, 'Не удалось выполнить действие.')
     }
@@ -906,6 +930,24 @@ export const usePlatformStore = defineStore('platform', () => {
     }
   }
 
+  async function loadCompanyVerification() {
+    if (!workspace.companyId) {
+      companyVerification.value = null
+      return
+    }
+    try {
+      const company = (await platformApi.getCompany(workspace.companyId)) as Record<string, unknown>
+      companyVerification.value = {
+        inn: String(company.inn || ''),
+        verification_status: String(company.verification_status || 'unverified'),
+        verification_note: String(company.verification_note || ''),
+      }
+      if (company.inn && !workspace.profile.inn) workspace.profile.inn = String(company.inn)
+    } catch {
+      companyVerification.value = null
+    }
+  }
+
   async function saveProfile() {
     error.value = ''
     try {
@@ -925,7 +967,9 @@ export const usePlatformStore = defineStore('platform', () => {
           name: workspace.profile.company,
           industry: workspace.profile.industry,
           description: workspace.profile.description,
+          inn: workspace.profile.inn || '',
         })
+        await loadCompanyVerification()
       }
       workspace.notify('Профиль сохранён')
     } catch (err) {
@@ -961,6 +1005,8 @@ export const usePlatformStore = defineStore('platform', () => {
     mentorPilots,
     projectForm,
     legalFormSel,
+    verificationInn,
+    verificationPortfolio,
     diagnosticsList,
     diagnosticDetail,
     adminStats,
@@ -969,11 +1015,15 @@ export const usePlatformStore = defineStore('platform', () => {
     adminPilots,
     adminTab,
     adminAI,
+    adminVerifications,
+    moderateCompany,
     executorDetail,
     mentorOptions,
     matchExplanations,
     explainingMatch,
     customerReliability,
+    companyVerification,
+    loadCompanyVerification,
     diagResult,
     diagSource,
     draft,

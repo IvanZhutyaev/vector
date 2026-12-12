@@ -1350,6 +1350,61 @@ paths:
                 $ref: "#/components/schemas/AdminPilotListEnvelope"
         "403":
           description: Требуется роль admin
+  /api/v1/admin/verifications:
+    get:
+      operationId: listAdminVerifications
+      summary: Очередь верификации
+      description: Заявки исполнителей (verification_status/legal_verification_status = pending) и компаний (verification_status = pending).
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Очередь верификации
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/AdminVerificationQueue"
+        "403":
+          description: Требуется роль admin
+  /api/v1/admin/companies/{id}/verification:
+    post:
+      operationId: moderateCompanyVerification
+      summary: Решение по верификации компании
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action:
+                  type: string
+                  enum: [verify, reject]
+                note:
+                  type: string
+                  maxLength: 1000
+      responses:
+        "200":
+          description: Решение применено, владельцу отправлено уведомление
+        "400":
+          description: Недопустимое действие
+        "403":
+          description: Требуется роль admin
+        "404":
+          description: Компания не найдена
   /api/v1/admin/users/{id}/moderate:
     post:
       operationId: moderateUser
@@ -1649,6 +1704,10 @@ components:
           type: integer
         website:
           type: string
+        inn:
+          type: string
+          description: ИНН компании (10 или 12 цифр, контрольная сумма ФНС). При валидном ИНН компания уходит на модерацию (verification_status=pending).
+          pattern: '^\d{10}$|^\d{12}$'
     UpdateCompanyRequest:
       type: object
       properties:
@@ -1662,6 +1721,10 @@ components:
           type: integer
         website:
           type: string
+        inn:
+          type: string
+          description: ИНН компании (10 или 12 цифр). Изменение ИНН повторно отправляет компанию на модерацию; пустое значение сохраняет текущий ИНН.
+          pattern: '^\d{10}$|^\d{12}$'
     CreateExecutorProfileRequest:
       type: object
       properties:
@@ -2432,6 +2495,14 @@ components:
       properties:
         legal_form:
           $ref: "#/components/schemas/LegalForm"
+        inn:
+          type: string
+          description: ИНН исполнителя (12 цифр для самозанятого/ИП, контрольная сумма ФНС).
+          pattern: '^\d{10}$|^\d{12}$'
+        portfolio_url:
+          type: string
+          maxLength: 500
+          description: Ссылка на портфолио для модератора.
     UpdateMeRequest:
       type: object
       minProperties: 1
@@ -2571,6 +2642,33 @@ components:
           allOf:
             - $ref: "#/components/schemas/APIError"
           nullable: true
+    AdminVerificationQueue:
+      type: object
+      properties:
+        executors:
+          type: array
+          items:
+            type: object
+            properties:
+              user_id: { type: string, format: uuid }
+              email: { type: string }
+              name: { type: string }
+              legal_form: { type: string }
+              verification_status: { type: string }
+              legal_verification_status: { type: string }
+              inn: { type: string }
+              portfolio_url: { type: string }
+              submitted_at: { type: string, format: date-time }
+        companies:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+              owner_email: { type: string }
+              inn: { type: string }
+              created_at: { type: string, format: date-time }
     ModerateUserRequest:
       type: object
       required: [action]

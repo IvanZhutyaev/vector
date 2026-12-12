@@ -3,7 +3,7 @@ import { computed, onMounted } from 'vue'
 import AppIcon from '../AppIcon.vue'
 import { useWorkspaceStore } from '../../stores/workspace'
 import { usePlatformStore } from '../../stores/platform'
-import { money, pilotStatusText, trustCriterionName, trustStatusText } from '../../utils/labels'
+import { money, pilotStatusText, trustCriterionName, trustStatusText, verificationStatusText } from '../../utils/labels'
 
 const workspace = useWorkspaceStore()
 const platform = usePlatformStore()
@@ -27,6 +27,7 @@ onMounted(async () => {
     if (workspace.executorProfileId) await platform.loadExecutor(workspace.executorProfileId)
   } else {
     await platform.loadCustomerReliability()
+    await platform.loadCompanyVerification()
   }
 })
 </script>
@@ -83,6 +84,8 @@ onMounted(async () => {
 </label>
 </div>
 <label>Тип бизнеса <input v-model="workspace.profile.businessType" required />
+</label>
+<label>ИНН компании <small>(для верификации бизнеса — 10 или 12 цифр)</small> <input v-model="workspace.profile.inn" placeholder="Например, 7707083893" inputmode="numeric" />
 </label>
 <label>О компании <textarea v-model="workspace.profile.description" rows="4" required>
 </textarea>
@@ -209,7 +212,7 @@ onMounted(async () => {
 <h2>Юридический статус</h2>
 </div>
 </div>
-<p v-if="platform.executorDetail">Статус: {{ platform.executorDetail.verification_status || 'unverified' }} · правовая форма: {{ platform.executorDetail.legal_form || 'не указана' }} · проверка документов: {{ platform.executorDetail.legal_verification_status || 'unverified' }}</p>
+<p v-if="platform.executorDetail">Статус: {{ verificationStatusText(platform.executorDetail.verification_status) }} · правовая форма: {{ platform.executorDetail.legal_form || 'не указана' }} · проверка документов: {{ verificationStatusText(platform.executorDetail.legal_verification_status) }}</p>
 <div class="field-row">
 <label>Правовая форма <select v-model="platform.legalFormSel">
 <option value="">Не указана</option>
@@ -219,10 +222,25 @@ onMounted(async () => {
 <option value="company">Юридическое лицо</option>
 </select>
 </label>
+<label>ИНН <small>(для самозанятого/ИП — 12 цифр)</small> <input v-model="platform.verificationInn" placeholder="12 цифр" inputmode="numeric" />
+</label>
 </div>
+<label>Ссылка на портфолио <small>(GitHub, Behance, сайт — помогает модератору)</small> <input v-model="platform.verificationPortfolio" placeholder="https://…" />
+</label>
 <div class="form-actions">
 <button class="button quiet" type="button" @click="platform.submitVerification">Отправить на верификацию</button>
 </div>
+</section>
+<section v-if="!isDeveloper && platform.companyVerification" class="surface content-section">
+<span class="eyebrow">ВЕРИФИКАЦИЯ БИЗНЕСА</span>
+<p>
+Статус: <strong>{{ verificationStatusText(platform.companyVerification.verification_status) }}</strong>
+<template v-if="platform.companyVerification.inn"> · ИНН {{ platform.companyVerification.inn }}</template>
+</p>
+<p v-if="platform.companyVerification.verification_status === 'pending'" class="demo-note">Заявка на проверке: модератор сверит ИНН с данными компании. Подтверждённый бизнес получает значок доверия у исполнителей.</p>
+<p v-if="platform.companyVerification.verification_status === 'verified'" class="demo-note">Компания подтверждена платформой — исполнители видят это в карточке запроса.</p>
+<p v-if="platform.companyVerification.verification_status === 'rejected'" class="demo-note">Заявка отклонена{{ platform.companyVerification.verification_note ? ': ' + platform.companyVerification.verification_note : '' }}. Проверьте ИНН и отправьте повторно.</p>
+<p v-if="platform.companyVerification.verification_status === 'unverified'" class="demo-note">Укажите ИНН и сохраните профиль — заявка уйдёт на проверку модератору.</p>
 </section>
 <section v-if="!isDeveloper && platform.customerReliability" class="surface content-section">
 <span class="eyebrow">НАДЁЖНОСТЬ ЗАКАЗЧИКА</span>

@@ -56,6 +56,31 @@ type AdminStats struct {
 	CommissionCurrency string `json:"commission_currency"`
 }
 
+type AdminVerificationExecutor struct {
+	UserID                 string    `json:"user_id"`
+	Email                  string    `json:"email"`
+	Name                   string    `json:"name"`
+	LegalForm              string    `json:"legal_form,omitempty"`
+	VerificationStatus     string    `json:"verification_status"`
+	LegalVerifyStatus      string    `json:"legal_verification_status"`
+	Inn                    string    `json:"inn,omitempty"`
+	PortfolioURL           string    `json:"portfolio_url,omitempty"`
+	SubmittedAt            time.Time `json:"submitted_at"`
+}
+
+type AdminVerificationCompany struct {
+	ID          string    `json:"id"`
+	Name        string    `json:"name"`
+	OwnerEmail  string    `json:"owner_email"`
+	Inn         string    `json:"inn,omitempty"`
+	CreatedAt   time.Time `json:"created_at"`
+}
+
+type AdminVerificationQueue struct {
+	Executors []AdminVerificationExecutor `json:"executors"`
+	Companies []AdminVerificationCompany  `json:"companies"`
+}
+
 type ModerateUserInput struct {
 	Action string `json:"action"`
 }

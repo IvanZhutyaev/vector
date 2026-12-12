@@ -65,6 +65,7 @@ onMounted(async () => {
 <button :class="{ active: platform.adminTab === 'tasks' }" @click="platform.adminTab = 'tasks'">Задачи</button>
 <button :class="{ active: platform.adminTab === 'pilots' }" @click="platform.adminTab = 'pilots'">Пилоты</button>
 <button :class="{ active: platform.adminTab === 'ai' }" @click="platform.adminTab = 'ai'">AI-расходы</button>
+<button :class="{ active: platform.adminTab === 'verification' }" @click="platform.adminTab = 'verification'">Верификация<template v-if="platform.adminVerifications && (platform.adminVerifications.executors.length + platform.adminVerifications.companies.length)"> ({{ platform.adminVerifications.executors.length + platform.adminVerifications.companies.length }})</template></button>
 </div>
 <template v-if="platform.adminTab === 'users' && platform.adminUsers">
 <div class="proposal-index">
@@ -215,6 +216,52 @@ onMounted(async () => {
 </div>
 </div>
 <p>{{ log.calls }} вызовов · {{ log.total_tokens }} токенов · {{ log.latency_ms }} мс<template v-if="log.estimated_cost != null"> · {{ money(log.estimated_cost, 'RUB') }}</template></p>
+</article>
+</div>
+</template>
+<template v-else-if="platform.adminTab === 'verification' && platform.adminVerifications">
+<h3>Исполнители на верификации</h3>
+<div v-if="!platform.adminVerifications.executors.length" class="surface empty-block"><p>Нет заявок.</p></div>
+<div v-else class="proposal-index">
+<article v-for="item in platform.adminVerifications.executors" :key="item.user_id" class="surface proposal-index-card">
+<div class="proposal-person">
+<span class="person-avatar sage">{{ (item.name || item.email).slice(0, 1).toUpperCase() }}</span>
+<div>
+<strong>{{ item.name || item.email }}</strong>
+<small>{{ item.email }}<template v-if="item.legal_form"> · {{ item.legal_form }}</template></small>
+</div>
+</div>
+<p>
+<template v-if="item.inn">ИНН: {{ item.inn }} · </template>
+<template v-if="item.portfolio_url"><a :href="item.portfolio_url" target="_blank" rel="noopener">портфолио</a> · </template>
+подана: {{ new Date(item.submitted_at).toLocaleDateString('ru-RU') }}
+</p>
+<div class="proposal-index-foot">
+<span class="proposal-actions">
+<button class="button quiet" type="button" @click="platform.moderate(item.user_id, 'verify')">Подтвердить</button>
+<button class="button quiet" type="button" @click="platform.moderate(item.user_id, 'reject')">Отклонить</button>
+</span>
+</div>
+</article>
+</div>
+<h3>Компании на верификации</h3>
+<div v-if="!platform.adminVerifications.companies.length" class="surface empty-block"><p>Нет заявок.</p></div>
+<div v-else class="proposal-index">
+<article v-for="company in platform.adminVerifications.companies" :key="company.id" class="surface proposal-index-card">
+<div class="proposal-person">
+<span class="person-avatar sage">{{ company.name.slice(0, 1).toUpperCase() }}</span>
+<div>
+<strong>{{ company.name }}</strong>
+<small>{{ company.owner_email }}</small>
+</div>
+</div>
+<p><template v-if="company.inn">ИНН: {{ company.inn }} · </template>подана: {{ new Date(company.created_at).toLocaleDateString('ru-RU') }}</p>
+<div class="proposal-index-foot">
+<span class="proposal-actions">
+<button class="button quiet" type="button" @click="platform.moderateCompany(company.id, 'verify')">Подтвердить</button>
+<button class="button quiet" type="button" @click="platform.moderateCompany(company.id, 'reject')">Отклонить</button>
+</span>
+</div>
 </article>
 </div>
 </template>

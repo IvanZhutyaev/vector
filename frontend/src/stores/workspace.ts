@@ -58,6 +58,7 @@ export type Profile = {
   expertise: string
   experience: string
   interests: string
+  inn: string
 }
 export type ChatSession = {
   id: string
@@ -102,6 +103,7 @@ const defaultProfile: Profile = {
   expertise: '',
   experience: '',
   interests: '',
+  inn: '',
 }
 
 function restore(): PersistedState {

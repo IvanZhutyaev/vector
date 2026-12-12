@@ -20,19 +20,21 @@ func NewCompanyHandler(companyService *service.CompanyService) *CompanyHandler {
 }
 
 type createCompanyRequest struct {
-	Name         string `json:"name"`
-	Industry     string `json:"industry"`
-	Description  string `json:"description"`
-	EmployeeCount int   `json:"employee_count"`
-	Website      string `json:"website"`
+	Name          string `json:"name"`
+	Industry      string `json:"industry"`
+	Description   string `json:"description"`
+	EmployeeCount int    `json:"employee_count"`
+	Website       string `json:"website"`
+	Inn           string `json:"inn"`
 }
 
 type updateCompanyRequest struct {
-	Name         string `json:"name,omitempty"`
-	Industry     string `json:"industry,omitempty"`
-	Description  string `json:"description,omitempty"`
-	EmployeeCount int   `json:"employee_count,omitempty"`
-	Website      string `json:"website,omitempty"`
+	Name          string `json:"name,omitempty"`
+	Industry      string `json:"industry,omitempty"`
+	Description   string `json:"description,omitempty"`
+	EmployeeCount int    `json:"employee_count,omitempty"`
+	Website       string `json:"website,omitempty"`
+	Inn           string `json:"inn,omitempty"`
 }
 
 func (h *CompanyHandler) Create(w http.ResponseWriter, r *http.Request) {
@@ -48,8 +50,12 @@ func (h *CompanyHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	c, err := h.companyService.Create(r.Context(), userID, req.Name, req.Industry, req.Description, req.EmployeeCount, req.Website)
+	c, err := h.companyService.Create(r.Context(), userID, req.Name, req.Industry, req.Description, req.EmployeeCount, req.Website, req.Inn)
 	if err != nil {
+		if errors.Is(err, service.ErrCompanyInvalid) {
+			writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "invalid INN: expected 10 or 12 digits with valid checksum", nil)
+			return
+		}
 		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "failed to create company", nil)
 		return
 	}
@@ -63,6 +69,8 @@ func (h *CompanyHandler) Create(w http.ResponseWriter, r *http.Request) {
 			"description":  c.Description,
 			"employee_count": c.EmployeeCount,
 			"website":      c.Website,
+			"inn":          c.Inn,
+			"verification_status": c.VerificationStatus,
 			"created_at":   c.CreatedAt,
 			"updated_at":   c.UpdatedAt,
 		},
@@ -130,6 +138,10 @@ func (h *CompanyHandler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	inn := req.Inn
+	if inn == "" {
+		inn = existing.Inn
+	}
 	c := &model.Company{
 		ID:           id,
 		OwnerID:      existing.OwnerID,
@@ -138,8 +150,13 @@ func (h *CompanyHandler) Update(w http.ResponseWriter, r *http.Request) {
 		Description:  req.Description,
 		EmployeeCount: req.EmployeeCount,
 		Website:      req.Website,
+		Inn:          inn,
 	}
 	if err := h.companyService.Update(r.Context(), id, c); err != nil {
+		if errors.Is(err, service.ErrCompanyInvalid) {
+			writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "invalid INN: expected 10 or 12 digits with valid checksum", nil)
+			return
+		}
 		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
 		return
 	}

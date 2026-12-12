@@ -33,6 +33,15 @@ export function trustStatusText(status?: string) {
   }[status || ''] || status || 'Нет данных'
 }
 
+export function verificationStatusText(status?: string) {
+  return {
+    unverified: 'Не пройдена',
+    pending: 'На проверке',
+    verified: 'Подтверждена',
+    rejected: 'Отклонена',
+  }[status || ''] || status || 'Не пройдена'
+}
+
 export function trustCriterionName(name: string) {
   return {
     confirmed_experience: 'Подтверждённый опыт',

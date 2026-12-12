@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/IvanZhutyaev/vector/backend/internal/model"
@@ -12,13 +13,14 @@ import (
 var ErrAdminForbidden = repository.ErrAdminForbidden
 
 type AdminService struct {
-	users   *repository.UserRepository
-	admin   *repository.AdminRepository
-	aiUsage *repository.AIUsageRepository
+	users          *repository.UserRepository
+	admin          *repository.AdminRepository
+	aiUsage        *repository.AIUsageRepository
+	notifications  *NotificationService
 }
 
-func NewAdminService(users *repository.UserRepository, admin *repository.AdminRepository, aiUsage *repository.AIUsageRepository) *AdminService {
-	return &AdminService{users: users, admin: admin, aiUsage: aiUsage}
+func NewAdminService(users *repository.UserRepository, admin *repository.AdminRepository, aiUsage *repository.AIUsageRepository, notifications *NotificationService) *AdminService {
+	return &AdminService{users: users, admin: admin, aiUsage: aiUsage, notifications: notifications}
 }
 
 func (s *AdminService) requireAdmin(ctx context.Context, userID string) error {
@@ -101,6 +103,51 @@ func (s *AdminService) AIUsage(ctx context.Context, userID string, days, limit i
 	return map[string]any{"stats": stats, "logs": logs, "economics": economics}, nil
 }
 
+func (s *AdminService) ListVerifications(ctx context.Context, userID string) (*model.AdminVerificationQueue, error) {
+	if err := s.requireAdmin(ctx, userID); err != nil {
+		return nil, err
+	}
+	executors, err := s.admin.ListPendingExecutors(ctx)
+	if err != nil {
+		return nil, err
+	}
+	companies, err := s.admin.ListPendingCompanies(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &model.AdminVerificationQueue{Executors: executors, Companies: companies}, nil
+}
+
+func (s *AdminService) ModerateCompany(ctx context.Context, userID, companyID, action, note string) error {
+	if err := s.requireAdmin(ctx, userID); err != nil {
+		return err
+	}
+	note = strings.TrimSpace(note)
+	if len(note) > 1000 {
+		return errors.New("note must be at most 1000 characters")
+	}
+	action = strings.ToLower(strings.TrimSpace(action))
+	var status string
+	switch action {
+	case "verify":
+		status = "verified"
+	case "reject":
+		status = "rejected"
+	default:
+		return errors.New("unsupported moderation action")
+	}
+	ownerID, err := s.admin.SetCompanyVerification(ctx, companyID, status, note)
+	if err != nil {
+		return err
+	}
+	verb := map[string]string{"verified": "подтверждена", "rejected": "отклонена"}[status]
+	s.notifications.NotifyBestEffort(ctx, ownerID, "verification",
+		"Верификация компании",
+		fmt.Sprintf("Ваша компания %s модератором платформы.", verb),
+		"/profile")
+	return nil
+}
+
 func (s *AdminService) Moderate(ctx context.Context, userID, targetID, action string) error {
 	if err := s.requireAdmin(ctx, userID); err != nil {
 		return err
@@ -109,7 +156,8 @@ func (s *AdminService) Moderate(ctx context.Context, userID, targetID, action st
 	if err != nil {
 		return err
 	}
-	switch strings.ToLower(strings.TrimSpace(action)) {
+	action = strings.ToLower(strings.TrimSpace(action))
+	switch action {
 	case "block":
 		if target.ID == userID {
 			return errors.New("admin cannot block own account")
@@ -117,16 +165,23 @@ func (s *AdminService) Moderate(ctx context.Context, userID, targetID, action st
 		return s.admin.SetUserStatus(ctx, targetID, "blocked")
 	case "unblock":
 		return s.admin.SetUserStatus(ctx, targetID, model.StatusActive)
-	case "verify":
+	case "verify", "reject":
 		if target.Role != model.RoleExecutor {
-			return errors.New("verify action requires an executor account")
+			return errors.New(action + " action requires an executor account")
 		}
-		return s.admin.SetExecutorVerification(ctx, targetID, "verified")
-	case "reject":
-		if target.Role != model.RoleExecutor {
-			return errors.New("reject action requires an executor account")
+		status := "verified"
+		if action == "reject" {
+			status = "rejected"
 		}
-		return s.admin.SetExecutorVerification(ctx, targetID, "rejected")
+		if err := s.admin.SetExecutorVerification(ctx, targetID, status); err != nil {
+			return err
+		}
+		verb := map[string]string{"verified": "подтверждена", "rejected": "отклонена"}[status]
+		s.notifications.NotifyBestEffort(ctx, targetID, "verification",
+			"Верификация исполнителя",
+			fmt.Sprintf("Ваша заявка на верификацию %s модератором платформы.", verb),
+			"/profile")
+		return nil
 	default:
 		return errors.New("unsupported moderation action")
 	}

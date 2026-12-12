@@ -71,16 +71,30 @@ func (s *ExecutorService) Update(ctx context.Context, id string, p *model.Execut
 	return s.repo.Update(ctx, p)
 }
 
-func (s *ExecutorService) SubmitVerification(ctx context.Context, userID string, legalForm string) (*model.ExecutorProfile, error) {
+func (s *ExecutorService) SubmitVerification(ctx context.Context, userID, legalForm, inn, portfolioURL string) (*model.ExecutorProfile, error) {
 	legalForm = strings.ToLower(strings.TrimSpace(legalForm))
-	var legalFormPtr *string
+	inn = NormalizeINN(inn)
+	portfolioURL = strings.TrimSpace(portfolioURL)
+	var legalFormPtr, innPtr, portfolioURLPtr *string
 	if legalForm != "" {
 		if !validExecutorLegalForm(legalForm) {
 			return nil, ErrExecutorInvalid
 		}
 		legalFormPtr = &legalForm
 	}
-	if err := s.repo.SubmitVerification(ctx, userID, legalFormPtr); err != nil {
+	if inn != "" {
+		if !ValidateINN(inn) {
+			return nil, ErrExecutorInvalid
+		}
+		innPtr = &inn
+	}
+	if portfolioURL != "" {
+		if len(portfolioURL) > 500 {
+			return nil, ErrExecutorInvalid
+		}
+		portfolioURLPtr = &portfolioURL
+	}
+	if err := s.repo.SubmitVerification(ctx, userID, legalFormPtr, innPtr, portfolioURLPtr); err != nil {
 		return nil, err
 	}
 	return s.GetByUserID(ctx, userID)

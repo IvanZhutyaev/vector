@@ -102,7 +102,7 @@ func main() {
 	}
 	matchingService := service.NewMatchingService(taskRepo, matchingRepo, executorEvidenceRepo, userRepo, executorRepo, trustService, notificationService, client, aiUsageRepo, matchScoring, aiPricing)
 	pilotService := service.NewPilotService(pilotRepo, taskRepo, userRepo, executorRepo, notificationService, cfg.PlatformCommissionPct)
-	adminService := service.NewAdminService(userRepo, adminRepo, aiUsageRepo)
+	adminService := service.NewAdminService(userRepo, adminRepo, aiUsageRepo, notificationService)
 	reviewService := service.NewReviewService(reviewRepo, executorRepo, notificationService)
 
 	// Хендлеры
@@ -219,6 +219,8 @@ func main() {
 	mux.Handle("GET /api/v1/admin/users", authMiddleware(http.HandlerFunc(adminHandler.ListUsers)))
 	mux.Handle("GET /api/v1/admin/tasks", authMiddleware(http.HandlerFunc(adminHandler.ListTasks)))
 	mux.Handle("GET /api/v1/admin/pilots", authMiddleware(http.HandlerFunc(adminHandler.ListPilots)))
+	mux.Handle("GET /api/v1/admin/verifications", authMiddleware(http.HandlerFunc(adminHandler.ListVerifications)))
+	mux.Handle("POST /api/v1/admin/companies/{id}/verification", authMiddleware(http.HandlerFunc(adminHandler.ModerateCompany)))
 	mux.Handle("POST /api/v1/admin/users/{id}/moderate", authMiddleware(http.HandlerFunc(adminHandler.Moderate)))
 
 	server := &http.Server{

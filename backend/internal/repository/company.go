@@ -21,10 +21,10 @@ func NewCompanyRepository(db *pgxpool.Pool) *CompanyRepository {
 
 func (r *CompanyRepository) Create(ctx context.Context, c *model.Company) error {
 	return r.db.QueryRow(ctx, `
-		INSERT INTO companies (owner_id, name, industry, description, employee_count, website)
-		VALUES ($1, $2, $3, $4, $5, $6)
+		INSERT INTO companies (owner_id, name, industry, description, employee_count, website, inn, verification_status)
+		VALUES ($1, $2, $3, $4, $5, $6, NULLIF($7, ''), $8)
 		RETURNING id, created_at, updated_at
-	`, c.OwnerID, c.Name, c.Industry, c.Description, c.EmployeeCount, c.Website).
+	`, c.OwnerID, c.Name, c.Industry, c.Description, c.EmployeeCount, c.Website, c.Inn, c.VerificationStatus).
 		Scan(&c.ID, &c.CreatedAt, &c.UpdatedAt)
 }
 
@@ -34,9 +34,9 @@ func (r *CompanyRepository) GetByID(ctx context.Context, id string) (*model.Comp
 	}
 	c := &model.Company{}
 	err := r.db.QueryRow(ctx, `
-		SELECT id, owner_id, name, industry, description, employee_count, COALESCE(website, '') AS website, created_at, updated_at
+		SELECT id, owner_id, name, industry, description, employee_count, COALESCE(website, '') AS website, COALESCE(inn, '') AS inn, verification_status, COALESCE(verification_note, '') AS verification_note, created_at, updated_at
 		FROM companies WHERE id = $1
-	`, id).Scan(&c.ID, &c.OwnerID, &c.Name, &c.Industry, &c.Description, &c.EmployeeCount, &c.Website, &c.CreatedAt, &c.UpdatedAt)
+	`, id).Scan(&c.ID, &c.OwnerID, &c.Name, &c.Industry, &c.Description, &c.EmployeeCount, &c.Website, &c.Inn, &c.VerificationStatus, &c.VerificationNote, &c.CreatedAt, &c.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrCompanyNotFound
 	}
@@ -52,9 +52,9 @@ func (r *CompanyRepository) GetByOwnerID(ctx context.Context, ownerID string) (*
 	}
 	c := &model.Company{}
 	err := r.db.QueryRow(ctx, `
-		SELECT id, owner_id, name, industry, description, employee_count, COALESCE(website, '') AS website, created_at, updated_at
+		SELECT id, owner_id, name, industry, description, employee_count, COALESCE(website, '') AS website, COALESCE(inn, '') AS inn, verification_status, COALESCE(verification_note, '') AS verification_note, created_at, updated_at
 		FROM companies WHERE owner_id = $1
-	`, ownerID).Scan(&c.ID, &c.OwnerID, &c.Name, &c.Industry, &c.Description, &c.EmployeeCount, &c.Website, &c.CreatedAt, &c.UpdatedAt)
+	`, ownerID).Scan(&c.ID, &c.OwnerID, &c.Name, &c.Industry, &c.Description, &c.EmployeeCount, &c.Website, &c.Inn, &c.VerificationStatus, &c.VerificationNote, &c.CreatedAt, &c.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrCompanyNotFound
 	}
@@ -67,15 +67,16 @@ func (r *CompanyRepository) GetByOwnerID(ctx context.Context, ownerID string) (*
 func (r *CompanyRepository) Update(ctx context.Context, c *model.Company) error {
 	return r.db.QueryRow(ctx, `
 		UPDATE companies
-		SET name = $1, industry = $2, description = $3, employee_count = $4, website = $5, updated_at = NOW()
-		WHERE id = $6
+		SET name = $1, industry = $2, description = $3, employee_count = $4, website = $5,
+		    inn = NULLIF($6, ''), verification_status = $7, verification_note = NULLIF($8, ''), updated_at = NOW()
+		WHERE id = $9
 		RETURNING updated_at
-	`, c.Name, c.Industry, c.Description, c.EmployeeCount, c.Website, c.ID).Scan(&c.UpdatedAt)
+	`, c.Name, c.Industry, c.Description, c.EmployeeCount, c.Website, c.Inn, c.VerificationStatus, c.VerificationNote, c.ID).Scan(&c.UpdatedAt)
 }
 
 func (r *CompanyRepository) List(ctx context.Context, limit, offset int) ([]*model.Company, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT id, owner_id, name, industry, description, employee_count, COALESCE(website, '') AS website, created_at, updated_at
+		SELECT id, owner_id, name, industry, description, employee_count, COALESCE(website, '') AS website, COALESCE(inn, '') AS inn, verification_status, COALESCE(verification_note, '') AS verification_note, created_at, updated_at
 		FROM companies ORDER BY created_at DESC LIMIT $1 OFFSET $2
 	`, limit, offset)
 	if err != nil {
@@ -86,7 +87,7 @@ func (r *CompanyRepository) List(ctx context.Context, limit, offset int) ([]*mod
 	var result []*model.Company
 	for rows.Next() {
 		c := &model.Company{}
-		if err := rows.Scan(&c.ID, &c.OwnerID, &c.Name, &c.Industry, &c.Description, &c.EmployeeCount, &c.Website, &c.CreatedAt, &c.UpdatedAt); err != nil {
+		if err := rows.Scan(&c.ID, &c.OwnerID, &c.Name, &c.Industry, &c.Description, &c.EmployeeCount, &c.Website, &c.Inn, &c.VerificationStatus, &c.VerificationNote, &c.CreatedAt, &c.UpdatedAt); err != nil {
 			return nil, err
 		}
 		result = append(result, c)

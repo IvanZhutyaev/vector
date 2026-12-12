@@ -75,7 +75,7 @@ watch(developerId, load)
 </div>
 <div v-if="platform.executorDetail" class="content-block">
 <span>ЮРИДИЧЕСКИЙ СТАТУС</span>
-<p>{{ platform.executorDetail.legal_form || 'Не указан' }} · {{ platform.executorDetail.legal_verification_status === 'verified' ? 'проверен' : 'не проверен' }}</p>
+<p>{{ platform.executorDetail.legal_form || 'Не указан' }} · {{ platform.executorDetail.verification_status === 'verified' || platform.executorDetail.legal_verification_status === 'verified' ? 'проверен платформой' : 'не проверен' }}</p>
 </div>
 <div class="content-block">
 <span>НАВЫКИ И ИНСТРУМЕНТЫ</span>

@@ -21,6 +21,8 @@ type ExecutorProfile struct {
 	Level                   string      `json:"level" db:"level"`
 	MentorID                *string     `json:"mentor_id,omitempty" db:"mentor_id"`
 	MentorName              string      `json:"mentor_name,omitempty" db:"-"`
+	Inn                     string      `json:"inn,omitempty" db:"inn"`
+	PortfolioURL            string      `json:"portfolio_url,omitempty" db:"portfolio_url"`
 	CreatedAt               time.Time   `json:"created_at" db:"created_at"`
 	UpdatedAt               time.Time   `json:"updated_at" db:"updated_at"`
 }

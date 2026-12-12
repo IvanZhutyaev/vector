@@ -55,6 +55,9 @@ func DefaultMatchScoring() MatchScoring {
 
 const matchMaxReliabilityScore = 100.0
 
+// Бонус к надёжности для исполнителей, прошедших верификацию платформы.
+const matchVerifiedReliabilityBonus = 5.0
+
 func resolveMatchScoring(scoring []MatchScoring) MatchScoring {
 	if len(scoring) == 0 {
 		return DefaultMatchScoring()
@@ -609,6 +612,11 @@ func scoreCandidate(task *model.Task, candidate model.MatchCandidate, repeatColl
 		reliabilityEvidence = append(reliabilityEvidence,
 			fmt.Sprintf("Заказчик уже завершил с исполнителем подтверждённый пилот — бонус +%.0f к надёжности.", sc.RepeatCollabBonus))
 	}
+	if strings.EqualFold(candidate.LegalVerificationStatus, "verified") {
+		reliability = math.Min(matchMaxReliabilityScore, reliability+matchVerifiedReliabilityBonus)
+		reliabilityEvidence = append(reliabilityEvidence,
+			fmt.Sprintf("Исполнитель прошёл верификацию платформы — бонус +%.0f к надёжности.", matchVerifiedReliabilityBonus))
+	}
 
 	matchScore := 0.0
 	if taskFit != nil {
@@ -650,6 +658,9 @@ func scoreCandidate(task *model.Task, candidate model.MatchCandidate, repeatColl
 			explanation = append(explanation, "Начинающий специалист; наставник не назначен.")
 		}
 		limitations = append(limitations, "Начинающий специалист: результаты пилота требуют усиленного контроля качества.")
+	}
+	if strings.EqualFold(candidate.LegalVerificationStatus, "verified") {
+		explanation = append(explanation, "Исполнитель прошёл верификацию платформы.")
 	}
 	if trustScore != nil {
 		explanation = append(explanation, fmt.Sprintf("Trust Score учитывается в оценке надёжности: %.2f/100.", *trustScore))
