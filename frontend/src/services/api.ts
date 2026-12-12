@@ -495,6 +495,7 @@ export const platformApi = {
   createCompany: (data: ApiPayload) =>
     apiRequest<ApiPayload>('/companies', { method: 'POST', body: json(data) }),
   getCompany: (id: string) => apiRequest<ApiPayload>(`/companies/${id}`),
+  getMyCompany: () => apiRequest<ApiPayload>('/companies/me'),
   updateCompany: (id: string, data: ApiPayload) =>
     apiRequest<ApiPayload>(`/companies/${id}`, { method: 'PATCH', body: json(data) }),
   createExecutorProfile: (data: ApiPayload) =>

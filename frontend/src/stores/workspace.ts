@@ -206,6 +206,23 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     }, 4000)
   }
 
+  // Сбрасывает состояние, привязанное к конкретному аккаунту: companyId,
+  // diagnosticId и черновик чата принадлежат пользователю — при смене
+  // аккаунта их нужно очистить, иначе backend отвечает 403.
+  function resetSessionState() {
+    companyId.value = ''
+    executorProfileId.value = ''
+    diagnosticId.value = ''
+    diagnosticCompleted.value = false
+    diagnosticKpis.value = []
+    chatAnswers.value = []
+    chatAnswerTimes.value = []
+    chatAssistantMessages.value = []
+    chatStartedAt.value = new Date().toISOString()
+    chatHistory.value = []
+    declined.value = []
+  }
+
   async function logout() {
     try {
       await platformApi.logout()
@@ -254,6 +271,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     catalog,
     notify,
     logout,
+    resetSessionState,
     developerFor,
   }
 })

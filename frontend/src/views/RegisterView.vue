@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { reactive, ref } from 'vue'
+import { onMounted, reactive, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import AppIcon from '../components/AppIcon.vue'
 import { ApiError, hasAuthTokens, platformApi, saveAuthTokens } from '../services/api'
@@ -15,6 +15,12 @@ const confirmation = ref('')
 const serverError = ref('')
 const errors = reactive<Record<string, string>>({})
 const purpose = ['Выберите роль', 'Создайте аккаунт', 'Расскажите о себе']
+
+onMounted(() => {
+  // Уже авторизован — регистрация создаст «второй» аккаунт поверх текущей
+  // сессии и сломает роли/компанию. Отправляем в приложение.
+  if (hasAuthTokens()) router.replace('/dashboard')
+})
 
 function clearErrors() { for (const key of Object.keys(errors)) delete errors[key] }
 function required(key: keyof typeof profile, label: string) {
@@ -84,6 +90,10 @@ async function finish() {
       const me = await platformApi.getMe()
       workspace.backendRole = me.role
     }
+
+    // Новый аккаунт: чистим companyId/diagnosticId/черновик чата,
+    // оставшиеся в localStorage от предыдущего пользователя.
+    workspace.resetSessionState()
 
     if (role.value === 'customer' && !workspace.companyId) {
       const company = await platformApi.createCompany({

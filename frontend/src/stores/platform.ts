@@ -254,6 +254,7 @@ export const usePlatformStore = defineStore('platform', () => {
     isLoading.value = true
     error.value = ''
     try {
+      await hydrateAccountProfile()
       const { items } = await platformApi.listTasks()
       let taskList = workspace.profile.role === 'developer'
         ? items
@@ -308,6 +309,43 @@ export const usePlatformStore = defineStore('platform', () => {
       workspace.backendRole = me.role
     } catch {
       workspace.backendRole = ''
+    }
+  }
+
+  // Догружает данные аккаунта с backend: при логине с другого устройства
+  // или после очистки localStorage profile/companyId пустые — отсюда
+  // «пустой» интерфейс. Заполняем только пустые поля, чтобы не затирать
+  // несохранённые правки профиля.
+  async function hydrateAccountProfile() {
+    try {
+      const me = await platformApi.getMe()
+      workspace.backendRole = me.role
+      workspace.profile.role = me.role === 'executor' ? 'developer' : 'customer'
+      const fullName = [me.first_name, me.last_name].filter(Boolean).join(' ')
+      if (fullName && !workspace.profile.name) workspace.profile.name = fullName
+      if (me.email && !workspace.profile.email) workspace.profile.email = me.email
+      if (me.role === 'customer' && !workspace.companyId) {
+        const company = await platformApi.getMyCompany().catch(() => null)
+        const c = company as Record<string, unknown> | null
+        if (c?.id) {
+          workspace.companyId = String(c.id)
+          if (!workspace.profile.company && c.name) workspace.profile.company = String(c.name)
+          if (!workspace.profile.industry && c.industry) workspace.profile.industry = String(c.industry)
+          if (!workspace.profile.description && c.description) workspace.profile.description = String(c.description)
+          if (!workspace.profile.inn && c.inn) workspace.profile.inn = String(c.inn)
+        }
+      }
+      if (me.role === 'executor' && !workspace.executorProfileId) {
+        const profile = await platformApi.getMyExecutorProfile().catch(() => null)
+        if (profile?.id) {
+          workspace.executorProfileId = String(profile.id)
+          if (!workspace.profile.name && fullName) workspace.profile.name = fullName
+          if (!workspace.profile.specialty && profile.headline) workspace.profile.specialty = String(profile.headline)
+          if (!workspace.profile.expertise && profile.description) workspace.profile.expertise = String(profile.description)
+        }
+      }
+    } catch {
+      // Профиль best-effort: страницы не должны падать из-за гидратации.
     }
   }
 

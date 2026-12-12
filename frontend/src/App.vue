@@ -3,7 +3,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, RouterView, useRoute } from 'vue-router'
 import AppIcon from './components/AppIcon.vue'
 import { useWorkspaceStore } from './stores/workspace'
-import { platformApi, type ApiNotification } from './services/api'
+import { platformApi, hasAuthTokens, type ApiNotification } from './services/api'
 const workspace = useWorkspaceStore()
 const route = useRoute()
 const mobileOpen = ref(false)
@@ -19,6 +19,8 @@ const notifications = ref<ApiNotification[]>([])
 const notifOpen = ref(false)
 const unreadCount = computed(() => notifications.value.filter(n => !n.is_read).length)
 async function loadNotifications() {
+  // Не дёргаем API без сессии и на страницах входа/регистрации — иначе 401 в консоли.
+  if (isRegistration.value || !hasAuthTokens()) { notifications.value = []; return }
   try { notifications.value = await platformApi.listNotifications() } catch { /* ignore */ }
 }
 async function openNotification(n: ApiNotification) {

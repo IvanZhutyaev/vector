@@ -30,6 +30,11 @@ async function submit() {
       password: credentials.password,
     })
     saveAuthTokens(auth.tokens)
+    // Смена аккаунта: сбрасываем companyId/diagnosticId/черновик чата,
+    // сохранённые в localStorage от предыдущего пользователя.
+    if (workspace.profile.email && workspace.profile.email !== auth.user.email) {
+      workspace.resetSessionState()
+    }
     workspace.backendRole = auth.user.role
     workspace.profile.email = auth.user.email
     workspace.profile.role = auth.user.role === 'executor' ? 'developer' : 'customer'
