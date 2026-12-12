@@ -7,3 +7,4 @@ openai>=1.55.3
 requests>=2.31.0
 urllib3>=2.2.0
 httpx
+slowapi>=0.1.9
