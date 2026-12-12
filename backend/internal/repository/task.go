@@ -75,7 +75,7 @@ func (r *TaskRepository) ListVisible(ctx context.Context, userID string, filter 
 	if err := r.db.QueryRow(ctx, `
 		SELECT COUNT(*)
 		FROM tasks
-		WHERE (customer_id = $1 OR status = 'PUBLISHED'
+		WHERE (customer_id = $1 OR status IN ('PUBLISHED', 'MATCHING', 'IN_REVIEW')
 		       OR assigned_executor_id IN (SELECT id FROM executor_profiles WHERE user_id = $1))
 		  AND ($2 = '' OR status = $2)
 		  AND ($3 = '' OR industry = $3)
@@ -88,7 +88,7 @@ func (r *TaskRepository) ListVisible(ctx context.Context, userID string, filter 
 		       required_skills, technologies, required_legal_forms, budget_min, budget_max, currency,
 		       deadline, complexity, kpi_data, is_microtask, status, created_at, updated_at
 		FROM tasks
-		WHERE (customer_id = $1 OR status = 'PUBLISHED'
+		WHERE (customer_id = $1 OR status IN ('PUBLISHED', 'MATCHING', 'IN_REVIEW')
 		       OR assigned_executor_id IN (SELECT id FROM executor_profiles WHERE user_id = $1))
 		  AND ($2 = '' OR status = $2)
 		  AND ($3 = '' OR industry = $3)

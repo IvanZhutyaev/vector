@@ -90,7 +90,7 @@ func (s *TaskService) Get(ctx context.Context, userID, id string) (*model.Task, 
 	if err != nil {
 		return nil, err
 	}
-	if task.CustomerID != userID && task.Status != model.TaskStatusPublished {
+	if task.CustomerID != userID && !isOpenTaskStatus(task.Status) {
 		canView, err := s.tasks.CanExecutorView(ctx, id, userID)
 		if err != nil {
 			return nil, err
@@ -373,6 +373,11 @@ func isTaskStatus(status model.TaskStatus) bool {
 	default:
 		return false
 	}
+}
+
+// isOpenTaskStatus — статусы, в которых задача открыта для откликов исполнителей.
+func isOpenTaskStatus(status model.TaskStatus) bool {
+	return status == model.TaskStatusPublished || status == model.TaskStatusMatching || status == model.TaskStatusInReview
 }
 
 func invalidTask(message string) error {
