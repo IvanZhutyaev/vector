@@ -78,11 +78,10 @@
   .sidebar-top { padding: 0 0 0 10px }
   .scrim { display: block; position: fixed; inset: 0; background: #10152259; z-index: 25 }
   .mobile-menu, .mobile-close, .topbar-avatar { display: inline-flex }
-  .sidebar-bottom { display: none }
   .topbar { height: 68px }
   .topbar-start, .topbar-end { gap: 6px }
   .topbar-end { flex: none }
-  .notif-panel.surface { right: -50px }
+  .notif-panel.surface { right: 0 }
 }
 @media (max-width: 599px) {
   .topbar-breadcrumb > span { display: none }

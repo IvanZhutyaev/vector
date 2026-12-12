@@ -10,7 +10,7 @@ from app.core.llm import ask_llm
 from app.core.security import mask_pii
 from app.schemas.internal import InternalDiagnosticRequest, InternalDiagnosticResult
 from .calculation import calculate
-from .plan import PLAN_PROMPT, Plan
+from .plan import PLAN_PROMPT, Plan, repair_coverage, repair_structure, sanitize_plan_payload
 from .rates import COMPARISON, Unavailable, check_freshness
 
 
@@ -37,6 +37,20 @@ def _customer_context(request: InternalDiagnosticRequest) -> dict:
     return {"company": company, "answers": answers}
 
 
+def _merge_usage(first, second):
+    if not first:
+        return second
+    if not second:
+        return first
+    merged = dict(first)
+    for key, value in second.items():
+        if isinstance(value, (int, float)) and isinstance(merged.get(key), (int, float)):
+            merged[key] = merged[key] + value
+        else:
+            merged[key] = value
+    return merged
+
+
 def _audit(request: InternalDiagnosticRequest, record: dict) -> None:
     # Same stdout sink as [USAGE]. Do not log dialogue, company, exact quotes or raw responses.
     record["diagnostic_hash"] = hashlib.sha256(request.diagnostic_id.encode()).hexdigest()
@@ -52,35 +66,65 @@ def apply_estimate(request: InternalDiagnosticRequest, result: InternalDiagnosti
     draft.estimated_budget = draft.estimated_timeline = "Недостаточно данных"
     draft.estimate_rationale = "Для расчёта нужно уточнить объём работ и зависимости."
     usage = None
-    try:
-        if result.demo:
-            raise Unavailable("demo")
-        if not draft.functional_requirements:
-            raise Unavailable("incomplete_scope")
-        context = _customer_context(request)
-        today = date.today()
-        check_freshness(COMPARISON, today)
-        spec = draft.model_dump(exclude={"estimated_budget", "estimated_timeline", "estimate_rationale"})
-        data = {"customer": context, "specification": spec, "complexity": result.complexity,
-                "risks": result.risks, "missing": result.missing_data, "required_data": result.required_data}
-        raw, source, usage = ask_llm(PLAN_PROMPT + json.dumps(data, ensure_ascii=False), "estimate")
-        if source == "mock" or not isinstance(raw, str):
-            raise Unavailable("planner_unavailable")
-        cleaned = raw.strip().removeprefix("```json").strip("` \r\n")
-        payload = json.loads(cleaned)
-        if isinstance(payload, dict) and payload.get("blockers"):
-            raise Unavailable("incomplete_scope")
-        plan = Plan.model_validate(payload)
-        customer = "\n".join(context["answers"] + [json.dumps(context["company"], ensure_ascii=False)])
-        trace = calculate(plan, customer, draft.functional_requirements, draft.technology_approach, today)
-    except Unavailable as exc:
-        reason = str(exc)
-    except (ValidationError, json.JSONDecodeError):
-        reason = "invalid_plan"
-    except Exception as exc:
-        # A failed optional call must never invalidate a usable technical specification.
-        reason = "planner_error_" + type(exc).__name__
-    else:
+    trace = None
+    reason = "planner_error"
+    # Модель ошибается в структуре плана (пропущенные поля, Coverage,
+    # зависимости) — до трёх попыток с текстом причины отказа.
+    feedback = ""
+    for _attempt in range(3):
+        try:
+            if result.demo:
+                raise Unavailable("demo")
+            if not draft.functional_requirements:
+                raise Unavailable("incomplete_scope_empty_draft")
+            context = _customer_context(request)
+            today = date.today()
+            check_freshness(COMPARISON, today)
+            spec = draft.model_dump(exclude={"estimated_budget", "estimated_timeline", "estimate_rationale"})
+            data = {"customer": context, "specification": spec, "complexity": result.complexity,
+                    "risks": result.risks, "missing": result.missing_data, "required_data": result.required_data}
+            raw, source, step_usage = ask_llm(
+                PLAN_PROMPT + json.dumps(data, ensure_ascii=False) + feedback, "estimate")
+            usage = _merge_usage(usage, step_usage)
+            if source == "mock" or not isinstance(raw, str):
+                raise Unavailable("planner_unavailable")
+            cleaned = raw.strip().removeprefix("```json").strip("` \r\n")
+            payload = json.loads(cleaned)
+            if isinstance(payload, dict) and payload.get("blockers"):
+                raise Unavailable("blockers_" + "|".join(str(b)[:60] for b in payload["blockers"][:3]))
+            plan = Plan.model_validate(sanitize_plan_payload(payload))
+            repair_coverage(plan, draft.functional_requirements)
+            customer = "\n".join(context["answers"] + [json.dumps(context["company"], ensure_ascii=False)])
+            repair_structure(plan, customer)
+            trace = calculate(plan, customer, draft.functional_requirements, draft.technology_approach, today)
+            break
+        except Unavailable as exc:
+            reason = str(exc)
+            if reason in {"demo", "missing_context", "unsupported_market", "stale_rates", "invalid_rates"}:
+                break
+            hint = ""
+            if "uncovered_" in reason:
+                reqs = draft.functional_requirements
+                missed = [reqs[int(i) - 1] for i in reason.split("uncovered_", 1)[1].split("_")
+                          if i.isdigit() and 0 < int(i) <= len(reqs)]
+                hint = (" Требования без покрытия: " + "; ".join(missed) +
+                        ". Добавь или расширь задачи build/integration/ai/data/security "
+                        "с этими номерами в requirements.")
+            feedback = (f"\nПредыдущий план отклонён проверкой: {reason}.{hint} "
+                        "Составь план заново, устранив причину.")
+        except ValidationError as exc:
+            # Только пути и типы ошибок схемы — без значений и контекста клиента.
+            detail = ";".join(f"{'.'.join(map(str, e['loc']))}:{e['type']}" for e in exc.errors()[:5])
+            reason = "invalid_plan_" + detail[:180]
+            feedback = "\nПредыдущий план не прошёл схему. Верни строго один JSON с полями из инструкции."
+        except json.JSONDecodeError:
+            reason = "invalid_plan_json"
+            feedback = "\nОтвет не является JSON. Верни строго один JSON-объект без пояснений."
+        except Exception as exc:
+            # A failed optional call must never invalidate a usable technical specification.
+            reason = "planner_error_" + type(exc).__name__
+            break
+    if trace is not None:
         _audit(request, trace)
         draft.estimated_budget = _range(trace["implementation_rub"]) + " ₽"
         draft.estimated_timeline = _range([s["calendar_days"] for s in trace["schedule"]]) + " календ. дн."
