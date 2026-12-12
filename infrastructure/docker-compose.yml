@@ -18,6 +18,8 @@ services:
   ai:
     build:
       context: ../ai
+    env_file:
+      - ../.env
     environment:
       AI_PORT: 8000
       USE_MOCK: ${AI_USE_MOCK:-1}
