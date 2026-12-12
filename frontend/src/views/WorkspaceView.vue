@@ -113,9 +113,15 @@ function syncDraftFromChat(taskDraft?: {
   if (taskDraft) {
     draft.title = taskDraft.title
     draft.problem = taskDraft.problem_description
-    draft.process = answers[1] || ''
+    // Позиционные answers[] ломаются с реальным ИИ (порядок вопросов плавает) —
+    // берём текст процесса из результата диагностики, бюджет ищем по ключевым словам.
+    draft.process = (diagResult.value?.current_process as string | undefined) || answers[1] || ''
     draft.outcome = taskDraft.expected_result || taskDraft.goal
     draft.timeline = taskDraft.estimated_timeline || answers[3] || ''
+    const budgetAnswer = [...workspace.chatAnswers].reverse().find(answer =>
+      /бюджет|₽|руб|тыс|млн|миллион/i.test(answer),
+    )
+    if (budgetAnswer) draft.budget = budgetAnswer
     const suggestion = inferRequest(`${taskDraft.title} ${taskDraft.problem_description}`)
     draft.category = suggestion.category
     workspace.diagnosticKpis = taskDraft.kpis || workspace.diagnosticKpis
@@ -210,7 +216,9 @@ function mapTask(task: ApiTask, company: string): Request {
       ? `до ${money(task.budget_max, task.currency)}`
       : task.budget_max == null
         ? `от ${money(task.budget_min, task.currency)}`
-        : `${money(task.budget_min, task.currency)} – ${money(task.budget_max, task.currency)}`
+        : task.budget_min === task.budget_max
+          ? money(task.budget_min, task.currency)
+          : `${money(task.budget_min, task.currency)} – ${money(task.budget_max, task.currency)}`
   const timeline = task.deadline
     ? new Date(task.deadline).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })
     : 'Не указан'
@@ -270,6 +278,29 @@ function mapMatch(match: ApiMatch, own = false): Proposal {
   }
 }
 
+async function loadSpecialistsDirectory() {
+  try {
+    const executors = await platformApi.listExecutors()
+    for (const profile of executors) {
+      if (catalog.developers.some(item => item.id === profile.id)) continue
+      const name = profile.headline || 'Исполнитель'
+      catalog.developers.push({
+        id: profile.id,
+        name,
+        title: profile.specialization || profile.headline || 'Специалист',
+        location: '',
+        experience: profile.experience_years ? `${profile.experience_years} лет опыта` : '',
+        bio: profile.description || '',
+        skills: [],
+        initials: name.slice(0, 2).toUpperCase(),
+        color: 'sage',
+      })
+    }
+  } catch {
+    // Каталог специалистов — best-effort, страница не должна падать.
+  }
+}
+
 async function loadWorkspace() {
   isLoading.value = true
   apiError.value = ''
@@ -326,6 +357,7 @@ onMounted(async () => {
   await loadWorkspace()
   if (isDeveloper.value) await loadExecutorData()
   if (page.value === 'diagnostics') await loadDiagnostics()
+  if (page.value === 'specialists' || page.value === 'specialist') await loadSpecialistsDirectory()
   if (workspace.diagnosticCompleted && workspace.diagnosticId) {
     try {
       const result = await platformApi.diagnosticResult(workspace.diagnosticId)
@@ -343,6 +375,7 @@ onMounted(async () => {
   if (page.value === 'specialist' && id.value) await loadExecutor(id.value)
   if (page.value === 'profile' && isDeveloper.value && workspace.executorProfileId) await loadExecutor(workspace.executorProfileId)
   if (page.value === 'diagnostics') await loadDiagnostics()
+  if (page.value === 'specialists') await loadSpecialistsDirectory()
   if (page.value === 'admin') await loadAdmin()
 })
 
@@ -427,6 +460,7 @@ watch(() => route.fullPath, () => {
   if (page.value === 'profile' && isDeveloper.value && workspace.executorProfileId) void loadExecutor(workspace.executorProfileId)
   if (page.value === 'diagnostics') void loadDiagnostics()
   if (page.value === 'admin') void loadAdmin()
+  if (page.value === 'specialists' || page.value === 'specialist') void loadSpecialistsDirectory()
 })
 const compareProposals = computed(() => requestProposals.value.filter(p => compareIds.value.includes(p.id)))
 const currentInvitation = computed(() => ownProposals.value.find(p => p.requestId === currentRequest.value?.id))
@@ -437,7 +471,9 @@ function toggleCompare(pid: string) {
 }
 
 function parseBudget(value: string) {
-  const numbers = value.replace(/\s/g, '').match(/\d+(?:[.,]\d+)?/g)?.map(item => Number(item.replace(',', '.'))) || []
+  // Отбрасываем числа со сроками ("2-3 месяца"), чтобы они не попали в бюджет.
+  const withoutTerms = value.replace(/\d+(?:[.,]\d+)?(?:\s*[-–—]\s*\d+(?:[.,]\d+)?)?\s*(?:месяц\w*|недел\w*|дн\w*|год\w*|час\w*)/gi, ' ')
+  const numbers = withoutTerms.replace(/\s/g, '').match(/\d+(?:[.,]\d+)?/g)?.map(item => Number(item.replace(',', '.'))) || []
   const multiplier = /млн/i.test(value) ? 1_000_000 : /тыс/i.test(value) ? 1_000 : 1
   return {
     budget_min: numbers.length ? Math.min(...numbers) * multiplier : undefined,
@@ -477,7 +513,13 @@ async function publish() {
       }
     }
     const budget = parseBudget(draft.budget)
-    const weeks = Number(draft.timeline.match(/\d+(?:[.,]\d+)?/)?.[0]?.replace(',', '.') || 0)
+    // Срок может быть в месяцах/днях/годах — раньше любое число считалось неделями.
+    const timelineNums = draft.timeline.match(/\d+(?:[.,]\d+)?/g)?.map(item => Number(item.replace(',', '.'))) || []
+    const timelineValue = timelineNums.length ? Math.max(...timelineNums) : 0
+    let weeks = timelineValue
+    if (/месяц/i.test(draft.timeline)) weeks = timelineValue * 4.3
+    else if (/год/i.test(draft.timeline)) weeks = timelineValue * 52
+    else if (/дн/i.test(draft.timeline)) weeks = timelineValue / 7
     const task = await platformApi.createTask({
       company_id: workspace.companyId,
       title: draft.title,

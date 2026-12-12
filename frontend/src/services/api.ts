@@ -378,6 +378,7 @@ export const platformApi = {
   createExecutorProfile: (data: ApiPayload) =>
     apiRequest<ApiPayload>('/executors/profile', { method: 'POST', body: json(data) }),
   getExecutorProfile: (id: string) => apiRequest<ApiExecutorProfile>(`/executors/${id}`),
+  listExecutors: () => apiRequest<ApiExecutorProfile[]>('/executors'),
   updateExecutorProfile: (id: string, data: ApiPayload) =>
     apiRequest<ApiPayload>(`/executors/profile/${id}`, { method: 'PATCH', body: json(data) }),
   listSkills: () => apiRequest<ApiSkill[]>('/skills'),
