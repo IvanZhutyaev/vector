@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { reactive, ref, watch } from 'vue'
-import { hasAuthTokens } from '../services/api'
+import { hasAuthTokens, platformApi } from '../services/api'
 
 export type Role = 'customer' | 'developer'
 export type ProposalStatus = 'pending' | 'accepted' | 'declined' | 'selected'
@@ -204,6 +204,16 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     }, 4000)
   }
 
+  async function logout() {
+    try {
+      await platformApi.logout()
+    } catch {
+      // Выход локальный: даже если запрос не дошёл, сессию сбрасываем.
+    }
+    localStorage.removeItem('vector-workspace-v2')
+    window.location.href = '/login'
+  }
+
   function developerFor(id: string): Developer {
     return (
       catalog.developers.find(developer => developer.id === id) || {
@@ -241,6 +251,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     toast,
     catalog,
     notify,
+    logout,
     developerFor,
   }
 })

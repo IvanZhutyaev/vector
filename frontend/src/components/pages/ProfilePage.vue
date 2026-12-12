@@ -205,5 +205,10 @@ onMounted(async () => {
 </ul>
 <p class="demo-note">Этот рейтинг виден исполнителям: он отражает, как быстро вы принимаете результаты пилотов и насколько взвешенны ваши решения.</p>
 </section>
+<section class="surface content-section">
+<div class="form-actions">
+<button class="button quiet" type="button" @click="workspace.logout()">Выйти из аккаунта</button>
+</div>
+</section>
   </div>
 </template>

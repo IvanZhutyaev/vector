@@ -380,6 +380,17 @@ export const platformApi = {
     apiRequest<AuthResponse>('/auth/register', { method: 'POST', body: json(data) }),
   login: (data: ApiPayload) =>
     apiRequest<AuthResponse>('/auth/login', { method: 'POST', body: json(data) }),
+  logout: async () => {
+    const tokens = readAuthTokens()
+    try {
+      await apiRequest('/auth/logout', {
+        method: 'POST',
+        body: json({ refresh_token: tokens?.refresh_token || '' }),
+      })
+    } finally {
+      clearAuthTokens()
+    }
+  },
   createCompany: (data: ApiPayload) =>
     apiRequest<ApiPayload>('/companies', { method: 'POST', body: json(data) }),
   getCompany: (id: string) => apiRequest<ApiPayload>(`/companies/${id}`),

@@ -22,8 +22,10 @@
   content: ""; width: 6px; height: 6px; margin-left: auto;
   background: currentColor; border-radius: 50%; flex: none;
 }
-.sidebar-bottom { margin-top: auto; padding-top: 16px; border-top: 1px solid var(--line) }
-.account-card { border-radius: 16px; color: var(--ink); padding: 10px 8px }
+.sidebar-bottom { margin-top: auto; padding-top: 16px; border-top: 1px solid var(--line); display: flex; align-items: center; gap: 8px }
+.account-card { border-radius: 16px; color: var(--ink); padding: 10px 8px; flex: 1; min-width: 0 }
+.sidebar-logout { flex: none; color: var(--muted) }
+.sidebar-logout:hover { color: var(--ink) }
 .account-copy { display: grid; flex: 1; font-size: .875rem }
 .account-card > svg { color: var(--muted) }
 .mobile-menu, .mobile-close, .scrim, .topbar-avatar { display: none }
