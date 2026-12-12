@@ -135,10 +135,16 @@ async function finish() {
 
 <template>
   <div class="registration">
-    <aside class="registration-aside"><span class="registration-brand">вектор<span>.</span></span><div><span class="eyebrow">НАЧАЛО РАБОТЫ</span><h2>Одна платформа для задачи и решения.</h2><p>Коротко расскажите о себе. Мы откроем инструменты для вашей роли.</p></div><small>Понятные задачи. Проверяемый результат.</small></aside>
+    <aside class="registration-aside">
+      <span class="registration-brand">вектор<span>.</span></span>
+      <div class="optic" aria-hidden="true">
+        <img src="../assets/prism.webp" width="1536" height="1024" alt="" fetchpriority="high" />
+      </div>
+      <div><h2>Одна платформа для задачи и решения.</h2><p>Коротко расскажите о себе. Мы откроем инструменты для вашей роли.</p></div>
+    </aside>
     <main class="registration-main">
       <div class="registration-top"><span>Создание профиля</span><span>Шаг {{ step }} из 3 · <RouterLink to="/login">Войти</RouterLink></span></div>
-      <div class="registration-progress" role="progressbar" :aria-valuenow="step" aria-valuemin="1" aria-valuemax="3" :aria-label="`Регистрация: шаг ${step} из 3`"><span :style="{ width: `${step / 3 * 100}%` }"></span></div>
+      <div class="registration-progress" role="progressbar" :aria-valuenow="step" aria-valuemin="1" aria-valuemax="3" :aria-label="`Регистрация: шаг ${step} из 3`"><span :style="{ transform: `scaleX(${step / 3})` }"></span></div>
       <ol class="registration-step-list" aria-label="Этапы регистрации"><li v-for="(item, index) in purpose" :key="item" :class="{ active: step === index + 1, complete: step > index + 1 }"><span>{{ index + 1 }}</span>{{ item }}</li></ol>
       <Transition name="registration-step" mode="out-in">
         <form v-if="step === 1" key="role" class="registration-form" novalidate @submit.prevent="next">

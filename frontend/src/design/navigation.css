@@ -1,0 +1,90 @@
+/* Navigation */
+.app-shell { min-height: 100dvh; display: grid; grid-template-columns: 252px minmax(0,1fr) }
+.sidebar {
+  position: sticky; top: 0; height: 100dvh; overflow-y: auto;
+  display: flex; flex-direction: column; padding: 28px 16px 16px;
+  background: white; border-right: 1px solid var(--line); z-index: 30;
+}
+.sidebar-top, .topbar, .topbar-start, .topbar-end, .account-card, .topbar-breadcrumb {
+  display: flex; align-items: center; gap: 12px;
+}
+.sidebar-top { padding-inline: 12px; justify-content: space-between }
+.wordmark { font-size: 27px; min-height: 44px }
+.workspace-label { margin: 52px 16px 16px; color: var(--muted); font-size: .73rem; font-weight: 720; letter-spacing: .12em }
+.side-nav { display: grid; gap: 6px; margin-bottom: 32px }
+.side-nav a {
+  position: relative; display: flex; align-items: center; gap: 12px; padding: 12px 14px;
+  min-height: 50px; border-radius: 16px; font-size: .91rem; font-weight: 660; color: var(--muted);
+}
+.side-nav svg { width: 21px; height: 21px }
+.side-nav .router-link-active { color: var(--primary); background: var(--tint); font-weight: 760 }
+.side-nav .router-link-active::after {
+  content: ""; width: 6px; height: 6px; margin-left: auto;
+  background: currentColor; border-radius: 50%; flex: none;
+}
+.sidebar-bottom { margin-top: auto; padding-top: 16px; border-top: 1px solid var(--line) }
+.account-card { border-radius: 16px; color: var(--ink); padding: 10px 8px }
+.account-copy { display: grid; flex: 1; font-size: .875rem }
+.account-card > svg { color: var(--muted) }
+.mobile-menu, .mobile-close, .scrim, .topbar-avatar { display: none }
+.topbar {
+  position: relative; z-index: 10; height: 76px; justify-content: space-between;
+  padding-inline: var(--gutter); border-bottom: 1px solid var(--line);
+}
+.topbar-breadcrumb { font-size: .9rem; color: var(--muted) }
+.topbar-breadcrumb strong { color: var(--ink) }
+.crumb-sep { opacity: .6 }
+.notif-wrap, .notif-bell { position: relative }
+.notif-bell { color: var(--ink); background: white; box-shadow: var(--shadow) }
+.notif-badge {
+  position: absolute; top: -3px; right: -3px; padding: 0 5px;
+  border: 2px solid white; border-radius: 20px; color: white; background: var(--danger);
+  font-size: .725rem; font-weight: 750; line-height: 18px;
+}
+.notif-panel.surface {
+  position: absolute; right: 0; top: calc(100% + 10px); width: min(390px, 100vw - 32px);
+  max-height: min(480px, 100dvh - 100px); overflow: auto; padding: 12px;
+  box-shadow: var(--float); transform-origin: top right;
+}
+.notif-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px }
+.notif-item { text-align: left; width: 100%; padding: 12px; border-radius: 14px; font-size: .9rem }
+.notif-item.unread { color: var(--depth); background: var(--tint) }
+.notif-item p { margin: 6px 0 }
+.toast {
+  position: fixed; bottom: calc(24px + env(safe-area-inset-bottom)); left: 50%; translate: -50% 0;
+  display: flex; gap: 12px; align-items: center; z-index: 50;
+  width: max-content; max-width: min(480px,100% - 32px); padding: 14px 20px;
+  background: var(--ink); color: white; border-radius: 18px; box-shadow: var(--float); font-size: .9rem;
+}
+.toast svg { color: var(--optical) }
+@supports (backdrop-filter: blur(20px)) {
+  .notif-panel.surface, .sidebar { background: rgb(255 255 255 / 90%); backdrop-filter: blur(20px) }
+}
+@media (min-width: 901px) and (max-width: 1023px) {
+  .app-shell { grid-template-columns: 212px minmax(0,1fr) }
+  .sidebar { padding-inline: 8px }
+  .side-nav a { padding-inline: 10px; font-size: .845rem; gap: 9px }
+}
+@media (max-width: 900px) {
+  .app-shell { display: block }
+  .sidebar {
+    position: fixed; inset: 0 auto 0 0; width: min(300px,89vw); border-radius: 0 24px 24px 0;
+    visibility: hidden; transform: translateX(-100%); background: white;
+    padding-bottom: calc(16px + env(safe-area-inset-bottom));
+  }
+  .sidebar.open { transform: none; visibility: visible; box-shadow: var(--float) }
+  .sidebar-top { padding: 0 0 0 10px }
+  .scrim { display: block; position: fixed; inset: 0; background: #10152259; z-index: 25 }
+  .mobile-menu, .mobile-close, .topbar-avatar { display: inline-flex }
+  .sidebar-bottom { display: none }
+  .topbar { height: 68px }
+  .topbar-start, .topbar-end { gap: 6px }
+  .topbar-end { flex: none }
+  .notif-panel.surface { right: -50px }
+}
+@media (max-width: 599px) {
+  .topbar-breadcrumb > span { display: none }
+  .topbar-breadcrumb { font-size: .84rem; line-height: 1.15 }
+  .topbar { gap: 6px }
+  .topbar-start { margin-left: -10px }
+}

@@ -1,0 +1,58 @@
+/* Fast, interruptible feedback. Layout stays stable during route changes. */
+:where(.button, .icon-button, .registration-role, .side-nav a, .filter-pills button, .chat-history-item, .notif-item, .account-card, .text-button, .back-link, .subtle-link, input, select, textarea) {
+  transition: transform 150ms var(--ease), background-color 160ms var(--ease),
+              color 150ms var(--ease), box-shadow 180ms var(--ease), border-color 160ms var(--ease);
+}
+.button svg, .subtle-link svg, .project-row > svg, .registration-role svg, .next-symbol {
+  transition: transform 260ms var(--enter);
+}
+@media (hover: hover) {
+  :is(.button.primary,.button.dark):enabled:hover, a.button:is(.primary,.dark):hover { background: var(--depth); color: white; box-shadow: var(--float) }
+  .button.quiet:hover, .button.outline:hover, .icon-button:hover, .account-card:hover, .chat-history-item:hover, .notif-item:hover { background: var(--light); color: var(--depth) }
+  :is(.text-button,.subtle-link,.back-link,.register-link a,.registration-top a):hover { color: var(--depth); text-decoration: underline; text-underline-offset: 4px }
+  :is(a.button,button.button:enabled,.subtle-link,.project-row):hover > svg:last-child { transform: translateX(3px) }
+  .side-nav a:hover, .filter-pills button:not(.active):hover { color: var(--primary); background: #f5f8ff }
+  .registration-role:hover { border-color: var(--primary); transform: translateY(-2px); box-shadow: var(--shadow) }
+  .registration-role:hover svg { transform: translateY(-2px) rotate(-4deg) }
+  .project-row:hover strong { color: var(--primary) }
+  .next-card:has(a:hover) .next-symbol { transform: translateY(-5px) rotate(-3deg) }
+}
+:is(button:enabled, .button, .side-nav a):active { transform: scale(.96) }
+.registration-progress span { transition: transform 360ms var(--ease) }
+.registration-step-list span { transition: background-color 220ms var(--ease), box-shadow 220ms var(--ease) }
+.registration-step-enter-active { transition: transform 240ms var(--enter), opacity 180ms var(--ease) }
+.registration-step-leave-active { transition: opacity 100ms linear, transform 100ms var(--ease) }
+.registration-step-enter-from { transform: translateX(14px); opacity: 0 }
+.registration-step-leave-to { transform: translateX(-6px); opacity: 0 }
+.section-in-enter-active { transition: transform 340ms var(--enter), opacity 200ms var(--ease) }
+.section-in-enter-from { transform: translateY(14px); opacity: .15 }
+.notif-panel { animation: unfold 240ms var(--enter) }
+.toast, .chat-message:last-child, .chat-review { animation: arrive 300ms var(--enter) }
+.registration-role.selected::after, .side-nav .router-link-active::after { animation: unfold 200ms var(--enter) }
+.chat-top .chat-avatar::after { transition: transform 400ms var(--enter) }
+.request-chat:has(textarea:focus) .chat-top .chat-avatar::after { transform: translate(4px,-3px) }
+.request-chat:has(.chat-typing) .chat-top .chat-avatar::after { transform: translate(-5px,4px) scale(.8) }
+.chat-typing i { animation: answer 950ms var(--ease) infinite alternate }
+.chat-typing i:nth-child(2) { animation-delay: 120ms }
+.chat-typing i:nth-child(3) { animation-delay: 240ms }
+.request-chat:has(.chat-typing) .chat-top .chat-avatar { animation: refract 1.6s var(--ease) infinite alternate }
+.chat-top .chat-avatar { transition: transform 380ms var(--enter) }
+.request-chat:has(textarea:focus) .chat-top .chat-avatar { transform: scale(1.09) rotate(6deg) }
+.optic img { animation: settle 1100ms var(--enter); transition: transform 620ms var(--enter) }
+.registration:has(.registration-role.selected) .optic img { transform: rotate(-6deg) translateY(-2%) }
+.registration:has(input:focus,textarea:focus) .optic img { transform: translateY(-3%) rotate(3deg) }
+@media (max-width: 900px) {
+  .sidebar { transition: transform 280ms var(--ease), visibility 0s 280ms }
+  .sidebar.open { transition: transform 340ms var(--enter) }
+  .scrim { animation: shade 200ms var(--ease) }
+}
+@keyframes settle { from { opacity: .35; transform: translateY(28px) rotate(-8deg) scale(.93) } }
+@keyframes arrive { from { opacity: .2; transform: translateY(8px) } }
+@keyframes shade { from { opacity: 0 } }
+@keyframes unfold { from { opacity: 0; transform: translateY(-4px) scale(.95) } }
+@keyframes answer { 0%,35% { opacity: .35 } 70%,100% { transform: translateY(-3px) } }
+@keyframes refract { to { transform: rotate(-14deg) scale(1.07) } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important }
+  .optic img, .chat-top .chat-avatar, .chat-top .chat-avatar::after, :is(a,button):active, .registration-role:hover, .next-symbol { transform: none !important }
+}

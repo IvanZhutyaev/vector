@@ -26,7 +26,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="page-wrap">
+  <div class="page-wrap dashboard" :class="{ professional: isDeveloper }">
     <div v-if="platform.error" class="surface empty-block" role="alert">
       <p>{{ platform.error }}</p>
     </div>
@@ -44,16 +44,19 @@ onMounted(async () => {
 </div>
       <div class="summary-grid">
 <div class="summary-card">
+<AppIcon name="briefcase" />
 <span>Активные запросы</span>
 <strong>{{ requests.length }}</strong>
 <small>Задачи вашего бизнеса</small>
 </div>
 <div class="summary-card">
+<AppIcon name="file" />
 <span>Предложения</span>
 <strong>{{ relevantProposals.length }}</strong>
 <small>Подходы специалистов</small>
 </div>
 <div class="summary-card">
+<AppIcon name="clock" />
 <span>Ожидают решения</span>
 <strong>{{ relevantProposals.filter(p => p.status === 'pending').length }}</strong>
 <small>Можно сравнить сейчас</small>
@@ -109,16 +112,19 @@ onMounted(async () => {
 </div>
 <div class="summary-grid">
 <div class="summary-card">
+<AppIcon name="compass" />
 <span>Открытые запросы</span>
 <strong>{{ workspace.requests.filter(r => r.status !== 'selected').length }}</strong>
 <small>Доступны для изучения</small>
 </div>
 <div class="summary-card">
+<AppIcon name="send" />
 <span>Мои предложения</span>
 <strong>{{ ownProposals.length }}</strong>
 <small>Отправлены заказчикам</small>
 </div>
 <div class="summary-card">
+<AppIcon name="bookmark" />
 <span>Сохранено</span>
 <strong>{{ workspace.saved.length }}</strong>
 <small>Вернуться позже</small>

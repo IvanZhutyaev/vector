@@ -1,0 +1,87 @@
+/* Diagnostic session */
+.page-intro.narrow .eyebrow { display: none }
+.page-intro.narrow .back-link { margin: -10px 0 6px }
+.page-intro.narrow p { max-width: 90ch }
+.request-chat-layout { align-items: start; grid-template-columns: minmax(0,1fr) clamp(254px,22vw,340px) }
+.request-chat {
+  border-radius: 32px; box-shadow: var(--shadow); padding: 0; overflow: hidden;
+  display: flex; flex-direction: column;
+}
+.chat-top, .chat-composer, .chat-avatar, .chat-message, .chat-message-meta, .chat-finished { display: flex; align-items: center; gap: 12px }
+.chat-message.assistant:only-child .chat-avatar {
+  width: 68px; height: 62px; margin: 4px 6px 0 0;
+  background: radial-gradient(ellipse at 34% 30%, #fff 11%, #cdeaff 39%, #8cb8fc 67%, #375fdc);
+  box-shadow: inset 3px 4px 6px white, inset -4px -6px 10px #244be855, 0 10px 24px #568bff33;
+}
+.chat-message.assistant:only-child .chat-avatar svg { width: 24px; height: 24px }
+.chat-top { flex-wrap: wrap; padding: 18px 24px; border-bottom: 1px solid var(--line) }
+.chat-top > div { display: grid; flex: 1; gap: 2px }
+.chat-avatar {
+  position: relative; justify-content: center; flex: none;
+  width: 52px; height: 46px; color: var(--depth);
+  border-radius: 45% 55% 52% 48% / 64% 57% 43% 36%;
+  background: radial-gradient(ellipse at 34% 20%,white 9%,#d4ecff 38%,#93c4ff 70%,var(--electric));
+  box-shadow: inset 1px 2px 3px white, inset -3px -4px 7px #244be830, 0 5px 12px #244be81f;
+}
+.chat-avatar::after {
+  content: ""; position: absolute; width: 27%; height: 31%; right: -3%; top: -4%;
+  background: radial-gradient(circle at 30% 20%, white, var(--optical) 58%, var(--electric));
+  border-radius: 50%; box-shadow: 0 2px 6px #244be822;
+}
+.chat-avatar::before { content: ""; position: absolute; inset: 3px; border-radius: inherit; border-bottom: 1px solid #fff9 }
+.chat-avatar.small { width: 32px; height: 30px }
+.chat-progress { color: var(--depth); font-weight: 680; font-size: .82rem; font-variant-numeric: tabular-nums }
+.chat-missing { flex-basis: 100%; color: var(--muted) }
+.conversation {
+  background: radial-gradient(ellipse at 12% 0%, #dfedff, transparent 66%), #f7faff;
+  height: clamp(280px, 100dvh - 552px, 630px); overflow: auto; scrollbar-color: var(--optical) transparent;
+  display: flex; flex-direction: column; gap: 22px; padding: var(--panel);
+}
+.chat-message { align-items: start; align-self: start; max-width: min(91%, 650px) }
+.chat-message-meta { font-size: .78rem; color: var(--muted); margin: 0 6px 6px; font-variant-numeric: tabular-nums }
+.chat-message-meta strong { color: var(--depth) }
+.chat-bubble { background: white; border-radius: 6px 22px 22px; padding: 14px 18px; box-shadow: var(--shadow) }
+.chat-bubble p { color: var(--ink); white-space: pre-wrap }
+.chat-message.user { align-self: end; max-width: 80% }
+.user .chat-message-meta { justify-content: flex-end }
+.user .chat-bubble { background: var(--primary); border-radius: 22px 6px 22px 22px }
+.user .chat-bubble p { color: white }
+.chat-typing { display: flex; gap: 5px; padding: 17px }
+.chat-typing i { width: 6px; height: 6px; border-radius: 50%; background: var(--primary) }
+.chat-composer { padding: 16px 20px 4px; background: white; align-items: start }
+.chat-input-wrap { flex: 1 }
+.chat-input-wrap textarea { min-height: 60px; max-height: 156px; padding: 10px 14px; border-radius: 18px }
+.chat-input-wrap small { display: block; margin-top: 6px; font-size: .75rem }
+.chat-composer .button { margin-top: 8px }
+.chat-finish-link { align-self: center; margin-bottom: 6px; padding-inline: 8px }
+.request-chat > .button { align-self: center; margin-block: 16px }
+.chat-finished { flex-wrap: wrap; padding: 20px; font-size: .92rem; color: var(--success); background: #ecf8f6 }
+.chat-context { max-height: min(72dvh,780px); overflow: auto; padding: 20px }
+.chat-context h2 { font-size: 1.22rem; margin-bottom: 18px }
+.chat-history-item { text-align: left; width: 100%; display: grid; gap: 4px; padding: 14px; border-radius: 16px; font-size: .9rem }
+.chat-history-item.active { background: var(--tint); color: var(--depth) }
+.chat-history-empty { font-size: .88rem; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line) }
+.chat-review-fields .field-row + .field-row { border-top: 1px solid var(--line); padding-top: 16px }
+@media (max-width: 1050px) {
+  .request-chat-layout { grid-template-columns: minmax(0,1fr) }
+  .chat-context { max-height: 300px }
+  .conversation { height: clamp(220px,100dvh - 556px,520px) }
+}
+@media (max-width: 650px) {
+  .request-chat { border-radius: 24px }
+  .chat-top, .chat-composer { padding: 14px; gap: 8px }
+  .chat-top > div { flex-basis: 145px }
+  .chat-message { max-width: 100%; gap: 6px }
+  .chat-avatar.small { display: none }
+  .chat-bubble { padding: 12px 14px }
+  .chat-composer { padding-bottom: 4px }
+  .chat-composer .button { width: 46px; height: 46px; padding: 0 }
+  .chat-composer .button span, .chat-input-wrap small { display: none }
+  .chat-finish-link { font-size: .82rem }
+  .conversation { padding: 14px; height: clamp(164px, 100dvh - 540px, 480px) }
+}
+@media (max-width: 374px) {
+  .conversation { height: clamp(180px, 100dvh - 632px, 420px) }
+  .page-intro.narrow h1 { font-size: 1.75rem }
+  .chat-top { padding-block: 10px }
+}

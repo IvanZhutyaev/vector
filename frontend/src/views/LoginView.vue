@@ -52,17 +52,24 @@ async function submit() {
 </script>
 
 <template>
-  <div class="registration">
-    <aside class="registration-aside"><span class="registration-brand">вектор<span>.</span></span><div><span class="eyebrow">СНОВА В «ВЕКТОРЕ»</span><h2>Продолжите с того места, где остановились.</h2><p>Войдите в аккаунт, чтобы увидеть свои задачи, пилоты и подборки исполнителей.</p></div><small>Понятные задачи. Проверяемый результат.</small></aside>
+  <div class="registration sign-in">
+    <aside class="registration-aside">
+      <span class="registration-brand">вектор<span>.</span></span>
+      <div class="optic" aria-hidden="true">
+        <img src="../assets/prism.webp" width="1536" height="1024" alt="" fetchpriority="high" />
+      </div>
+      <div><h2>Продолжите с того места, где остановились.</h2><p>Войдите в аккаунт, чтобы увидеть свои задачи, пилоты и подборки исполнителей.</p></div>
+    </aside>
     <main class="registration-main">
-      <div class="registration-top"><span>Вход в аккаунт</span><span>Шаг 1 из 1</span></div>
-      <div class="registration-progress" role="progressbar" aria-valuenow="1" aria-valuemin="1" aria-valuemax="1" aria-label="Вход в аккаунт"><span style="width: 100%"></span></div>
       <form class="registration-form" novalidate @submit.prevent="submit">
-        <span class="eyebrow">ВАШИ ДАННЫЕ</span><h1>Войдите в аккаунт</h1><p>Укажите почту и пароль, с которыми вы регистрировались.</p>
-        <label>Электронная почта<input v-model="credentials.email" type="email" autocomplete="email" :aria-invalid="!!fieldErrors.email" placeholder="name@example.com" /><small v-if="fieldErrors.email" class="field-error" role="alert">{{ fieldErrors.email }}</small></label>
-        <label>Пароль<input v-model="credentials.password" type="password" autocomplete="current-password" :aria-invalid="!!fieldErrors.password" placeholder="Ваш пароль" /><small v-if="fieldErrors.password" class="field-error" role="alert">{{ fieldErrors.password }}</small></label>
+        <h1>Войдите в аккаунт</h1><p>Укажите почту и пароль, с которыми вы регистрировались.</p>
+        <label>Электронная почта<span class="credential"><AppIcon name="mail" /><input v-model="credentials.email" type="email" autocomplete="email" :aria-invalid="!!fieldErrors.email" placeholder="name@example.com" /></span><small v-if="fieldErrors.email" class="field-error" role="alert">{{ fieldErrors.email }}</small></label>
+        <label>Пароль<span class="credential"><AppIcon name="lock" /><input v-model="credentials.password" type="password" autocomplete="current-password" :aria-invalid="!!fieldErrors.password" placeholder="Ваш пароль" /></span><small v-if="fieldErrors.password" class="field-error" role="alert">{{ fieldErrors.password }}</small></label>
         <p v-if="serverError" class="registration-error" role="alert">{{ serverError }}</p>
-        <div class="registration-actions"><RouterLink class="button quiet" to="/register"><AppIcon name="back" :size="17" /> Регистрация</RouterLink><button class="button primary" type="submit" :disabled="busy">{{ busy ? 'Входим…' : 'Войти' }} <AppIcon name="arrow" :size="17" /></button></div>
+        <div class="registration-actions">
+          <button class="button primary" type="submit" :disabled="busy">{{ busy ? 'Входим…' : 'Войти' }} <AppIcon name="arrow" :size="17" /></button>
+          <div class="register-link">Нет аккаунта? <RouterLink to="/register">Регистрация</RouterLink></div>
+        </div>
       </form>
     </main>
   </div>
