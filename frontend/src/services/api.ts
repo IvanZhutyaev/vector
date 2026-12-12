@@ -512,7 +512,10 @@ export const platformApi = {
       method: 'POST',
       body: json({ decision }),
     }),
-  listNotifications: () => apiRequest<ApiNotification[]>('/notifications'),
+  listNotifications: async () => {
+    const data = await apiRequest<{ items: ApiNotification[]; unread: number }>('/notifications')
+    return data.items
+  },
   markNotificationRead: (id: string) =>
     apiRequest(`/notifications/${id}/read`, { method: 'POST' }),
   markAllNotificationsRead: () =>

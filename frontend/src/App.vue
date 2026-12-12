@@ -6,7 +6,7 @@ import { workspace } from './services/workspace'
 import { platformApi, type ApiNotification } from './services/api'
 const route = useRoute()
 const mobileOpen = ref(false)
-const isRegistration = computed(() => route.path === '/register')
+const isRegistration = computed(() => route.path === '/register' || route.path === '/login')
 const customerNav = [{ label: 'Обзор', to: '/dashboard', icon: 'grid' }, { label: 'Мои запросы', to: '/requests', icon: 'briefcase' }, { label: 'Предложения', to: '/proposals', icon: 'file' }, { label: 'Специалисты', to: '/specialists', icon: 'users' }, { label: 'Диагностика', to: '/diagnostics', icon: 'spark' }]
 const developerNav = [{ label: 'Обзор', to: '/dashboard', icon: 'grid' }, { label: 'Возможности', to: '/opportunities', icon: 'compass' }, { label: 'Мои предложения', to: '/my-proposals', icon: 'send' }, { label: 'Сохранённое', to: '/saved', icon: 'bookmark' }]
 const adminNav = [{ label: 'Администрирование', to: '/admin', icon: 'sliders' }]
@@ -30,7 +30,8 @@ async function openNotification(n: ApiNotification) {
 async function markAllRead() {
   try { await platformApi.markAllNotificationsRead(); notifications.value.forEach(n => { n.is_read = true }) } catch { /* ignore */ }
 }
-onMounted(() => { window.addEventListener('resize', closeWideMenu); void loadNotifications(); notifTimer = window.setInterval(loadNotifications, 30000) }) ({ dashboard: 'Обзор', requests: 'Мои запросы', proposals: 'Предложения', specialists: 'Специалисты', opportunities: 'Возможности', 'my-proposals': 'Мои предложения', saved: 'Сохранённое', profile: 'Профиль', 'new-request': 'Новый запрос', request: 'Запрос', opportunity: 'Возможность', compare: 'Сравнение предложений', specialist: 'Профиль специалиста', diagnostics: 'Диагностика', admin: 'Администрирование' } as Record<string,string>)[String(route.params.page)] || 'Рабочее пространство')
+const title = computed(() => ({ dashboard: 'Обзор', requests: 'Мои запросы', proposals: 'Предложения', specialists: 'Специалисты', opportunities: 'Возможности', 'my-proposals': 'Мои предложения', saved: 'Сохранённое', profile: 'Профиль', 'new-request': 'Новый запрос', request: 'Запрос', opportunity: 'Возможность', compare: 'Сравнение предложений', specialist: 'Профиль специалиста', diagnostics: 'Диагностика', admin: 'Администрирование' } as Record<string,string>)[String(route.params.page)] || 'Рабочее пространство')
+onMounted(() => { window.addEventListener('resize', closeWideMenu); void loadNotifications(); notifTimer = window.setInterval(loadNotifications, 30000) })
 watch(() => route.fullPath, () => { mobileOpen.value = false })
 function closeWideMenu() { if (window.innerWidth > 900) mobileOpen.value = false }
 onMounted(() => window.addEventListener('resize', closeWideMenu))

@@ -546,6 +546,7 @@ paths:
       responses:
         "200":
           description: Мой профиль
+  /api/v1/executors/profile:
     post:
       operationId: createExecutorProfile
       summary: Создать профиль исполнителя
@@ -561,6 +562,9 @@ paths:
       responses:
         "201":
           description: Профиль создан
+        "409":
+          description: Профиль уже существует
+  /api/v1/executors/profile/{id}:
     patch:
       operationId: updateExecutorProfile
       summary: Обновить профиль исполнителя
@@ -571,7 +575,7 @@ paths:
         - in: path
           name: id
           required: true
-          schema: { type: string }
+          schema: { type: string, format: uuid }
       requestBody:
         required: true
         content:
@@ -581,6 +585,10 @@ paths:
       responses:
         "200":
           description: Обновлено
+        "403":
+          description: Профиль принадлежит другому пользователю
+        "404":
+          description: Профиль не найден
   /api/v1/skills:
     get:
       operationId: listSkills
@@ -1350,6 +1358,145 @@ paths:
           description: Требуется роль admin
         "404":
           description: Пользователь не найден
+  /api/v1/matches/{matchId}/explain:
+    post:
+      operationId: explainMatch
+      summary: AI-объяснение рекомендации matching
+      description: >
+        Генерирует текстовое объяснение, почему исполнитель рекомендован для задачи.
+        Доступно владельцу задачи и приглашённому исполнителю. Ответ помечается
+        флагом demo, если использован резервный (mock) режим AI.
+      tags: [matching]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: matchId
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Объяснение рекомендации
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MatchExplainEnvelope"
+        "403":
+          description: Нет доступа к совпадению
+        "404":
+          description: Совпадение не найдено
+        "503":
+          description: AI-сервис недоступен
+  /api/v1/customers/me/reliability:
+    get:
+      operationId: getMyCustomerReliability
+      summary: Reliability Score текущего заказчика
+      description: Показатель надёжности заказчика, симметричный Trust Score исполнителя.
+      tags: [trust]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Reliability Score заказчика
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrustScoreEnvelope"
+  /api/v1/customers/{userId}/reliability:
+    get:
+      operationId: getCustomerReliability
+      summary: Reliability Score заказчика по user_id
+      tags: [trust]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: userId
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Reliability Score заказчика
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrustScoreEnvelope"
+        "403":
+          description: Недостаточно прав для просмотра
+        "404":
+          description: Пользователь не найден
+  /api/v1/notifications:
+    get:
+      operationId: listNotifications
+      summary: Уведомления текущего пользователя
+      tags: [notifications]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: limit
+          schema: { type: integer }
+        - in: query
+          name: unread
+          schema: { type: string, enum: ["1", "true"] }
+      responses:
+        "200":
+          description: Список уведомлений и счётчик непрочитанных
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationListEnvelope"
+  /api/v1/notifications/{id}/read:
+    post:
+      operationId: markNotificationRead
+      summary: Отметить уведомление прочитанным
+      tags: [notifications]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Уведомление отмечено прочитанным
+        "404":
+          description: Уведомление не найдено
+  /api/v1/notifications/read-all:
+    post:
+      operationId: markAllNotificationsRead
+      summary: Отметить все уведомления прочитанными
+      tags: [notifications]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Все уведомления отмечены прочитанными
+  /api/v1/admin/ai-usage:
+    get:
+      operationId: getAdminAIUsage
+      summary: Статистика использования AI-сервиса
+      description: Сводка вызовов, токенов и латентности плюс последние записи журнала.
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: days
+          schema: { type: integer }
+        - in: query
+          name: limit
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Статистика и журнал AI-вызовов
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AIUsageEnvelope"
+        "403":
+          description: Требуется роль admin
 components:
   schemas:
     HealthStatus:
@@ -2051,6 +2198,124 @@ components:
         success: { type: boolean, enum: [true] }
         data:
           $ref: "#/components/schemas/TrustScore"
+        error:
+          allOf:
+            - $ref: "#/components/schemas/APIError"
+          nullable: true
+    MatchExplain:
+      type: object
+      required: [explanation, source, demo]
+      properties:
+        explanation:
+          type: string
+          description: Текст объяснения рекомендации на русском языке
+        source:
+          type: string
+          description: Источник генерации, например gigachat или mock
+        demo:
+          type: boolean
+          description: true, если использован демонстрационный режим AI
+    MatchExplainEnvelope:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data:
+          $ref: "#/components/schemas/MatchExplain"
+        error:
+          allOf:
+            - $ref: "#/components/schemas/APIError"
+          nullable: true
+    Notification:
+      type: object
+      required: [id, user_id, type, title, message, is_read, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        user_id: { type: string, format: uuid }
+        type: { type: string }
+        title: { type: string }
+        message: { type: string }
+        link: { type: string }
+        is_read: { type: boolean }
+        created_at: { type: string, format: date-time }
+    NotificationList:
+      type: object
+      required: [items, unread]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Notification"
+        unread:
+          type: integer
+    NotificationListEnvelope:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data:
+          $ref: "#/components/schemas/NotificationList"
+        error:
+          allOf:
+            - $ref: "#/components/schemas/APIError"
+          nullable: true
+    AIUsageStats:
+      type: object
+      required: [total_calls, total_tokens, total_latency_ms, by_provider, daily]
+      properties:
+        total_calls: { type: integer, format: int64 }
+        total_tokens: { type: integer, format: int64 }
+        total_latency_ms: { type: integer, format: int64 }
+        by_provider:
+          type: array
+          items:
+            type: object
+            required: [provider, calls, tokens]
+            properties:
+              provider: { type: string }
+              model: { type: string }
+              calls: { type: integer, format: int64 }
+              tokens: { type: integer, format: int64 }
+        daily:
+          type: array
+          items:
+            type: object
+            required: [day, calls, tokens]
+            properties:
+              day: { type: string }
+              calls: { type: integer, format: int64 }
+              tokens: { type: integer, format: int64 }
+    AIUsageLogEntry:
+      type: object
+      required: [id, service_type, provider, calls, status, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        user_id: { type: string, format: uuid }
+        service_type: { type: string }
+        provider: { type: string }
+        model: { type: string }
+        calls: { type: integer }
+        input_tokens: { type: integer }
+        output_tokens: { type: integer }
+        total_tokens: { type: integer }
+        latency_ms: { type: integer }
+        status: { type: string }
+        created_at: { type: string, format: date-time }
+    AIUsageEnvelope:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data:
+          type: object
+          required: [stats, logs]
+          properties:
+            stats:
+              $ref: "#/components/schemas/AIUsageStats"
+            logs:
+              type: array
+              items:
+                $ref: "#/components/schemas/AIUsageLogEntry"
         error:
           allOf:
             - $ref: "#/components/schemas/APIError"

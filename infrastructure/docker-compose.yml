@@ -35,6 +35,10 @@ services:
       BACKEND_PORT: 8080
       AI_BASE_URL: http://ai:8000
       CORS_ORIGIN: ${CORS_ORIGIN:-*}
+      JWT_SECRET: ${JWT_SECRET:-}
+      AI_RATE_LIMIT_RPM: ${AI_RATE_LIMIT_RPM:-20}
+      AUTH_RATE_LIMIT_RPM: ${AUTH_RATE_LIMIT_RPM:-10}
+      SCORING_WEIGHTS_JSON: ${SCORING_WEIGHTS_JSON:-}
       DATABASE_URL: postgres://${POSTGRES_USER:-vector}:${POSTGRES_PASSWORD:-vector}@postgres:5432/${POSTGRES_DB:-vector}?sslmode=disable
     ports:
       - "${BACKEND_PORT:-8080}:8080"

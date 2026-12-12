@@ -1,27 +1,143 @@
 package config
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 
 	"github.com/joho/godotenv"
 )
 
 type Config struct {
-	Port         string
-	AIBaseURL    string
-	DatabaseURL  string
-	CORSOrigin   string
+	Port                   string
+	AIBaseURL              string
+	DatabaseURL            string
+	CORSOrigin             string
+	JWTSecret              string
+	Scoring                ScoringConfig
+	AIRateLimitPerMinute   int
+	AuthRateLimitPerMinute int
+}
+
+// ScoringConfig настраивает веса алгоритмов matching и Trust Score.
+// Значения по умолчанию соответствуют ТЗ; переопределяются через
+// переменную окружения SCORING_WEIGHTS_JSON, например:
+// {"match_task_fit_weight":0.6,"trust_criterion_weights":{"kpi_achievement":30}}
+type ScoringConfig struct {
+	MatchTaskFitWeight      float64            `json:"match_task_fit_weight"`
+	MatchReliabilityWeight  float64            `json:"match_reliability_weight"`
+	MatchNeutralReliability float64            `json:"match_neutral_reliability"`
+	MatchRepeatCollabBonus  float64            `json:"match_repeat_collab_bonus"`
+	TrustCriterionWeights   map[string]float64 `json:"trust_criterion_weights"`
+	TrustMinKPIPilots       int                `json:"trust_min_kpi_pilots"`
+	TrustMinDeadlinePilots  int                `json:"trust_min_deadline_pilots"`
+	TrustMinRepeatCustomers int                `json:"trust_min_repeat_customers"`
+	TrustMinInvitations     int                `json:"trust_min_invitations"`
+	TrustFinalPilotCount    int                `json:"trust_final_pilot_count"`
 }
 
 func Load() Config {
 	loadEnvFiles()
 	return Config{
-		Port:        getenv("BACKEND_PORT", "8080"),
-		AIBaseURL:   getenv("AI_BASE_URL", "http://localhost:8000"),
-		DatabaseURL: os.Getenv("DATABASE_URL"),
-		CORSOrigin:  getenv("CORS_ORIGIN", "*"),
+		Port:                   getenv("BACKEND_PORT", "8080"),
+		AIBaseURL:              getenv("AI_BASE_URL", "http://localhost:8000"),
+		DatabaseURL:            os.Getenv("DATABASE_URL"),
+		CORSOrigin:             getenv("CORS_ORIGIN", "*"),
+		JWTSecret:              os.Getenv("JWT_SECRET"),
+		Scoring:                loadScoring(),
+		AIRateLimitPerMinute:   getenvInt("AI_RATE_LIMIT_RPM", 20),
+		AuthRateLimitPerMinute: getenvInt("AUTH_RATE_LIMIT_RPM", 10),
 	}
+}
+
+func getenvInt(key string, fallback int) int {
+	if value := os.Getenv(key); value != "" {
+		if parsed, err := strconv.Atoi(value); err == nil && parsed > 0 {
+			return parsed
+		}
+	}
+	return fallback
+}
+
+func defaultScoring() ScoringConfig {
+	return ScoringConfig{
+		MatchTaskFitWeight:      0.70,
+		MatchReliabilityWeight:  0.30,
+		MatchNeutralReliability: 50,
+		MatchRepeatCollabBonus:  15,
+		TrustCriterionWeights: map[string]float64{
+			"confirmed_experience":       30,
+			"kpi_achievement":            25,
+			"on_time_delivery":           20,
+			"repeat_customers":           15,
+			"timely_invitation_response": 10,
+		},
+		TrustMinKPIPilots:       3,
+		TrustMinDeadlinePilots:  3,
+		TrustMinRepeatCustomers: 3,
+		TrustMinInvitations:     5,
+		TrustFinalPilotCount:    5,
+	}
+}
+
+func loadScoring() ScoringConfig {
+	cfg := defaultScoring()
+	raw := strings.TrimSpace(os.Getenv("SCORING_WEIGHTS_JSON"))
+	if raw == "" {
+		return cfg
+	}
+	var override struct {
+		MatchTaskFitWeight      *float64           `json:"match_task_fit_weight"`
+		MatchReliabilityWeight  *float64           `json:"match_reliability_weight"`
+		MatchNeutralReliability *float64           `json:"match_neutral_reliability"`
+		MatchRepeatCollabBonus  *float64           `json:"match_repeat_collab_bonus"`
+		TrustCriterionWeights   map[string]float64 `json:"trust_criterion_weights"`
+		TrustMinKPIPilots       *int               `json:"trust_min_kpi_pilots"`
+		TrustMinDeadlinePilots  *int               `json:"trust_min_deadline_pilots"`
+		TrustMinRepeatCustomers *int               `json:"trust_min_repeat_customers"`
+		TrustMinInvitations     *int               `json:"trust_min_invitations"`
+		TrustFinalPilotCount    *int               `json:"trust_final_pilot_count"`
+	}
+	if err := json.Unmarshal([]byte(raw), &override); err != nil {
+		return cfg
+	}
+	if override.MatchTaskFitWeight != nil {
+		cfg.MatchTaskFitWeight = *override.MatchTaskFitWeight
+	}
+	if override.MatchReliabilityWeight != nil {
+		cfg.MatchReliabilityWeight = *override.MatchReliabilityWeight
+	}
+	if override.MatchNeutralReliability != nil {
+		cfg.MatchNeutralReliability = *override.MatchNeutralReliability
+	}
+	if override.MatchRepeatCollabBonus != nil {
+		cfg.MatchRepeatCollabBonus = *override.MatchRepeatCollabBonus
+	}
+	for name, weight := range override.TrustCriterionWeights {
+		cfg.TrustCriterionWeights[name] = weight
+	}
+	if override.TrustMinKPIPilots != nil {
+		cfg.TrustMinKPIPilots = *override.TrustMinKPIPilots
+	}
+	if override.TrustMinDeadlinePilots != nil {
+		cfg.TrustMinDeadlinePilots = *override.TrustMinDeadlinePilots
+	}
+	if override.TrustMinRepeatCustomers != nil {
+		cfg.TrustMinRepeatCustomers = *override.TrustMinRepeatCustomers
+	}
+	if override.TrustMinInvitations != nil {
+		cfg.TrustMinInvitations = *override.TrustMinInvitations
+	}
+	if override.TrustFinalPilotCount != nil {
+		cfg.TrustFinalPilotCount = *override.TrustFinalPilotCount
+	}
+	// Невалидные суммы весов откатываем к значениям по умолчанию.
+	if cfg.MatchTaskFitWeight+cfg.MatchReliabilityWeight <= 0 {
+		return defaultScoring()
+	}
+	return cfg
 }
 
 func getenv(key, fallback string) string {

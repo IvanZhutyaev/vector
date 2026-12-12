@@ -19,14 +19,32 @@ var (
 	ErrMatchingInvalid   = errors.New("task cannot be matched")
 )
 
-// Matching weight configuration: Match Score = taskFitWeight*TaskFit + reliabilityWeight*Reliability.
-const (
-	matchTaskFitWeight       = 0.70
-	matchReliabilityWeight   = 0.30
-	matchNeutralReliability  = 50.0
-	matchRepeatCollabBonus   = 15.0
-	matchMaxReliabilityScore = 100.0
-)
+// MatchScoring — конфигурируемые веса алгоритма мэтчинга (ТЗ §8.15).
+// Match Score = TaskFitWeight*TaskFit + ReliabilityWeight*Reliability.
+type MatchScoring struct {
+	TaskFitWeight      float64
+	ReliabilityWeight  float64
+	NeutralReliability float64
+	RepeatCollabBonus  float64
+}
+
+func DefaultMatchScoring() MatchScoring {
+	return MatchScoring{
+		TaskFitWeight:      0.70,
+		ReliabilityWeight:  0.30,
+		NeutralReliability: 50.0,
+		RepeatCollabBonus:  15.0,
+	}
+}
+
+const matchMaxReliabilityScore = 100.0
+
+func resolveMatchScoring(scoring []MatchScoring) MatchScoring {
+	if len(scoring) > 0 && scoring[0].TaskFitWeight+scoring[0].ReliabilityWeight > 0 {
+		return scoring[0]
+	}
+	return DefaultMatchScoring()
+}
 
 type MatchingService struct {
 	tasks         *repository.TaskRepository
@@ -38,6 +56,7 @@ type MatchingService struct {
 	notifications *NotificationService
 	ai            *aiclient.Client
 	aiUsage       *repository.AIUsageRepository
+	scoring       MatchScoring
 }
 
 type rankedMatchCandidate struct {
@@ -57,10 +76,11 @@ func NewMatchingService(
 	notifications *NotificationService,
 	ai *aiclient.Client,
 	aiUsage *repository.AIUsageRepository,
+	scoring MatchScoring,
 ) *MatchingService {
 	return &MatchingService{
 		tasks: tasks, matches: matches, evidence: evidence, users: users, executors: executors, trust: trust,
-		notifications: notifications, ai: ai, aiUsage: aiUsage,
+		notifications: notifications, ai: ai, aiUsage: aiUsage, scoring: scoring,
 	}
 }
 
@@ -253,7 +273,7 @@ func (s *MatchingService) MatchTask(ctx context.Context, userID, taskID string) 
 	if err != nil {
 		return nil, err
 	}
-	ranked := rankCandidates(task, candidates, repeatCollaborators)
+	ranked := rankCandidates(task, candidates, repeatCollaborators, s.scoring)
 	if len(ranked) == 0 {
 		return &model.MatchingResponse{
 			TaskID: task.ID, TaskStatus: task.Status, Matches: []*model.Match{},
@@ -433,13 +453,14 @@ func candidateEligible(task *model.Task, candidate model.MatchCandidate) bool {
 	return true
 }
 
-func rankCandidates(task *model.Task, candidates []model.MatchCandidate, repeatCollaborators map[string]bool) []rankedMatchCandidate {
+func rankCandidates(task *model.Task, candidates []model.MatchCandidate, repeatCollaborators map[string]bool, scoring ...MatchScoring) []rankedMatchCandidate {
+	sc := resolveMatchScoring(scoring)
 	ranked := make([]rankedMatchCandidate, 0)
 	for _, candidate := range candidates {
 		if !candidateEligible(task, candidate) {
 			continue
 		}
-		score, coverage, details := scoreCandidate(task, candidate, repeatCollaborators[candidate.ProfileID])
+		score, coverage, details := scoreCandidate(task, candidate, repeatCollaborators[candidate.ProfileID], sc)
 		ranked = append(ranked, rankedMatchCandidate{
 			candidate: candidate, score: score, coverage: coverage, details: details,
 		})
@@ -459,7 +480,8 @@ func rankCandidates(task *model.Task, candidates []model.MatchCandidate, repeatC
 	return ranked
 }
 
-func scoreCandidate(task *model.Task, candidate model.MatchCandidate, repeatCollaboration bool) (float64, float64, model.MatchDetails) {
+func scoreCandidate(task *model.Task, candidate model.MatchCandidate, repeatCollaboration bool, scoring ...MatchScoring) (float64, float64, model.MatchDetails) {
+	sc := resolveMatchScoring(scoring)
 	criteria := map[string]model.MatchCriterion{}
 	fitScore := 0.0
 	fitCoverage := 0.0
@@ -534,10 +556,10 @@ func scoreCandidate(task *model.Task, candidate model.MatchCandidate, repeatColl
 		taskFit = &value
 	}
 
-	reliability := matchNeutralReliability
+	reliability := sc.NeutralReliability
 	reliabilityStatus := "insufficient_data"
 	reliabilityEvidence := []string{
-		fmt.Sprintf("Подтверждённой истории нет — применён нейтральный коэффициент надёжности %.0f/100.", matchNeutralReliability),
+		fmt.Sprintf("Подтверждённой истории нет — применён нейтральный коэффициент надёжности %.0f/100.", sc.NeutralReliability),
 	}
 	if trustScore != nil {
 		reliability = *trustScore
@@ -548,16 +570,16 @@ func scoreCandidate(task *model.Task, candidate model.MatchCandidate, repeatColl
 		}
 	}
 	if repeatCollaboration {
-		reliability = math.Min(matchMaxReliabilityScore, reliability+matchRepeatCollabBonus)
+		reliability = math.Min(matchMaxReliabilityScore, reliability+sc.RepeatCollabBonus)
 		reliabilityEvidence = append(reliabilityEvidence,
-			fmt.Sprintf("Заказчик уже завершил с исполнителем подтверждённый пилот — бонус +%.0f к надёжности.", matchRepeatCollabBonus))
+			fmt.Sprintf("Заказчик уже завершил с исполнителем подтверждённый пилот — бонус +%.0f к надёжности.", sc.RepeatCollabBonus))
 	}
 
 	matchScore := 0.0
 	if taskFit != nil {
-		matchScore = matchTaskFitWeight*(*taskFit) + matchReliabilityWeight*reliability
+		matchScore = sc.TaskFitWeight*(*taskFit) + sc.ReliabilityWeight*reliability
 	} else {
-		matchScore = matchReliabilityWeight * reliability
+		matchScore = sc.ReliabilityWeight * reliability
 	}
 
 	limitations := []string{

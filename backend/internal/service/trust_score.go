@@ -14,15 +14,58 @@ const (
 	trustStatusPreliminary  = "PRELIMINARY"
 	trustStatusFinal        = "FINAL"
 
-	trustMinimumKPIpilots       = 3
+	trustInvitationResponseTime = 48 * time.Hour
+
+	trustMinimumKPIPilots       = 3
 	trustMinimumDeadlinePilots  = 3
 	trustMinimumRepeatCustomers = 3
 	trustMinimumInvitations     = 5
 	trustFinalPilotCount        = 5
-	trustInvitationResponseTime = 48 * time.Hour
 )
 
-func calculateTrustScore(evidence repository.TrustEvidence, now time.Time) model.TrustScore {
+// TrustScoring — конфигурируемые веса и пороги Trust Score (ТЗ §3.2).
+type TrustScoring struct {
+	CriterionWeights   map[string]float64
+	MinKPIPilots       int
+	MinDeadlinePilots  int
+	MinRepeatCustomers int
+	MinInvitations     int
+	FinalPilotCount    int
+}
+
+func DefaultTrustScoring() TrustScoring {
+	return TrustScoring{
+		CriterionWeights: map[string]float64{
+			"confirmed_experience":       30,
+			"kpi_achievement":            25,
+			"on_time_delivery":           20,
+			"repeat_customers":           15,
+			"timely_invitation_response": 10,
+		},
+		MinKPIPilots:       trustMinimumKPIPilots,
+		MinDeadlinePilots:  trustMinimumDeadlinePilots,
+		MinRepeatCustomers: trustMinimumRepeatCustomers,
+		MinInvitations:     trustMinimumInvitations,
+		FinalPilotCount:    trustFinalPilotCount,
+	}
+}
+
+func resolveTrustScoring(scoring []TrustScoring) TrustScoring {
+	if len(scoring) > 0 {
+		return scoring[0]
+	}
+	return DefaultTrustScoring()
+}
+
+func trustCriterionWeight(sc TrustScoring, name string) float64 {
+	if weight, ok := sc.CriterionWeights[name]; ok {
+		return weight
+	}
+	return DefaultTrustScoring().CriterionWeights[name]
+}
+
+func calculateTrustScore(evidence repository.TrustEvidence, now time.Time, scoring ...TrustScoring) model.TrustScore {
+	sc := resolveTrustScoring(scoring)
 	pilotCount := len(evidence.Pilots)
 	experienceScore := 0.0
 	if pilotCount > 0 {
@@ -33,7 +76,7 @@ func calculateTrustScore(evidence repository.TrustEvidence, now time.Time) model
 	}
 
 	criteria := []model.TrustScoreCriterion{{
-		Name: "confirmed_experience", Weight: 30, Score: scorePointer(experienceScore),
+		Name: "confirmed_experience", Weight: trustCriterionWeight(sc, "confirmed_experience"), Score: scorePointer(experienceScore),
 		SampleSize: pilotCount, Status: "available",
 	}}
 
@@ -46,14 +89,14 @@ func calculateTrustScore(evidence repository.TrustEvidence, now time.Time) model
 			kpiCount += count
 		}
 	}
-	if kpiPilots >= trustMinimumKPIpilots && kpiCount > 0 {
+	if kpiPilots >= sc.MinKPIPilots && kpiCount > 0 {
 		criteria = append(criteria, model.TrustScoreCriterion{
-			Name: "kpi_achievement", Weight: 25,
+			Name: "kpi_achievement", Weight: trustCriterionWeight(sc, "kpi_achievement"),
 			Score:      scorePointer(float64(kpiSuccesses) / float64(kpiCount) * 100),
 			SampleSize: kpiPilots, Status: "available",
 		})
 	} else {
-		criteria = append(criteria, unavailableTrustCriterion("kpi_achievement", 25, kpiPilots))
+		criteria = append(criteria, unavailableTrustCriterion("kpi_achievement", trustCriterionWeight(sc, "kpi_achievement"), kpiPilots))
 	}
 
 	deadlineCount, onTimeCount := 0, 0
@@ -72,14 +115,14 @@ func calculateTrustScore(evidence repository.TrustEvidence, now time.Time) model
 			onTimeCount++
 		}
 	}
-	if deadlineCount >= trustMinimumDeadlinePilots {
+	if deadlineCount >= sc.MinDeadlinePilots {
 		criteria = append(criteria, model.TrustScoreCriterion{
-			Name: "on_time_delivery", Weight: 20,
+			Name: "on_time_delivery", Weight: trustCriterionWeight(sc, "on_time_delivery"),
 			Score:      scorePointer(float64(onTimeCount) / float64(deadlineCount) * 100),
 			SampleSize: deadlineCount, Status: "available",
 		})
 	} else {
-		criteria = append(criteria, unavailableTrustCriterion("on_time_delivery", 20, deadlineCount))
+		criteria = append(criteria, unavailableTrustCriterion("on_time_delivery", trustCriterionWeight(sc, "on_time_delivery"), deadlineCount))
 	}
 
 	repeatOpportunities := eligibleRepeatCustomers(evidence)
@@ -92,25 +135,25 @@ func calculateTrustScore(evidence repository.TrustEvidence, now time.Time) model
 			}
 		}
 	}
-	if len(repeatOpportunities) >= trustMinimumRepeatCustomers {
+	if len(repeatOpportunities) >= sc.MinRepeatCustomers {
 		criteria = append(criteria, model.TrustScoreCriterion{
-			Name: "repeat_customers", Weight: 15,
+			Name: "repeat_customers", Weight: trustCriterionWeight(sc, "repeat_customers"),
 			Score:      scorePointer(float64(repeatCount) / float64(len(repeatOpportunities)) * 100),
 			SampleSize: len(repeatOpportunities), Status: "available",
 		})
 	} else {
-		criteria = append(criteria, unavailableTrustCriterion("repeat_customers", 15, len(repeatOpportunities)))
+		criteria = append(criteria, unavailableTrustCriterion("repeat_customers", trustCriterionWeight(sc, "repeat_customers"), len(repeatOpportunities)))
 	}
 
 	responseCount, timelyResponseCount := countTimelyResponses(evidence.Invitations, now)
-	if responseCount >= trustMinimumInvitations {
+	if responseCount >= sc.MinInvitations {
 		criteria = append(criteria, model.TrustScoreCriterion{
-			Name: "timely_invitation_response", Weight: 10,
+			Name: "timely_invitation_response", Weight: trustCriterionWeight(sc, "timely_invitation_response"),
 			Score:      scorePointer(float64(timelyResponseCount) / float64(responseCount) * 100),
 			SampleSize: responseCount, Status: "available",
 		})
 	} else {
-		criteria = append(criteria, unavailableTrustCriterion("timely_invitation_response", 10, responseCount))
+		criteria = append(criteria, unavailableTrustCriterion("timely_invitation_response", trustCriterionWeight(sc, "timely_invitation_response"), responseCount))
 	}
 
 	availableCount := 0
@@ -138,7 +181,7 @@ func calculateTrustScore(evidence repository.TrustEvidence, now time.Time) model
 	score := round2(weightedScore / coverage)
 	result.Score = &score
 	result.Status = trustStatusFinal
-	if pilotCount < trustFinalPilotCount || coverage < 100 {
+	if pilotCount < sc.FinalPilotCount || coverage < 100 {
 		result.Status = trustStatusPreliminary
 	}
 	return result

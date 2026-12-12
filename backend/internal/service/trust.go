@@ -15,14 +15,35 @@ type TrustService struct {
 	users     *repository.UserRepository
 	executors *repository.ExecutorRepository
 	evidence  *repository.TrustRepository
+	scoring   TrustScoring
 }
 
 func NewTrustService(
 	users *repository.UserRepository,
 	executors *repository.ExecutorRepository,
 	evidence *repository.TrustRepository,
+	scoring TrustScoring,
 ) *TrustService {
-	return &TrustService{users: users, executors: executors, evidence: evidence}
+	defaults := DefaultTrustScoring()
+	if scoring.CriterionWeights == nil {
+		scoring.CriterionWeights = defaults.CriterionWeights
+	}
+	if scoring.MinKPIPilots <= 0 {
+		scoring.MinKPIPilots = defaults.MinKPIPilots
+	}
+	if scoring.MinDeadlinePilots <= 0 {
+		scoring.MinDeadlinePilots = defaults.MinDeadlinePilots
+	}
+	if scoring.MinRepeatCustomers <= 0 {
+		scoring.MinRepeatCustomers = defaults.MinRepeatCustomers
+	}
+	if scoring.MinInvitations <= 0 {
+		scoring.MinInvitations = defaults.MinInvitations
+	}
+	if scoring.FinalPilotCount <= 0 {
+		scoring.FinalPilotCount = defaults.FinalPilotCount
+	}
+	return &TrustService{users: users, executors: executors, evidence: evidence, scoring: scoring}
 }
 
 func (s *TrustService) GetMySummary(ctx context.Context, userID string) (*model.ExecutorTrustSummary, error) {
@@ -53,7 +74,7 @@ func (s *TrustService) GetScoresByUserIDs(ctx context.Context, userIDs []string)
 	scores := make(map[string]model.TrustScore, len(userIDs))
 	now := time.Now()
 	for _, userID := range userIDs {
-		scores[userID] = calculateTrustScore(evidence[userID], now)
+		scores[userID] = calculateTrustScore(evidence[userID], now, s.scoring)
 	}
 	return scores, nil
 }

@@ -3,7 +3,7 @@ import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import AppIcon from '../components/AppIcon.vue'
 import { diagnosticComplete, diagnosticQuestions, inferRequest } from '../services/diagnostic'
-import { ApiError, platformApi, type ApiAdminPilot, type ApiAdminStats, type ApiAdminTask, type ApiAdminUser, type ApiDiagnostic, type ApiExecutorProfile, type ApiKPI, type ApiMatch, type ApiMySkill, type ApiNDAAgreement, type ApiPaged, type ApiPilot, type ApiPilotEvent, type ApiPortfolioProject, type ApiReviewList, type ApiSkill, type ApiTask } from '../services/api'
+import { ApiError, platformApi, type ApiAdminPilot, type ApiAdminStats, type ApiAdminTask, type ApiAdminUser, type ApiDiagnostic, type ApiExecutorProfile, type ApiKPI, type ApiMatch, type ApiMySkill, type ApiNDAAgreement, type ApiPaged, type ApiPilot, type ApiPilotEvent, type ApiPortfolioProject, type ApiReviewList, type ApiSkill, type ApiTask, type ApiTrustScore } from '../services/api'
 import { catalog, developerFor, notify, workspace, type Developer, type Proposal, type Request } from '../services/workspace'
 
 const route = useRoute()

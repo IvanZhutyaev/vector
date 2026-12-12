@@ -62,20 +62,34 @@ func main() {
 	taskRepo := repository.NewTaskRepository(databasePool)
 
 	// Сервисы
-	jwtSecret := os.Getenv("JWT_SECRET")
+	jwtSecret := cfg.JWTSecret
 	if jwtSecret == "" {
 		jwtSecret = "dev-secret-change-me"
 		slog.Warn("using default JWT_SECRET, set JWT_SECRET env var")
 	}
 	authService := service.NewAuthService(userRepo, jwtSecret, 15*time.Minute, 7*24*time.Hour)
 	companyService := service.NewCompanyService(companyRepo)
-	trustService := service.NewTrustService(userRepo, executorRepo, trustRepo)
+	trustScoring := service.TrustScoring{
+		CriterionWeights:   cfg.Scoring.TrustCriterionWeights,
+		MinKPIPilots:       cfg.Scoring.TrustMinKPIPilots,
+		MinDeadlinePilots:  cfg.Scoring.TrustMinDeadlinePilots,
+		MinRepeatCustomers: cfg.Scoring.TrustMinRepeatCustomers,
+		MinInvitations:     cfg.Scoring.TrustMinInvitations,
+		FinalPilotCount:    cfg.Scoring.TrustFinalPilotCount,
+	}
+	trustService := service.NewTrustService(userRepo, executorRepo, trustRepo, trustScoring)
 	executorService := service.NewExecutorService(executorRepo, trustService)
 	executorEvidenceService := service.NewExecutorEvidenceService(executorEvidenceRepo, executorRepo, userRepo)
 	diagnosticService := service.NewDiagnosticService(diagnosticRepo, companyRepo, client, aiUsageRepo)
 	taskService := service.NewTaskService(taskRepo, companyRepo, userRepo)
 	notificationService := service.NewNotificationService(notificationRepo)
-	matchingService := service.NewMatchingService(taskRepo, matchingRepo, executorEvidenceRepo, userRepo, executorRepo, trustService, notificationService, client, aiUsageRepo)
+	matchScoring := service.MatchScoring{
+		TaskFitWeight:      cfg.Scoring.MatchTaskFitWeight,
+		ReliabilityWeight:  cfg.Scoring.MatchReliabilityWeight,
+		NeutralReliability: cfg.Scoring.MatchNeutralReliability,
+		RepeatCollabBonus:  cfg.Scoring.MatchRepeatCollabBonus,
+	}
+	matchingService := service.NewMatchingService(taskRepo, matchingRepo, executorEvidenceRepo, userRepo, executorRepo, trustService, notificationService, client, aiUsageRepo, matchScoring)
 	pilotService := service.NewPilotService(pilotRepo, taskRepo, userRepo, executorRepo, notificationService)
 	adminService := service.NewAdminService(userRepo, adminRepo, aiUsageRepo)
 	reviewService := service.NewReviewService(reviewRepo, executorRepo, notificationService)
@@ -100,6 +114,8 @@ func main() {
 	authMiddleware := func(h http.Handler) http.Handler {
 		return jwtAuth(middleware.ValidateUUIDParams(h))
 	}
+	authLimiter := middleware.RateLimit(cfg.AuthRateLimitPerMinute, time.Minute)
+	aiLimiter := middleware.RateLimit(cfg.AIRateLimitPerMinute, time.Minute)
 
 	health := handler.NewHealth(client, database)
 
@@ -111,10 +127,10 @@ func main() {
 	mux.HandleFunc("GET /health/ready", health.Ready)
 
 	// Публичные auth
-	mux.HandleFunc("POST /api/v1/auth/register", authHandler.Register)
-	mux.HandleFunc("POST /api/v1/auth/login", authHandler.Login)
-	mux.HandleFunc("POST /api/v1/auth/refresh", authHandler.Refresh)
-	mux.HandleFunc("POST /api/v1/auth/logout", authHandler.Logout)
+	mux.Handle("POST /api/v1/auth/register", authLimiter(http.HandlerFunc(authHandler.Register)))
+	mux.Handle("POST /api/v1/auth/login", authLimiter(http.HandlerFunc(authHandler.Login)))
+	mux.Handle("POST /api/v1/auth/refresh", authLimiter(http.HandlerFunc(authHandler.Refresh)))
+	mux.Handle("POST /api/v1/auth/logout", authLimiter(http.HandlerFunc(authHandler.Logout)))
 
 	// Защищённые auth
 	mux.Handle("GET /api/v1/auth/me", authMiddleware(http.HandlerFunc(authHandler.Me)))
@@ -146,17 +162,17 @@ func main() {
 	mux.Handle("POST /api/v1/executors/me/projects", authMiddleware(http.HandlerFunc(executorEvidenceHandler.CreateProject)))
 	mux.Handle("GET /api/v1/executors/me/matches", authMiddleware(http.HandlerFunc(matchingHandler.ListMyInvitations)))
 	mux.Handle("POST /api/v1/executors/me/matches/{matchId}/respond", authMiddleware(http.HandlerFunc(matchingHandler.RespondToInvitation)))
-	mux.Handle("POST /api/v1/matches/{matchId}/explain", authMiddleware(http.HandlerFunc(matchingHandler.ExplainMatch)))
+	mux.Handle("POST /api/v1/matches/{matchId}/explain", authMiddleware(aiLimiter(http.HandlerFunc(matchingHandler.ExplainMatch))))
 	mux.Handle("GET /api/v1/executors/me/trust", authMiddleware(http.HandlerFunc(trustHandler.GetMySummary)))
 	mux.Handle("GET /api/v1/customers/me/reliability", authMiddleware(http.HandlerFunc(trustHandler.CustomerReliability)))
 	mux.Handle("GET /api/v1/customers/{userId}/reliability", authMiddleware(http.HandlerFunc(trustHandler.CustomerReliability)))
 
 	// AI-диагностика
-	mux.Handle("POST /api/v1/diagnostics", authMiddleware(http.HandlerFunc(diagnosticHandler.Start)))
+	mux.Handle("POST /api/v1/diagnostics", authMiddleware(aiLimiter(http.HandlerFunc(diagnosticHandler.Start))))
 	mux.Handle("GET /api/v1/diagnostics", authMiddleware(http.HandlerFunc(diagnosticHandler.List)))
 	mux.Handle("GET /api/v1/diagnostics/{id}", authMiddleware(http.HandlerFunc(diagnosticHandler.Get)))
-	mux.Handle("POST /api/v1/diagnostics/{id}/messages", authMiddleware(http.HandlerFunc(diagnosticHandler.AddMessage)))
-	mux.Handle("POST /api/v1/diagnostics/{id}/complete", authMiddleware(http.HandlerFunc(diagnosticHandler.Complete)))
+	mux.Handle("POST /api/v1/diagnostics/{id}/messages", authMiddleware(aiLimiter(http.HandlerFunc(diagnosticHandler.AddMessage))))
+	mux.Handle("POST /api/v1/diagnostics/{id}/complete", authMiddleware(aiLimiter(http.HandlerFunc(diagnosticHandler.Complete))))
 	mux.Handle("GET /api/v1/diagnostics/{id}/result", authMiddleware(http.HandlerFunc(diagnosticHandler.GetResult)))
 	mux.Handle("PATCH /api/v1/diagnostics/{id}/task-draft", authMiddleware(http.HandlerFunc(diagnosticHandler.UpdateTaskDraft)))
 	mux.Handle("POST /api/v1/diagnostics/{id}/cancel", authMiddleware(http.HandlerFunc(diagnosticHandler.Cancel)))

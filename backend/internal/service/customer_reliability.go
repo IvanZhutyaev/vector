@@ -17,10 +17,10 @@ func (s *TrustService) GetCustomerReliability(ctx context.Context, userID string
 	if err != nil {
 		return nil, err
 	}
-	return calculateCustomerReliability(evidence), nil
+	return calculateCustomerReliability(evidence, s.scoring.FinalPilotCount), nil
 }
 
-func calculateCustomerReliability(evidence *repository.CustomerReliabilityEvidence) *model.TrustScore {
+func calculateCustomerReliability(evidence *repository.CustomerReliabilityEvidence, finalPilotCount int) *model.TrustScore {
 	accepted, decided, decidedWithTiming := 0, 0, 0
 	totalDecisionHours := 0.0
 	for _, pilot := range evidence.Pilots {
@@ -119,9 +119,8 @@ func calculateCustomerReliability(evidence *repository.CustomerReliabilityEviden
 	score := round2(weightedScore / coverage)
 	result.Score = &score
 	result.Status = trustStatusFinal
-	if accepted < trustFinalPilotCount || coverage < 100 {
+	if accepted < finalPilotCount || coverage < 100 {
 		result.Status = trustStatusPreliminary
 	}
 	return result
 }
-
