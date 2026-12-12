@@ -1,0 +1,970 @@
+import { defineStore } from 'pinia'
+import { computed, reactive, ref } from 'vue'
+import { router } from '../router'
+import { diagnosticQuestions, inferRequest } from '../services/diagnostic'
+import {
+  ApiError,
+  platformApi,
+  type ApiAdminPilot,
+  type ApiAdminStats,
+  type ApiAdminTask,
+  type ApiAdminUser,
+  type ApiDiagnostic,
+  type ApiExecutorProfile,
+  type ApiKPI,
+  type ApiMatch,
+  type ApiMySkill,
+  type ApiNDAAgreement,
+  type ApiPaged,
+  type ApiPilot,
+  type ApiPilotEvent,
+  type ApiPortfolioProject,
+  type ApiReviewList,
+  type ApiSkill,
+  type ApiTask,
+  type ApiTrustScore,
+} from '../services/api'
+import { money } from '../utils/labels'
+import { useWorkspaceStore, type ChatSession, type Developer, type Proposal, type Request } from './workspace'
+
+function errorMessage(error: unknown, fallback: string) {
+  return error instanceof Error ? error.message : fallback
+}
+
+function statusFromBackend(status: string): Request['status'] {
+  if (['ASSIGNED', 'PILOT_ACTIVE', 'COMPLETED'].includes(status)) return 'selected'
+  if (['MATCHING', 'IN_REVIEW'].includes(status)) return 'review'
+  return 'open'
+}
+
+function parseDescription(description: string) {
+  const extract = (label: string, nextLabel: string) => {
+    const pattern = new RegExp(`${label}:\\s*([\\s\\S]*?)(?=\\n\\n${nextLabel}:|$)`, 'i')
+    return description.match(pattern)?.[1]?.trim() || ''
+  }
+  const problem = extract('Проблема', 'Текущий процесс')
+  if (!problem) return { problem: description, process: '', outcome: '' }
+  return {
+    problem,
+    process: extract('Текущий процесс', 'Ожидаемый результат'),
+    outcome: description.match(/Ожидаемый результат:\\s*([\\s\\S]*)$/i)?.[1]?.trim() || '',
+  }
+}
+
+function matchDetails(match: ApiMatch) {
+  if (typeof match.matching_details === 'string') {
+    try {
+      return JSON.parse(match.matching_details) as { explanation?: string[]; limitations?: string[]; task_fit?: number | null; task_fit_coverage?: number; reliability?: number | null; reliability_status?: string; repeat_collaboration?: boolean }
+    } catch {
+      return { explanation: [] as string[], limitations: [] as string[] }
+    }
+  }
+  return match.matching_details || {}
+}
+
+type AdminAIUsage = {
+  stats: {
+    total_calls: number
+    total_tokens: number
+    total_latency_ms: number
+    by_provider: Array<{ provider: string; model?: string; calls: number; tokens: number }>
+    daily: Array<{ date: string; calls: number; tokens: number }>
+  }
+  logs: Array<{ id: string; service_type?: string; provider?: string; model?: string; calls: number; total_tokens: number; latency_ms: number; created_at: string }>
+}
+
+export const usePlatformStore = defineStore('platform', () => {
+  const workspace = useWorkspaceStore()
+
+  const error = ref('')
+  const isLoading = ref(false)
+  const availableSkills = ref<ApiSkill[]>([])
+  const requiredSkills = ref<string[]>([])
+  const pilots = reactive<Record<string, ApiPilot | null>>({})
+  const pilotAmount = reactive<Record<string, string>>({})
+  const pilotNote = reactive<Record<string, string>>({})
+  const pilotNda = reactive<Record<string, boolean>>({})
+  const pilotNdaRequired = reactive<Record<string, boolean>>({})
+  const pilotException = reactive<Record<string, string>>({})
+  const pilotEvents = reactive<Record<string, ApiPilotEvent[]>>({})
+  const pilotAgreements = reactive<Record<string, ApiNDAAgreement | null>>({})
+  const pilotNdaDoc = reactive<Record<string, string>>({})
+  const reviewRating = reactive<Record<string, number>>({})
+  const reviewText = reactive<Record<string, string>>({})
+  const reviewDone = reactive<Record<string, boolean>>({})
+  const executorReviews = ref<ApiReviewList | null>(null)
+  const kpiInputs = reactive<Record<string, Record<string, string>>>({})
+  const kpiRows = ref<Array<{ name: string; unit: string; baseline: string; target: string; direction: string }>>([])
+  const mySkills = ref<ApiMySkill[]>([])
+  const mySkillSelection = reactive<Record<string, boolean>>({})
+  const myProjects = ref<ApiPortfolioProject[]>([])
+  const projectForm = reactive({ title: '', description: '', technologies: '', industry: '' })
+  const legalFormSel = ref('')
+  const diagnosticsList = ref<ApiDiagnostic[]>([])
+  const diagnosticDetail = ref<{ diagnostic: ApiDiagnostic; messages: Array<{ id: string; sender_type: string; content: string; created_at: string }> } | null>(null)
+  const adminStats = ref<ApiAdminStats | null>(null)
+  const adminUsers = ref<ApiPaged<ApiAdminUser> | null>(null)
+  const adminTasks = ref<ApiPaged<ApiAdminTask> | null>(null)
+  const adminPilots = ref<ApiPaged<ApiAdminPilot> | null>(null)
+  const adminTab = ref<'users' | 'tasks' | 'pilots' | 'ai'>('users')
+  const adminAI = ref<AdminAIUsage | null>(null)
+  const executorDetail = ref<ApiExecutorProfile | null>(null)
+  const mentorOptions = ref<ApiExecutorProfile[]>([])
+  const matchExplanations = ref<Record<string, { text: string; demo: boolean }>>({})
+  const explainingMatch = ref('')
+  const customerReliability = ref<ApiTrustScore | null>(null)
+  const diagResult = ref<Record<string, any> | null>(null)
+  const diagSource = ref('')
+  const draft = reactive({ title: '', category: 'Клиентский сервис', problem: '', process: '', outcome: '', budget: '', timeline: '', isMicrotask: false })
+  const chatBusy = ref(false)
+
+  const isDeveloper = computed(() => workspace.profile.role === 'developer')
+  const isAdmin = computed(() => workspace.backendRole === 'admin')
+
+  function mapTask(task: ApiTask, company: string): Request {
+    const details = parseDescription(task.description || '')
+    const budget = task.budget_min == null && task.budget_max == null
+      ? 'Обсуждается'
+      : task.budget_min == null
+        ? `до ${money(task.budget_max, task.currency)}`
+        : task.budget_max == null
+          ? `от ${money(task.budget_min, task.currency)}`
+          : task.budget_min === task.budget_max
+            ? money(task.budget_min, task.currency)
+            : `${money(task.budget_min, task.currency)} – ${money(task.budget_max, task.currency)}`
+    const timeline = task.deadline
+      ? new Date(task.deadline).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })
+      : 'Не указан'
+    return {
+      id: task.id,
+      companyId: task.company_id,
+      title: task.title,
+      company,
+      industry: task.industry || workspace.profile.industry || 'Другая отрасль',
+      category: task.category || 'Другое',
+      ...details,
+      budget,
+      timeline,
+      status: statusFromBackend(task.status),
+      posted: new Date(task.created_at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }),
+      tags: [...new Set([task.category, ...(task.required_skills || [])].filter(Boolean))],
+    }
+  }
+
+  function mapMatch(match: ApiMatch, own = false): Proposal {
+    const developerId = own ? 'self' : match.executor.profile_id || match.executor_id
+    const details = matchDetails(match)
+    const developer: Developer = {
+      id: developerId,
+      name: own ? workspace.profile.name : match.executor.headline || 'Исполнитель',
+      title: match.executor.specialization || match.executor.headline || 'Специалист',
+      location: '',
+      experience: `${match.executor.experience_years || 0} лет опыта`,
+      bio: (details.explanation || []).join(' '),
+      skills: [],
+      initials: (own ? workspace.profile.name : match.executor.headline || 'И').slice(0, 2).toUpperCase(),
+      color: 'sage',
+    }
+    if (!own && !workspace.catalog.developers.some(item => item.id === developerId)) workspace.catalog.developers.push(developer)
+    const status = match.status.toLowerCase()
+    return {
+      id: match.id,
+      matchId: match.id,
+      requestId: match.task_id,
+      developerId,
+      approach: ((match.executor.level === 'junior' ? 'Начинающий специалист' + (match.executor.mentor_name ? `, наставник: ${match.executor.mentor_name}` : '') + '. ' : '') + (details.explanation || []).join(' ')) || 'Подбор выполнен по требованиям задачи и данным профиля.',
+      outcome: `Совпадение: ${Math.round(match.match_score)}%${details.task_fit != null ? ` · Task Fit ${Math.round(details.task_fit)}%` : ''}${details.reliability != null ? ` · Надёжность ${Math.round(details.reliability)}${details.reliability_status === 'insufficient_data' ? ' (нейтр.)' : ''}` : ''} · покрытие данных: ${Math.round(match.score_coverage)}%`,
+      duration: match.executor.trust_score == null ? 'Доверие пока не рассчитано' : `Trust Score: ${match.executor.trust_score}`,
+      price: match.executor.hourly_rate == null ? 'Ставка не указана' : `${money(match.executor.hourly_rate)} / час`,
+      status: status === 'selected' ? 'selected' : status === 'accepted' ? 'accepted' : status === 'declined' || status === 'not_selected' ? 'declined' : 'pending',
+    }
+  }
+
+  async function loadSpecialistsDirectory() {
+    try {
+      const executors = await platformApi.listExecutors()
+      for (const profile of executors) {
+        if (workspace.catalog.developers.some(item => item.id === profile.id)) continue
+        const name = profile.headline || 'Исполнитель'
+        workspace.catalog.developers.push({
+          id: profile.id,
+          name,
+          title: profile.specialization || profile.headline || 'Специалист',
+          location: '',
+          experience: profile.experience_years ? `${profile.experience_years} лет опыта` : '',
+          bio: profile.description || '',
+          skills: [],
+          initials: name.slice(0, 2).toUpperCase(),
+          color: 'sage',
+        })
+      }
+    } catch {
+      // Каталог специалистов — best-effort, страница не должна падать.
+    }
+  }
+
+  async function loadWorkspace() {
+    isLoading.value = true
+    error.value = ''
+    try {
+      const { items } = await platformApi.listTasks()
+      let taskList = workspace.profile.role === 'developer'
+        ? items
+        : items.filter(task => task.company_id === workspace.companyId)
+      let invitations: Array<{ match: ApiMatch; task: { id: string; title: string; industry: string } }> = []
+      if (workspace.profile.role === 'developer') {
+        invitations = await platformApi.listMyMatches()
+        const knownIds = new Set(taskList.map(task => task.id))
+        const invitedTasks = await Promise.all(
+          invitations.filter(item => !knownIds.has(item.task.id)).map(item => platformApi.getTask(item.task.id)),
+        )
+        taskList = [...taskList, ...invitedTasks]
+      }
+
+      const companyNames = new Map<string, string>()
+      if (workspace.profile.role !== 'developer' && workspace.companyId) companyNames.set(workspace.companyId, workspace.profile.company)
+      const missingCompanies = [...new Set(taskList.map(task => task.company_id))]
+        .filter(companyId => !companyNames.has(companyId))
+      const companies = await Promise.all(missingCompanies.map(companyId => platformApi.getCompany(companyId)))
+      for (const company of companies) companyNames.set(String(company.id), String(company.name || 'Компания'))
+
+      workspace.requests = taskList.map(task => mapTask(task, companyNames.get(task.company_id) || 'Компания'))
+      workspace.catalog.developers.splice(0)
+      if (workspace.profile.role === 'developer') {
+        workspace.proposals = invitations.map(item => mapMatch(item.match, true))
+      } else {
+        const matchableTasks = taskList.filter(task => ['MATCHING', 'IN_REVIEW', 'ASSIGNED', 'PILOT_ACTIVE', 'COMPLETED'].includes(task.status))
+        const matches = await Promise.all(matchableTasks.map(task => platformApi.getMatches(task.id)))
+        workspace.proposals = matches.flat().map(match => mapMatch(match))
+      }
+    } catch (err) {
+      error.value = err instanceof ApiError
+        ? err.message
+        : errorMessage(err, 'Не удалось загрузить данные с сервера.')
+    } finally {
+      isLoading.value = false
+    }
+  }
+
+  async function refreshMe() {
+    try {
+      const me = await platformApi.getMe()
+      workspace.backendRole = me.role
+    } catch {
+      workspace.backendRole = ''
+    }
+  }
+
+  function syncDraftFromChat(taskDraft?: {
+    title: string
+    problem_description: string
+    goal: string
+    expected_result?: string
+    estimated_timeline?: string
+    technology_approach?: string[]
+    kpis?: Array<Record<string, unknown>>
+  }) {
+    const answers = workspace.chatAnswers
+    if (taskDraft) {
+      draft.title = taskDraft.title
+      draft.problem = taskDraft.problem_description
+      // Позиционные answers[] ломаются с реальным ИИ (порядок вопросов плавает) —
+      // берём текст процесса из результата диагностики, бюджет ищем по ключевым словам.
+      draft.process = (diagResult.value?.current_process as string | undefined) || answers[1] || ''
+      draft.outcome = taskDraft.expected_result || taskDraft.goal
+      draft.timeline = taskDraft.estimated_timeline || answers[3] || ''
+      const budgetAnswer = [...workspace.chatAnswers].reverse().find(answer =>
+        /бюджет|₽|руб|тыс|млн|миллион/i.test(answer),
+      )
+      if (budgetAnswer) draft.budget = budgetAnswer
+      const suggestion = inferRequest(`${taskDraft.title} ${taskDraft.problem_description}`)
+      draft.category = suggestion.category
+      workspace.diagnosticKpis = taskDraft.kpis || workspace.diagnosticKpis
+      seedKpisFromResult()
+      const recommended = (taskDraft.technology_approach || [])
+        .map(value => availableSkills.value.find(skill => skill.name.toLocaleLowerCase('ru') === value.toLocaleLowerCase('ru'))?.skill_id)
+        .filter((value): value is string => Boolean(value))
+      requiredSkills.value = recommended
+      return
+    }
+    if (answers[0]) {
+      draft.problem = answers[0]
+      const suggestion = inferRequest(answers[0])
+      if (!draft.title) draft.title = suggestion.title
+      draft.category = suggestion.category
+    }
+    if (answers[1]) draft.process = answers[1]
+    if (answers[2]) draft.outcome = answers[2]
+    if (answers[3]) draft.timeline = answers[3]
+    if (answers[4]) draft.budget = answers[4]
+  }
+
+  function seedKpisFromResult() {
+    if (workspace.diagnosticKpis.length) return
+    const kpis = (diagResult.value?.task_draft?.kpis || diagResult.value?.preliminary_kpis || []) as ApiKPI[]
+    if (kpis.length) workspace.diagnosticKpis = kpis
+  }
+
+  function syncKpiRows() {
+    kpiRows.value = (workspace.diagnosticKpis as ApiKPI[]).map(kpi => ({
+      name: kpi.name || '',
+      unit: kpi.unit || '',
+      baseline: kpi.baseline != null ? String(kpi.baseline) : '',
+      target: kpi.target != null ? String(kpi.target) : '',
+      direction: kpi.direction === 'decrease' ? 'decrease' : 'increase',
+    }))
+  }
+
+  function addKpiRow() {
+    kpiRows.value.push({ name: '', unit: '', baseline: '', target: '', direction: 'increase' })
+  }
+
+  function parseKpiRows(): ApiKPI[] | null {
+    const rows = kpiRows.value.filter(row => row.name.trim() || row.unit.trim() || row.target.trim())
+    if (!rows.length) return null
+    const kpis = rows.map(row => {
+      const baseline = row.baseline.trim() === '' ? null : Number(row.baseline.replace(',', '.'))
+      const target = row.target.trim() === '' ? null : Number(row.target.replace(',', '.'))
+      return {
+        name: row.name.trim(),
+        unit: row.unit.trim(),
+        baseline: baseline !== null && Number.isFinite(baseline) ? baseline : null,
+        target: target !== null && Number.isFinite(target) ? target : null,
+        direction: row.direction === 'decrease' ? 'decrease' : 'increase',
+        description: '',
+      }
+    })
+    const valid = kpis.every(kpi => kpi.name && kpi.unit && kpi.target !== null)
+    return valid ? kpis : null
+  }
+
+  async function finishDiagnostic() {
+    if (!workspace.diagnosticId) return
+    if (!workspace.diagnosticCompleted) {
+      const completed = await platformApi.completeDiagnostic(workspace.diagnosticId)
+      workspace.diagnosticCompleted = true
+      diagResult.value = completed.result_data || null
+      diagSource.value = completed.ai_source || ''
+      syncDraftFromChat(completed.task_draft)
+      seedKpisFromResult()
+      syncKpiRows()
+    }
+    if (!availableSkills.value.length) availableSkills.value = await platformApi.listSkills()
+  }
+
+  async function sendChat(answer: string) {
+    if (!answer || chatBusy.value || workspace.diagnosticCompleted || workspace.chatAnswers.length >= diagnosticQuestions.length) return
+    chatBusy.value = true
+    error.value = ''
+    try {
+      if (!workspace.diagnosticId) {
+        if (!workspace.chatAnswers.length) workspace.chatStartedAt = new Date().toISOString()
+        const diagnostic = await platformApi.createDiagnostic({
+          company_id: workspace.companyId,
+          context: {
+            industry: workspace.profile.industry,
+            description: workspace.profile.description,
+            process: workspace.profile.process,
+            challenge: workspace.profile.challenge,
+            goal: workspace.profile.goal,
+          },
+        })
+        workspace.diagnosticId = diagnostic.id
+      }
+      const response = await platformApi.sendDiagnosticMessage(workspace.diagnosticId, answer)
+      workspace.chatAnswers.push(answer)
+      workspace.chatAnswerTimes.push(new Date().toISOString())
+      workspace.chatAssistantMessages.push(response.content)
+      syncDraftFromChat()
+      if (workspace.chatAnswers.length >= diagnosticQuestions.length) await finishDiagnostic()
+    } catch (err) {
+      error.value = err instanceof ApiError
+        ? err.message
+        : errorMessage(err, 'Не удалось отправить сообщение в диагностику.')
+    } finally {
+      chatBusy.value = false
+    }
+  }
+
+  async function restoreDiagnosticDraft() {
+    if (!workspace.diagnosticCompleted || !workspace.diagnosticId) return
+    try {
+      const result = await platformApi.diagnosticResult(workspace.diagnosticId)
+      diagResult.value = result.result as Record<string, any>
+      diagSource.value = result.ai_source || ''
+      syncDraftFromChat(result.task_draft)
+      seedKpisFromResult()
+      syncKpiRows()
+      availableSkills.value = await platformApi.listSkills()
+    } catch (err) {
+      error.value = errorMessage(err, 'Не удалось восстановить черновик диагностики.')
+    }
+  }
+
+  async function retryFinishDiagnostic() {
+    chatBusy.value = true
+    error.value = ''
+    try {
+      await finishDiagnostic()
+    } catch (err) {
+      error.value = errorMessage(err, 'Не удалось завершить диагностику.')
+    } finally {
+      chatBusy.value = false
+    }
+  }
+
+  function parseBudget(value: string) {
+    // Отбрасываем числа со сроками ("2-3 месяца"), чтобы они не попали в бюджет.
+    const withoutTerms = value.replace(/\d+(?:[.,]\d+)?(?:\s*[-–—]\s*\d+(?:[.,]\d+)?)?\s*(?:месяц\w*|недел\w*|дн\w*|год\w*|час\w*)/gi, ' ')
+    const numbers = withoutTerms.replace(/\s/g, '').match(/\d+(?:[.,]\d+)?/g)?.map(item => Number(item.replace(',', '.'))) || []
+    const multiplier = /млн/i.test(value) ? 1_000_000 : /тыс/i.test(value) ? 1_000 : 1
+    return {
+      budget_min: numbers.length ? Math.min(...numbers) * multiplier : undefined,
+      budget_max: numbers.length > 1 ? Math.max(...numbers) * multiplier : numbers.length ? numbers[0]! * multiplier : undefined,
+    }
+  }
+
+  async function publish() {
+    if (!workspace.diagnosticCompleted || !workspace.companyId) return
+    error.value = ''
+    const kpis = parseKpiRows()
+    if (!kpis) {
+      error.value = 'Укажите хотя бы один KPI с названием, единицей измерения и целевым значением — без них пилот не запустить.'
+      return
+    }
+    workspace.diagnosticKpis = kpis
+    try {
+      if (!availableSkills.value.length) availableSkills.value = await platformApi.listSkills()
+      if (!requiredSkills.value.length) throw new Error('Выберите хотя бы один обязательный навык для подбора.')
+      if (workspace.diagnosticId && workspace.diagnosticCompleted) {
+        try {
+          await platformApi.updateTaskDraft(workspace.diagnosticId, {
+            title: draft.title,
+            problem_description: draft.problem,
+            goal: draft.outcome,
+            expected_result: draft.outcome,
+            functional_requirements: [],
+            technology_approach: [],
+            acceptance_criteria: [],
+            kpis: workspace.diagnosticKpis,
+            limitations: [],
+            estimated_timeline: draft.timeline,
+            required_resources: [],
+          })
+        } catch {
+          // Черновик диагностики сохраняется best-effort; публикация задачи не блокируется.
+        }
+      }
+      const budget = parseBudget(draft.budget)
+      // Срок может быть в месяцах/днях/годах — раньше любое число считалось неделями.
+      const timelineNums = draft.timeline.match(/\d+(?:[.,]\d+)?/g)?.map(item => Number(item.replace(',', '.'))) || []
+      const timelineValue = timelineNums.length ? Math.max(...timelineNums) : 0
+      let weeks = timelineValue
+      if (/месяц/i.test(draft.timeline)) weeks = timelineValue * 4.3
+      else if (/год/i.test(draft.timeline)) weeks = timelineValue * 52
+      else if (/дн/i.test(draft.timeline)) weeks = timelineValue / 7
+      const task = await platformApi.createTask({
+        company_id: workspace.companyId,
+        title: draft.title,
+        description: `Проблема: ${draft.problem}\n\nТекущий процесс: ${draft.process}\n\nОжидаемый результат: ${draft.outcome}`,
+        category: draft.category,
+        is_microtask: draft.isMicrotask,
+        industry: workspace.profile.industry,
+        required_skills: requiredSkills.value.map(skillId => availableSkills.value.find(skill => skill.skill_id === skillId)?.name).filter(Boolean),
+        technologies: requiredSkills.value.map(skillId => availableSkills.value.find(skill => skill.skill_id === skillId)?.name).filter(Boolean),
+        budget_min: budget.budget_min,
+        budget_max: budget.budget_max,
+        currency: 'RUB',
+        deadline: weeks > 0 ? new Date(Date.now() + weeks * 7 * 24 * 60 * 60 * 1000).toISOString() : undefined,
+        complexity: 'medium',
+        kpi_data: workspace.diagnosticKpis,
+      })
+      const published = await platformApi.publishTask(task.id)
+      try {
+        await platformApi.matchTask(published.id)
+      } catch (matchError) {
+        await loadWorkspace()
+        error.value = `Задача опубликована, но подбор не завершился: ${matchError instanceof Error ? matchError.message : 'ошибка сервера'}`
+        return
+      }
+      const history: ChatSession = {
+        id: workspace.diagnosticId,
+        requestId: published.id,
+        title: draft.title,
+        startedAt: workspace.chatStartedAt,
+        answers: [...workspace.chatAnswers],
+        answerTimes: [...workspace.chatAnswerTimes],
+        assistantMessages: [...workspace.chatAssistantMessages],
+      }
+      workspace.chatHistory.unshift(history)
+      workspace.chatAnswers = []
+      workspace.chatAnswerTimes = []
+      workspace.chatAssistantMessages = []
+      workspace.chatStartedAt = new Date().toISOString()
+      workspace.diagnosticId = ''
+      workspace.diagnosticCompleted = false
+      workspace.diagnosticKpis = []
+      diagResult.value = null
+      diagSource.value = ''
+      requiredSkills.value = []
+      await loadWorkspace()
+      router.push(`/request/${published.id}`)
+    } catch (err) {
+      error.value = err instanceof ApiError
+        ? err.message
+        : errorMessage(err, 'Не удалось опубликовать задачу.')
+    }
+  }
+
+  function currentRequestOf(requestId: string) {
+    return workspace.requests.find(r => r.id === requestId)
+  }
+
+  async function selectProposal(proposal: Proposal, requestId: string) {
+    const request = currentRequestOf(requestId)
+    if (!request || proposal.status !== 'accepted') return
+    error.value = ''
+    try {
+      await platformApi.assignExecutor(request.id, proposal.matchId)
+      await loadWorkspace()
+      workspace.notify('Исполнитель выбран')
+    } catch (err) {
+      error.value = errorMessage(err, 'Не удалось назначить исполнителя.')
+    }
+  }
+
+  async function respondToInvitation(requestId: string, decision: 'accept' | 'decline') {
+    const proposal = workspace.proposals.find(item => item.requestId === requestId && item.developerId === 'self')
+    if (!proposal) return
+    error.value = ''
+    try {
+      await platformApi.respondToMatch(proposal.matchId, decision)
+      await loadWorkspace()
+      workspace.notify(decision === 'accept' ? 'Приглашение принято' : 'Приглашение отклонено')
+    } catch (err) {
+      error.value = errorMessage(err, 'Не удалось ответить на приглашение.')
+    }
+  }
+
+  async function loadPilot(taskId: string) {
+    try {
+      const pilot = await platformApi.getTaskPilot(taskId)
+      pilots[taskId] = pilot
+      if (pilot && !kpiInputs[pilot.id]) kpiInputs[pilot.id] = {}
+      if (pilot && pilotException[pilot.id] === undefined) pilotException[pilot.id] = 'NONE'
+      if (pilot) await loadPilotExtras(pilot.id)
+    } catch {
+      pilots[taskId] = null
+    }
+  }
+
+  async function loadPilotExtras(pilotId: string) {
+    try {
+      const [events, agreement] = await Promise.all([
+        platformApi.getPilotEvents(pilotId),
+        platformApi.getPilotNDA(pilotId),
+      ])
+      pilotEvents[pilotId] = events
+      pilotAgreements[pilotId] = agreement
+    } catch {
+      pilotEvents[pilotId] = []
+      pilotAgreements[pilotId] = null
+    }
+  }
+
+  function myNdaAccepted(pilot: ApiPilot) {
+    const agreement = pilotAgreements[pilot.id]
+    if (!agreement) return false
+    const isCustomer = workspace.profile.role !== 'developer'
+    return isCustomer
+      ? Boolean(agreement.accepted_by_customer_at)
+      : Boolean(agreement.accepted_by_executor_at)
+  }
+
+  async function acceptNda(pilot: ApiPilot) {
+    error.value = ''
+    try {
+      await platformApi.acceptPilotNDA(pilot.id, pilotNdaDoc[pilot.id] || undefined)
+      await loadPilotExtras(pilot.id)
+      await loadPilot(pilot.task_id)
+      workspace.notify('NDA подтверждено')
+    } catch (err) {
+      error.value = errorMessage(err, 'Не удалось подтвердить NDA.')
+    }
+  }
+
+  async function loadExecutor(profileId: string) {
+    try {
+      const [profile, reviews] = await Promise.all([
+        platformApi.getExecutorProfile(profileId),
+        platformApi.listExecutorReviews(profileId),
+      ])
+      executorDetail.value = profile
+      executorReviews.value = reviews
+    } catch {
+      executorDetail.value = null
+      executorReviews.value = null
+    }
+  }
+
+  async function submitReview(pilot: ApiPilot) {
+    const rating = reviewRating[pilot.id]
+    if (!rating || rating < 1 || rating > 5) {
+      error.value = 'Выберите оценку от 1 до 5.'
+      return
+    }
+    error.value = ''
+    try {
+      await platformApi.createPilotReview(pilot.id, rating, (reviewText[pilot.id] || '').trim())
+      reviewDone[pilot.id] = true
+      workspace.notify('Отзыв опубликован')
+      if (workspace.profile.role === 'developer' && workspace.executorProfileId) {
+        executorReviews.value = await platformApi.listExecutorReviews(workspace.executorProfileId)
+      }
+    } catch (err) {
+      error.value = errorMessage(err, 'Не удалось отправить отзыв.')
+    }
+  }
+
+  async function createPilot(taskId: string) {
+    const amount = Number(pilotAmount[taskId])
+    if (!Number.isFinite(amount) || amount <= 0) {
+      error.value = 'Укажите положительную согласованную стоимость пилота.'
+      return
+    }
+    error.value = ''
+    try {
+      await platformApi.startPilotRequest(taskId, amount, Boolean(pilotNdaRequired[taskId]))
+      await loadPilot(taskId)
+      await loadWorkspace()
+      workspace.notify('Пилот запущен')
+    } catch (err) {
+      error.value = errorMessage(err, 'Не удалось запустить пилот.')
+    }
+  }
+
+  function pilotKpiActual(pilot: ApiPilot, name: string) {
+    return pilot.results?.find(result => result.name === name)?.actual_value
+  }
+
+  async function submitPilotResults(taskId: string) {
+    const pilot = pilots[taskId]
+    if (!pilot) return
+    const kpis: ApiKPI[] = pilot.kpi_snapshot || []
+    const results = kpis.map(kpi => {
+      const raw = kpiInputs[pilot.id]?.[kpi.name]
+      const value = raw === undefined || raw === '' ? null : Number(String(raw).replace(',', '.'))
+      return { name: kpi.name, actual_value: value !== null && Number.isFinite(value) ? value : null }
+    })
+    if (results.some(result => result.actual_value === null)) {
+      error.value = 'Заполните фактические значения всех KPI пилота.'
+      return
+    }
+    error.value = ''
+    try {
+      await platformApi.submitPilot(pilot.id, results)
+      await loadPilot(pilot.task_id)
+      await loadWorkspace()
+      workspace.notify('Результаты пилота переданы заказчику')
+    } catch (err) {
+      error.value = errorMessage(err, 'Не удалось отправить результаты.')
+    }
+  }
+
+  async function decidePilotAction(taskId: string, decision: 'accept' | 'revise' | 'cancel') {
+    const pilot = pilots[taskId]
+    if (!pilot) return
+    const note = (pilotNote[pilot.id] || '').trim()
+    if (decision !== 'accept' && !note) {
+      error.value = 'Укажите комментарий к решению.'
+      return
+    }
+    error.value = ''
+    try {
+      await platformApi.decidePilot(pilot.id, {
+        decision,
+        note,
+        nda_accepted: decision === 'accept' ? Boolean(pilotNda[pilot.id]) : undefined,
+        deadline_exception_reason: decision === 'accept' ? (pilotException[pilot.id] || 'NONE') : undefined,
+      })
+      await loadPilot(pilot.task_id)
+      await loadWorkspace()
+      workspace.notify(decision === 'accept' ? 'Пилот принят' : decision === 'revise' ? 'Запрошена доработка' : 'Пилот отменён')
+    } catch (err) {
+      error.value = errorMessage(err, 'Не удалось сохранить решение.')
+    }
+  }
+
+  async function loadExecutorData() {
+    try {
+      const list = await platformApi.listExecutors()
+      mentorOptions.value = list.filter(e => e.id !== workspace.executorProfileId && e.level !== 'junior')
+    } catch { mentorOptions.value = [] }
+    try {
+      const profile = await platformApi.getMyExecutorProfile()
+      if (profile.id && !workspace.executorProfileId) workspace.executorProfileId = String(profile.id)
+      if (profile.legal_form && !legalFormSel.value) legalFormSel.value = profile.legal_form
+    } catch {
+      // Профиль исполнителя может отсутствовать у части аккаунтов.
+    }
+    try {
+      const skills = await platformApi.getMySkills()
+      mySkills.value = skills
+      for (const skill of skills) mySkillSelection[skill.skill_id] = true
+    } catch {
+      mySkills.value = []
+    }
+    try {
+      myProjects.value = await platformApi.listMyProjects()
+    } catch {
+      myProjects.value = []
+    }
+    try {
+      if (!availableSkills.value.length) availableSkills.value = await platformApi.listSkills()
+    } catch {
+      availableSkills.value = []
+    }
+  }
+
+  async function saveSkills() {
+    error.value = ''
+    try {
+      const selected = mySkills.value
+        .filter(skill => mySkillSelection[skill.skill_id])
+        .map(skill => ({ skill_id: skill.skill_id, proficiency_level: 3 }))
+      await platformApi.replaceMySkills(selected)
+      mySkills.value = await platformApi.getMySkills()
+      workspace.notify('Навыки сохранены')
+    } catch (err) {
+      error.value = errorMessage(err, 'Не удалось сохранить навыки.')
+    }
+  }
+
+  function toggleCatalogSkill(skill: ApiSkill) {
+    if (mySkillSelection[skill.skill_id]) {
+      mySkillSelection[skill.skill_id] = false
+      return
+    }
+    mySkillSelection[skill.skill_id] = true
+    if (!mySkills.value.some(item => item.skill_id === skill.skill_id)) {
+      mySkills.value.push({ skill_id: skill.skill_id, name: skill.name, category: skill.category, proficiency_level: 3, verified: false })
+    }
+  }
+
+  async function addProject() {
+    if (!projectForm.title.trim()) {
+      error.value = 'Укажите название проекта.'
+      return
+    }
+    error.value = ''
+    try {
+      await platformApi.createProject({
+        title: projectForm.title.trim(),
+        description: projectForm.description.trim(),
+        technologies: projectForm.technologies.split(',').map(item => item.trim()).filter(Boolean),
+        industry: projectForm.industry.trim(),
+      })
+      projectForm.title = ''
+      projectForm.description = ''
+      projectForm.technologies = ''
+      projectForm.industry = ''
+      myProjects.value = await platformApi.listMyProjects()
+      workspace.notify('Проект добавлен в портфолио')
+    } catch (err) {
+      error.value = errorMessage(err, 'Не удалось добавить проект.')
+    }
+  }
+
+  async function submitVerification() {
+    error.value = ''
+    try {
+      await platformApi.submitExecutorVerification(legalFormSel.value || undefined)
+      if (workspace.executorProfileId) await loadExecutor(workspace.executorProfileId)
+      workspace.notify('Профиль отправлен на верификацию')
+    } catch (err) {
+      error.value = errorMessage(err, 'Не удалось отправить на верификацию.')
+    }
+  }
+
+  async function loadDiagnostics() {
+    try {
+      diagnosticsList.value = await platformApi.listDiagnostics(50)
+    } catch {
+      diagnosticsList.value = []
+    }
+  }
+
+  async function openDiagnostic(idValue: string) {
+    try {
+      diagnosticDetail.value = await platformApi.getDiagnostic(idValue)
+    } catch (err) {
+      error.value = errorMessage(err, 'Не удалось загрузить диагностику.')
+    }
+  }
+
+  function resumeDiagnostic(item: ApiDiagnostic) {
+    workspace.diagnosticId = item.id
+    workspace.diagnosticCompleted = item.status === 'COMPLETED'
+    router.push('/new-request')
+  }
+
+  async function loadAdmin() {
+    if (workspace.backendRole !== 'admin') return
+    try {
+      const [stats, users, tasks, pilots, aiUsage] = await Promise.all([
+        platformApi.adminStats(),
+        platformApi.adminUsers({ limit: 50 }),
+        platformApi.adminTasks(50),
+        platformApi.adminPilots(50),
+        platformApi.adminAIUsage(30, 50),
+      ])
+      adminStats.value = stats
+      adminUsers.value = users
+      adminTasks.value = tasks
+      adminPilots.value = pilots
+      adminAI.value = aiUsage
+    } catch (err) {
+      error.value = errorMessage(err, 'Нет доступа к панели администратора.')
+    }
+  }
+
+  async function moderate(userId: string, action: 'block' | 'unblock' | 'verify' | 'reject') {
+    error.value = ''
+    try {
+      await platformApi.moderateUser(userId, action)
+      await loadAdmin()
+      workspace.notify('Действие применено')
+    } catch (err) {
+      error.value = errorMessage(err, 'Не удалось выполнить действие.')
+    }
+  }
+
+  async function explainProposal(matchId: string) {
+    if (!matchId || matchExplanations.value[matchId]) return
+    explainingMatch.value = matchId
+    error.value = ''
+    try {
+      const result = await platformApi.explainMatch(matchId)
+      matchExplanations.value[matchId] = { text: result.explanation, demo: !!result.demo }
+    } catch (err) {
+      error.value = errorMessage(err, 'Не удалось получить объяснение.')
+    } finally {
+      explainingMatch.value = ''
+    }
+  }
+
+  async function loadCustomerReliability() {
+    try {
+      customerReliability.value = await platformApi.getCustomerReliability()
+    } catch {
+      customerReliability.value = null
+    }
+  }
+
+  async function saveProfile() {
+    error.value = ''
+    try {
+      if (workspace.profile.role === 'developer') {
+        await platformApi.updateExecutorProfile(workspace.executorProfileId, {
+          headline: workspace.profile.specialty,
+          description: workspace.profile.expertise,
+          specialization: workspace.profile.specialty,
+          experience_years: Number.parseInt(workspace.profile.experience.match(/\d+/)?.[0] || '0', 10),
+          availability: 'available',
+          legal_form: '',
+          level: executorDetail.value?.level || 'specialist',
+          mentor_id: executorDetail.value?.mentor_id || '',
+        })
+      } else {
+        await platformApi.updateCompany(workspace.companyId, {
+          name: workspace.profile.company,
+          industry: workspace.profile.industry,
+          description: workspace.profile.description,
+        })
+      }
+      workspace.notify('Профиль сохранён')
+    } catch (err) {
+      error.value = errorMessage(err, 'Не удалось сохранить профиль.')
+    }
+  }
+
+  return {
+    error,
+    isLoading,
+    isDeveloper,
+    isAdmin,
+    availableSkills,
+    requiredSkills,
+    pilots,
+    pilotAmount,
+    pilotNote,
+    pilotNda,
+    pilotNdaRequired,
+    pilotException,
+    pilotEvents,
+    pilotAgreements,
+    pilotNdaDoc,
+    reviewRating,
+    reviewText,
+    reviewDone,
+    executorReviews,
+    kpiInputs,
+    kpiRows,
+    mySkills,
+    mySkillSelection,
+    myProjects,
+    projectForm,
+    legalFormSel,
+    diagnosticsList,
+    diagnosticDetail,
+    adminStats,
+    adminUsers,
+    adminTasks,
+    adminPilots,
+    adminTab,
+    adminAI,
+    executorDetail,
+    mentorOptions,
+    matchExplanations,
+    explainingMatch,
+    customerReliability,
+    diagResult,
+    diagSource,
+    draft,
+    chatBusy,
+    loadWorkspace,
+    refreshMe,
+    loadSpecialistsDirectory,
+    syncDraftFromChat,
+    sendChat,
+    addKpiRow,
+    restoreDiagnosticDraft,
+    finishDiagnostic,
+    retryFinishDiagnostic,
+    publish,
+    selectProposal,
+    respondToInvitation,
+    loadPilot,
+    loadExecutor,
+    submitReview,
+    createPilot,
+    pilotKpiActual,
+    submitPilotResults,
+    decidePilotAction,
+    loadExecutorData,
+    saveSkills,
+    toggleCatalogSkill,
+    addProject,
+    submitVerification,
+    loadDiagnostics,
+    openDiagnostic,
+    resumeDiagnostic,
+    loadAdmin,
+    moderate,
+    explainProposal,
+    loadCustomerReliability,
+    saveProfile,
+    myNdaAccepted,
+    acceptNda,
+  }
+})

@@ -1,0 +1,70 @@
+<script setup lang="ts">
+import { onMounted } from 'vue'
+import AppIcon from '../AppIcon.vue'
+import { usePlatformStore } from '../../stores/platform'
+import { diagnosticStatusText, diagnosticTitle } from '../../utils/labels'
+
+const platform = usePlatformStore()
+
+onMounted(async () => {
+  await platform.refreshMe()
+  await platform.loadDiagnostics()
+})
+</script>
+
+<template>
+  <div class="page-wrap">
+    <div v-if="platform.error" class="surface empty-block" role="alert">
+      <p>{{ platform.error }}</p>
+    </div>
+<div class="page-intro">
+<div>
+<span class="eyebrow">ИСТОРИЯ</span>
+<h1>Диагностики</h1>
+<p>Все сессии AI-диагностики вашего аккаунта.</p>
+</div>
+<RouterLink class="button primary" to="/new-request">
+<AppIcon name="plus" :size="18" /> Новая диагностика</RouterLink>
+</div>
+<div class="proposal-index">
+<article v-for="item in platform.diagnosticsList" :key="item.id" class="surface proposal-index-card">
+<div class="proposal-person">
+<span class="person-avatar sage">Д</span>
+<div>
+<strong>{{ diagnosticTitle(item) }}</strong>
+<small>{{ item.created_at ? new Date(item.created_at).toLocaleDateString('ru-RU') : '' }}<template v-if="item.ai_source === 'demo'"> · демо-режим</template>
+</small>
+</div>
+</div>
+<p>Статус: {{ diagnosticStatusText(item.status) }}</p>
+<div class="proposal-index-foot">
+<span>{{ item.status }}</span>
+<span class="proposal-actions">
+<button class="button quiet" type="button" @click="platform.openDiagnostic(item.id)">Открыть</button>
+<button v-if="item.status === 'IN_PROGRESS'" class="button primary" type="button" @click="platform.resumeDiagnostic(item)">Продолжить</button>
+</span>
+</div>
+</article>
+</div>
+<div v-if="!platform.diagnosticsList.length" class="surface empty-block">
+<h2>Диагностик пока нет</h2>
+<p>Начните новую диагностику, чтобы сформировать запрос.</p>
+<RouterLink class="button primary" to="/new-request">Новая диагностика</RouterLink>
+</div>
+<section v-if="platform.diagnosticDetail" class="surface content-section">
+<div class="section-heading">
+<div>
+<span class="eyebrow">ДИАГНОСТИКА</span>
+<h2>{{ diagnosticTitle(platform.diagnosticDetail.diagnostic) }}</h2>
+</div>
+<button class="icon-button" type="button" aria-label="Закрыть" @click="platform.diagnosticDetail = null">
+<AppIcon name="close" :size="17" />
+</button>
+</div>
+<div v-for="message in platform.diagnosticDetail.messages" :key="message.id" class="content-block">
+<span>{{ message.sender_type === 'user' ? 'ВЫ' : 'VECTOR' }}</span>
+<p>{{ message.content }}</p>
+</div>
+</section>
+  </div>
+</template>

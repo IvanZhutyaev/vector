@@ -34,7 +34,7 @@ func (r *CompanyRepository) GetByID(ctx context.Context, id string) (*model.Comp
 	}
 	c := &model.Company{}
 	err := r.db.QueryRow(ctx, `
-		SELECT id, owner_id, name, industry, description, employee_count, website, created_at, updated_at
+		SELECT id, owner_id, name, industry, description, employee_count, COALESCE(website, '') AS website, created_at, updated_at
 		FROM companies WHERE id = $1
 	`, id).Scan(&c.ID, &c.OwnerID, &c.Name, &c.Industry, &c.Description, &c.EmployeeCount, &c.Website, &c.CreatedAt, &c.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -52,7 +52,7 @@ func (r *CompanyRepository) GetByOwnerID(ctx context.Context, ownerID string) (*
 	}
 	c := &model.Company{}
 	err := r.db.QueryRow(ctx, `
-		SELECT id, owner_id, name, industry, description, employee_count, website, created_at, updated_at
+		SELECT id, owner_id, name, industry, description, employee_count, COALESCE(website, '') AS website, created_at, updated_at
 		FROM companies WHERE owner_id = $1
 	`, ownerID).Scan(&c.ID, &c.OwnerID, &c.Name, &c.Industry, &c.Description, &c.EmployeeCount, &c.Website, &c.CreatedAt, &c.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -75,7 +75,7 @@ func (r *CompanyRepository) Update(ctx context.Context, c *model.Company) error 
 
 func (r *CompanyRepository) List(ctx context.Context, limit, offset int) ([]*model.Company, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT id, owner_id, name, industry, description, employee_count, website, created_at, updated_at
+		SELECT id, owner_id, name, industry, description, employee_count, COALESCE(website, '') AS website, created_at, updated_at
 		FROM companies ORDER BY created_at DESC LIMIT $1 OFFSET $2
 	`, limit, offset)
 	if err != nil {

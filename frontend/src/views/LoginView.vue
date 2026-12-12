@@ -3,8 +3,9 @@ import { reactive, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import AppIcon from '../components/AppIcon.vue'
 import { ApiError, hasAuthTokens, platformApi, saveAuthTokens } from '../services/api'
-import { workspace } from '../services/workspace'
+import { useWorkspaceStore } from '../stores/workspace'
 
+const workspace = useWorkspaceStore()
 const router = useRouter()
 const credentials = reactive({ email: '', password: '' })
 const serverError = ref('')
