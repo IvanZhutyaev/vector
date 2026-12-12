@@ -187,3 +187,14 @@ class InternalDiagnosticCompleteResponse(BaseModel):
     source: str = "demo"
     demo: bool = True
     usage: Optional[dict] = None
+
+
+class MatchExplainRequest(BaseModel):
+    context: str
+
+
+class MatchExplainResponse(BaseModel):
+    explanation: str
+    source: str
+    demo: bool
+    usage: Optional[dict] = None

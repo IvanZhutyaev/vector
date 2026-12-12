@@ -75,7 +75,7 @@ func main() {
 	diagnosticService := service.NewDiagnosticService(diagnosticRepo, companyRepo, client, aiUsageRepo)
 	taskService := service.NewTaskService(taskRepo, companyRepo, userRepo)
 	notificationService := service.NewNotificationService(notificationRepo)
-	matchingService := service.NewMatchingService(taskRepo, matchingRepo, executorEvidenceRepo, userRepo, executorRepo, trustService, notificationService)
+	matchingService := service.NewMatchingService(taskRepo, matchingRepo, executorEvidenceRepo, userRepo, executorRepo, trustService, notificationService, client, aiUsageRepo)
 	pilotService := service.NewPilotService(pilotRepo, taskRepo, userRepo, executorRepo, notificationService)
 	adminService := service.NewAdminService(userRepo, adminRepo, aiUsageRepo)
 	reviewService := service.NewReviewService(reviewRepo, executorRepo, notificationService)
@@ -146,7 +146,10 @@ func main() {
 	mux.Handle("POST /api/v1/executors/me/projects", authMiddleware(http.HandlerFunc(executorEvidenceHandler.CreateProject)))
 	mux.Handle("GET /api/v1/executors/me/matches", authMiddleware(http.HandlerFunc(matchingHandler.ListMyInvitations)))
 	mux.Handle("POST /api/v1/executors/me/matches/{matchId}/respond", authMiddleware(http.HandlerFunc(matchingHandler.RespondToInvitation)))
+	mux.Handle("POST /api/v1/matches/{matchId}/explain", authMiddleware(http.HandlerFunc(matchingHandler.ExplainMatch)))
 	mux.Handle("GET /api/v1/executors/me/trust", authMiddleware(http.HandlerFunc(trustHandler.GetMySummary)))
+	mux.Handle("GET /api/v1/customers/me/reliability", authMiddleware(http.HandlerFunc(trustHandler.CustomerReliability)))
+	mux.Handle("GET /api/v1/customers/{userId}/reliability", authMiddleware(http.HandlerFunc(trustHandler.CustomerReliability)))
 
 	// AI-диагностика
 	mux.Handle("POST /api/v1/diagnostics", authMiddleware(http.HandlerFunc(diagnosticHandler.Start)))

@@ -33,6 +33,19 @@ func (h *TrustHandler) GetMySummary(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"success": true, "data": summary, "error": nil})
 }
 
+func (h *TrustHandler) CustomerReliability(w http.ResponseWriter, r *http.Request) {
+	targetID := r.PathValue("userId")
+	if targetID == "" || targetID == "me" {
+		targetID = r.Context().Value(middleware.UserIDKey).(string)
+	}
+	score, err := h.service.GetCustomerReliability(r.Context(), targetID)
+	if err != nil {
+		h.writeServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"success": true, "data": score, "error": nil})
+}
+
 func (h *TrustHandler) writeServiceError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, repository.ErrUserNotFound), errors.Is(err, repository.ErrExecutorNotFound):

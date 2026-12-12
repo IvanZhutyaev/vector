@@ -103,6 +103,21 @@ func (c *Client) DiagnosticComplete(ctx context.Context, req DiagnosticCompleteR
 	return postJSON[DiagnosticCompleteResponse](ctx, c, "/internal/diagnostics/complete", req)
 }
 
+type MatchExplainRequest struct {
+	Context string `json:"context"`
+}
+
+type MatchExplainResponse struct {
+	Explanation string   `json:"explanation"`
+	Source      string   `json:"source"`
+	Demo        bool     `json:"demo"`
+	Usage       *AIUsage `json:"usage,omitempty"`
+}
+
+func (c *Client) MatchExplain(ctx context.Context, req MatchExplainRequest) (MatchExplainResponse, error) {
+	return postJSON[MatchExplainResponse](ctx, c, "/internal/match-explain", req)
+}
+
 func postJSON[T any](ctx context.Context, c *Client, path string, body any) (T, error) {
 	var result T
 	payload, err := json.Marshal(body)

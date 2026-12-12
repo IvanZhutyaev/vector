@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/IvanZhutyaev/vector/backend/internal/aiclient"
 	"github.com/IvanZhutyaev/vector/backend/internal/model"
 	"github.com/IvanZhutyaev/vector/backend/internal/repository"
 )
@@ -35,6 +36,8 @@ type MatchingService struct {
 	executors     *repository.ExecutorRepository
 	trust         *TrustService
 	notifications *NotificationService
+	ai            *aiclient.Client
+	aiUsage       *repository.AIUsageRepository
 }
 
 type rankedMatchCandidate struct {
@@ -52,11 +55,141 @@ func NewMatchingService(
 	executors *repository.ExecutorRepository,
 	trust *TrustService,
 	notifications *NotificationService,
+	ai *aiclient.Client,
+	aiUsage *repository.AIUsageRepository,
 ) *MatchingService {
 	return &MatchingService{
 		tasks: tasks, matches: matches, evidence: evidence, users: users, executors: executors, trust: trust,
-		notifications: notifications,
+		notifications: notifications, ai: ai, aiUsage: aiUsage,
 	}
+}
+
+// ExplainMatch returns an AI-generated explanation of why a match was recommended.
+// Available to the task owner (customer) and the invited executor.
+func (s *MatchingService) ExplainMatch(ctx context.Context, userID, matchID string) (map[string]any, error) {
+	taskID, _, customerID, err := s.matches.MatchContext(ctx, matchID)
+	if err != nil {
+		return nil, err
+	}
+	matches, err := s.matches.ListForTask(ctx, taskID)
+	if err != nil {
+		return nil, err
+	}
+	var match *model.Match
+	for _, candidate := range matches {
+		if candidate.ID == matchID {
+			match = candidate
+			break
+		}
+	}
+	if match == nil {
+		return nil, repository.ErrMatchNotFound
+	}
+	if userID != customerID && match.Executor.UserID != userID {
+		return nil, repository.ErrTaskForbidden
+	}
+	task, err := s.tasks.GetByID(ctx, taskID)
+	if err != nil {
+		return nil, err
+	}
+	if s.ai == nil {
+		return nil, errors.New("AI service is not configured")
+	}
+	var details model.MatchDetails
+	_ = json.Unmarshal(match.Details, &details)
+
+	var builder strings.Builder
+	fmt.Fprintf(&builder, "Задача заказчика: «%s»\nКатегория: %s, отрасль: %s\nОписание: %s\nОбязательные навыки: %s\nТехнологии: %s\nБюджет: %s–%s %s\n\n",
+		task.Title, task.Category, task.Industry, truncate(task.Description, 800),
+		strings.Join(task.RequiredSkills, ", "), strings.Join(task.Technologies, ", "),
+		formatOptional(task.BudgetMin), formatOptional(task.BudgetMax), task.Currency)
+	fmt.Fprintf(&builder, "Рекомендация: Match Score %.0f/100, покрытие данных %.0f%%\n", match.MatchScore, match.ScoreCoverage)
+	if details.TaskFit != nil {
+		fmt.Fprintf(&builder, "Task Fit: %.0f/100 (покрытие %.0f%%)\n", *details.TaskFit, details.TaskFitCoverage)
+	}
+	if details.Reliability != nil {
+		fmt.Fprintf(&builder, "Надёжность (Reliability): %.0f/100, статус: %s\n", *details.Reliability, details.ReliabilityStatus)
+	}
+	if details.RepeatCollaboration {
+		builder.WriteString("Заказчик ранее успешно завершил пилот с этим исполнителем.\n")
+	}
+	if len(details.Explanation) > 0 {
+		builder.WriteString("Факторы совпадения:\n")
+		for _, item := range details.Explanation {
+			fmt.Fprintf(&builder, "- %s\n", item)
+		}
+	}
+	if len(details.Limitations) > 0 {
+		builder.WriteString("Ограничения оценки:\n")
+		for _, item := range details.Limitations {
+			fmt.Fprintf(&builder, "- %s\n", item)
+		}
+	}
+	fmt.Fprintf(&builder, "\nПрофиль исполнителя: %s, специализация: %s, опыт: %d лет, ставка: %s/час, юр. статус: %s (%s), подтверждённых пилотов: %d",
+		match.Executor.Headline, match.Executor.Specialization, match.Executor.ExperienceYears,
+		formatOptional(match.Executor.HourlyRate), match.Executor.LegalForm, match.Executor.LegalVerificationStatus,
+		match.Executor.ConfirmedPilotCount)
+	if match.Executor.Level == "junior" {
+		builder.WriteString(", уровень: начинающий специалист")
+		if match.Executor.MentorName != "" {
+			fmt.Fprintf(&builder, ", наставник: %s", match.Executor.MentorName)
+		}
+	}
+	builder.WriteString("\n")
+
+	resp, err := s.ai.MatchExplain(ctx, aiclient.MatchExplainRequest{Context: builder.String()})
+	if err != nil {
+		return nil, err
+	}
+	if s.aiUsage != nil {
+		provider := resp.Source
+		if provider == "" {
+			provider = "unknown"
+		}
+		entry := &model.AIUsageLog{
+			UserID:      &userID,
+			ServiceType: "match_explain",
+			Provider:    provider,
+			Model:       "",
+			Calls:       1,
+			Status:      "ok",
+		}
+		if resp.Demo || provider == "mock" || provider == "demo" {
+			entry.Status = "demo"
+		}
+		if resp.Usage != nil {
+			entry.Calls = resp.Usage.Calls
+			if entry.Calls <= 0 {
+				entry.Calls = 1
+			}
+			entry.Model = resp.Usage.Model
+			entry.InputTokens = resp.Usage.PromptTokens
+			entry.OutputTokens = resp.Usage.CompletionTokens
+			entry.TotalTokens = resp.Usage.TotalTokens
+			latency := int(resp.Usage.LatencyMs + 0.5)
+			entry.LatencyMs = &latency
+		}
+		_ = s.aiUsage.Insert(ctx, entry)
+	}
+	return map[string]any{
+		"explanation": resp.Explanation,
+		"source":      resp.Source,
+		"demo":        resp.Demo,
+	}, nil
+}
+
+func truncate(s string, max int) string {
+	if len(s) <= max {
+		return s
+	}
+	return s[:max] + "…"
+}
+
+func formatOptional[T ~float64](v *T) string {
+	if v == nil {
+		return "не указано"
+	}
+	return fmt.Sprintf("%.0f", float64(*v))
 }
 
 func (s *MatchingService) MatchTask(ctx context.Context, userID, taskID string) (*model.MatchingResponse, error) {
@@ -464,7 +597,7 @@ func scoreCandidate(task *model.Task, candidate model.MatchCandidate, repeatColl
 	return round2(matchScore), round2(fitCoverage), model.MatchDetails{
 		Criteria: criteria, Explanation: explanation, Limitations: limitations,
 		ScoringModel: "match-score-v3; 70% task-fit (30/20/15/15/10/5) + 30% reliability (Trust Score, neutral 50 without data, +15 repeat collaboration); weights configurable",
-		TaskFit:    taskFit, TaskFitCoverage: fitCoverage,
+		TaskFit:      taskFit, TaskFitCoverage: fitCoverage,
 		Reliability: &reliability, ReliabilityStatus: reliabilityStatus,
 		RepeatCollaboration: repeatCollaboration,
 	}

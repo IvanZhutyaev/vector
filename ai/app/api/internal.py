@@ -14,13 +14,15 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 
 from app.core.llm import ask_llm
-from app.core.prompts import INTERNAL_DIALOGUE_PROMPT, INTERNAL_REPORT_PROMPT
+from app.core.prompts import INTERNAL_DIALOGUE_PROMPT, INTERNAL_REPORT_PROMPT, MATCH_EXPLAIN_PROMPT
 from app.core.mock import mock_report_result
 from app.schemas.internal import (
     InternalDiagnosticCompleteResponse,
     InternalDiagnosticMessageResponse,
     InternalDiagnosticRequest,
     InternalDiagnosticResult,
+    MatchExplainRequest,
+    MatchExplainResponse,
 )
 
 internal_router = APIRouter()
@@ -197,4 +199,17 @@ def internal_diagnostic_complete(request: InternalDiagnosticRequest):
         source=source,
         demo=result.demo,
         usage=_merge_usage(usages),
+    )
+
+
+@internal_router.post("/internal/match-explain", response_model=MatchExplainResponse)
+def internal_match_explain(request: MatchExplainRequest):
+    prompt = MATCH_EXPLAIN_PROMPT.format(context=request.context)
+    raw, source, usage = ask_llm(prompt, "match_explain")
+    explanation = raw.strip() if isinstance(raw, str) else str(raw)
+    return MatchExplainResponse(
+        explanation=explanation,
+        source=source,
+        demo=source == "mock",
+        usage=_merge_usage([usage]),
     )

@@ -517,6 +517,10 @@ export const platformApi = {
     apiRequest(`/notifications/${id}/read`, { method: 'POST' }),
   markAllNotificationsRead: () =>
     apiRequest('/notifications/read-all', { method: 'POST' }),
+  explainMatch: (matchId: string) =>
+    apiRequest<{ explanation: string; source?: string; demo?: boolean }>(`/matches/${matchId}/explain`, { method: 'POST' }),
+  getCustomerReliability: (userId?: string) =>
+    apiRequest<ApiTrustScore>(`/customers/${userId || 'me'}/reliability`),
   adminAIUsage: (days = 30, limit = 50) =>
     apiRequest<{ stats: { total_calls: number; total_tokens: number; total_latency_ms: number; by_provider: Array<{ provider: string; model?: string; calls: number; tokens: number }>; daily: Array<{ date: string; calls: number; tokens: number }> }; logs: Array<{ id: string; user_id?: string; service_type?: string; provider?: string; model?: string; calls: number; total_tokens: number; latency_ms: number; created_at: string }> }>(`/admin/ai-usage?days=${days}&limit=${limit}`),
 }

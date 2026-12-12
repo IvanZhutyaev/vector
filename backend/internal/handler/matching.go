@@ -72,6 +72,19 @@ func (h *MatchingHandler) MatchTask(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"success": true, "data": response, "error": nil})
 }
 
+func (h *MatchingHandler) ExplainMatch(w http.ResponseWriter, r *http.Request) {
+	data, err := h.service.ExplainMatch(
+		r.Context(),
+		r.Context().Value(middleware.UserIDKey).(string),
+		r.PathValue("matchId"),
+	)
+	if err != nil {
+		h.writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"success": true, "data": data, "error": nil})
+}
+
 func (h *MatchingHandler) ListTaskMatches(w http.ResponseWriter, r *http.Request) {
 	matches, err := h.service.ListTaskMatches(
 		r.Context(),
