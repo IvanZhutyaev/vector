@@ -142,6 +142,23 @@ export type ApiNDAAgreement = {
   created_at: string
   updated_at: string
 }
+export type ApiReview = {
+  id: string
+  pilot_id: string
+  task_id: string
+  author_id: string
+  author_role: 'customer' | 'executor'
+  subject_type: 'executor' | 'customer'
+  subject_id: string
+  rating: number
+  text: string
+  created_at: string
+  author: { id: string; name: string; role: string }
+}
+export type ApiReviewList = {
+  summary: { count: number; avg_rating: number | null }
+  items: ApiReview[]
+}
 export type ApiPortfolioProject = {
   id: string
   executor_id: string
@@ -418,6 +435,14 @@ export const platformApi = {
       method: 'POST',
       body: json({ document_reference: documentReference || '' }),
     }),
+  createPilotReview: (pilotId: string, rating: number, text: string) =>
+    apiRequest<ApiReview>(`/pilots/${pilotId}/review`, {
+      method: 'POST',
+      body: json({ rating, text }),
+    }),
+  listExecutorReviews: (profileId: string) =>
+    apiRequest<ApiReviewList>(`/executors/${profileId}/reviews`),
+  listMyReviews: () => apiRequest<ApiReviewList>('/reviews/mine'),
   getExecutorVerification: (profileId: string) =>
     apiRequest<{ executor_id: string; verification_status: string; legal_form?: string; legal_verification_status: string }>(
       `/executors/${profileId}/verification`,

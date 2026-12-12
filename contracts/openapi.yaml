@@ -992,6 +992,90 @@ paths:
           description: Пилот не найден
         "409":
           description: Пилот уже завершён или отменён
+  /api/v1/pilots/{pilotId}/review:
+    post:
+      operationId: createPilotReview
+      summary: Оставить отзыв по принятому пилоту
+      description: Отзыв может оставить только сторона пилота со статусом ACCEPTED. Заказчик оценивает исполнителя, исполнитель — заказчика. Один отзыв на пилот от каждого автора.
+      tags: [pilots, reviews]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: pilotId
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReviewCreateRequest"
+      responses:
+        "201":
+          description: Отзыв создан
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewEnvelope"
+        "400":
+          description: Некорректные rating/text
+        "403":
+          description: Отзыв может оставить только сторона пилота
+        "404":
+          description: Пилот не найден
+        "409":
+          description: Пилот не ACCEPTED или отзыв уже существует
+  /api/v1/executors/{id}/reviews:
+    get:
+      operationId: listExecutorReviews
+      summary: Отзывы об исполнителе
+      description: Список отзывов заказчиков с агрегированной средней оценкой.
+      tags: [executors, reviews]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+          description: ID профиля исполнителя
+        - in: query
+          name: limit
+          schema: { type: integer, default: 20, maximum: 100 }
+        - in: query
+          name: offset
+          schema: { type: integer, default: 0 }
+      responses:
+        "200":
+          description: Отзывы и сводка
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewListEnvelope"
+        "404":
+          description: Профиль исполнителя не найден
+  /api/v1/reviews/mine:
+    get:
+      operationId: listMyReviews
+      summary: Мои отзывы
+      description: Отзывы, оставленные текущим пользователем.
+      tags: [reviews]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: limit
+          schema: { type: integer, default: 20, maximum: 100 }
+        - in: query
+          name: offset
+          schema: { type: integer, default: 0 }
+      responses:
+        "200":
+          description: Отзывы и сводка
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewListEnvelope"
   /api/v1/executors/{id}/trust-score:
     get:
       operationId: getExecutorTrustScore
@@ -1894,6 +1978,72 @@ components:
           type: string
           maxLength: 500
           description: Ссылка на подписанный документ или идентификатор в системе документооборота.
+    ReviewCreateRequest:
+      type: object
+      required: [rating]
+      properties:
+        rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+        text:
+          type: string
+          maxLength: 2000
+    Review:
+      type: object
+      required: [id, pilot_id, task_id, author_id, author_role, subject_type, subject_id, rating, text, created_at, author]
+      properties:
+        id: { type: string, format: uuid }
+        pilot_id: { type: string, format: uuid }
+        task_id: { type: string, format: uuid }
+        author_id: { type: string, format: uuid }
+        author_role: { type: string, enum: [customer, executor] }
+        subject_type: { type: string, enum: [executor, customer] }
+        subject_id: { type: string, format: uuid }
+        rating: { type: integer, minimum: 1, maximum: 5 }
+        text: { type: string }
+        created_at: { type: string, format: date-time }
+        author:
+          type: object
+          required: [id, name, role]
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+            role: { type: string }
+    ReviewSummary:
+      type: object
+      required: [count, avg_rating]
+      properties:
+        count: { type: integer }
+        avg_rating: { type: number, nullable: true }
+    ReviewList:
+      type: object
+      required: [summary, items]
+      properties:
+        summary: { $ref: "#/components/schemas/ReviewSummary" }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Review" }
+    ReviewEnvelope:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/Review" }
+        error:
+          allOf:
+            - $ref: "#/components/schemas/APIError"
+          nullable: true
+    ReviewListEnvelope:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/ReviewList" }
+        error:
+          allOf:
+            - $ref: "#/components/schemas/APIError"
+          nullable: true
     TrustScoreEnvelope:
       type: object
       required: [success, data, error]

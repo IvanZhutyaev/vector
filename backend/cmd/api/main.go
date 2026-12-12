@@ -55,6 +55,7 @@ func main() {
 	pilotRepo := repository.NewPilotRepository(databasePool)
 	trustRepo := repository.NewTrustRepository(databasePool)
 	adminRepo := repository.NewAdminRepository(databasePool)
+	reviewRepo := repository.NewReviewRepository(databasePool)
 	diagnosticRepo := repository.NewDiagnosticRepository(databasePool)
 	taskRepo := repository.NewTaskRepository(databasePool)
 
@@ -74,6 +75,7 @@ func main() {
 	matchingService := service.NewMatchingService(taskRepo, matchingRepo, executorEvidenceRepo, userRepo, executorRepo, trustService)
 	pilotService := service.NewPilotService(pilotRepo, taskRepo, userRepo, executorRepo)
 	adminService := service.NewAdminService(userRepo, adminRepo)
+	reviewService := service.NewReviewService(reviewRepo, executorRepo)
 
 	// Хендлеры
 	authHandler := handler.NewAuthHandler(authService)
@@ -87,6 +89,7 @@ func main() {
 	trustHandler := handler.NewTrustHandler(trustService)
 	adminHandler := handler.NewAdminHandler(adminService)
 	usersHandler := handler.NewUsersHandler(userRepo)
+	reviewHandler := handler.NewReviewHandler(reviewService)
 
 	// Middleware
 	authMiddleware := middleware.Auth([]byte(jwtSecret))
@@ -165,6 +168,9 @@ func main() {
 	mux.Handle("GET /api/v1/pilots/{pilotId}/events", authMiddleware(http.HandlerFunc(pilotHandler.Events)))
 	mux.Handle("GET /api/v1/pilots/{pilotId}/nda", authMiddleware(http.HandlerFunc(pilotHandler.GetNDA)))
 	mux.Handle("POST /api/v1/pilots/{pilotId}/nda/accept", authMiddleware(http.HandlerFunc(pilotHandler.AcceptNDA)))
+	mux.Handle("POST /api/v1/pilots/{pilotId}/review", authMiddleware(http.HandlerFunc(reviewHandler.Create)))
+	mux.Handle("GET /api/v1/executors/{id}/reviews", authMiddleware(http.HandlerFunc(reviewHandler.ListForExecutor)))
+	mux.Handle("GET /api/v1/reviews/mine", authMiddleware(http.HandlerFunc(reviewHandler.ListMine)))
 
 	// Администрирование
 	mux.Handle("GET /api/v1/admin/stats", authMiddleware(http.HandlerFunc(adminHandler.Stats)))
