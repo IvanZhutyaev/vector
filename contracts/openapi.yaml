@@ -1812,6 +1812,8 @@ components:
           type: string
         estimated_budget:
           type: string
+        estimate_rationale:
+          type: string
         required_resources:
           type: array
           items: { type: string }

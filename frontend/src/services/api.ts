@@ -305,6 +305,7 @@ export type ApiDiagnostic = {
     limitations?: string[]
     estimated_timeline?: string
     estimated_budget?: string
+    estimate_rationale?: string
     required_resources?: string[]
   }
 }

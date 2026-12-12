@@ -33,6 +33,33 @@ function errorMessage(error: unknown, fallback: string) {
   return error instanceof Error ? error.message : fallback
 }
 
+// Автоподбор навыков из текста ТЗ: заказчик не выбирает технологии вручную —
+// их выводит ИИ в task_draft.technology_approach, а здесь маппим на каталог.
+function inferSkillIds(text: string, skills: ApiSkill[]): string[] {
+  const t = text.toLocaleLowerCase('ru')
+  const found = new Set<string>()
+  const escapeRe = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  for (const skill of skills) {
+    const name = skill.name.toLocaleLowerCase('ru')
+    const re = new RegExp(`(^|[^a-zа-яё0-9])${escapeRe(name)}([^a-zа-яё0-9]|$)`, 'i')
+    if (re.test(t)) found.add(skill.skill_id)
+  }
+  const byName = (names: string[]) => {
+    for (const name of names) {
+      const skill = skills.find(item => item.name.toLocaleLowerCase('ru') === name)
+      if (skill) found.add(skill.skill_id)
+    }
+  }
+  if (/\b(llm|gpt|нейросет|языков\w*\s+модел|ии[-\s]?(ассистент|помощник|бот|агент)|чат[-\s]?бот)\b/i.test(t)) byName(['llm'])
+  if (/python|питон/i.test(t)) byName(['python'])
+  if (/postgres|postgresql/i.test(t)) byName(['postgresql'])
+  if (/fastapi/i.test(t)) byName(['fastapi'])
+  if (/rest|api[-\s]?integration|интеграц/i.test(t)) byName(['rest api', 'api integration'])
+  if (/vue|фронтенд|frontend/i.test(t)) byName(['vue.js'])
+  if (/\bgo(lang)?\b/i.test(t)) byName(['go'])
+  return [...found]
+}
+
 function statusFromBackend(status: string): Request['status'] {
   if (['ASSIGNED', 'PILOT_ACTIVE', 'COMPLETED'].includes(status)) return 'selected'
   if (['MATCHING', 'IN_REVIEW'].includes(status)) return 'review'
@@ -312,10 +339,15 @@ export const usePlatformStore = defineStore('platform', () => {
       draft.category = suggestion.category
       workspace.diagnosticKpis = taskDraft.kpis || workspace.diagnosticKpis
       seedKpisFromResult()
-      const recommended = (taskDraft.technology_approach || [])
-        .map(value => availableSkills.value.find(skill => skill.name.toLocaleLowerCase('ru') === value.toLocaleLowerCase('ru'))?.skill_id)
-        .filter((value): value is string => Boolean(value))
-      requiredSkills.value = recommended
+      const techText = [
+        taskDraft.title,
+        taskDraft.problem_description,
+        taskDraft.goal,
+        taskDraft.expected_result,
+        ...(taskDraft.technology_approach || []),
+      ].filter(Boolean).join(' ')
+      const recommended = inferSkillIds(techText, availableSkills.value)
+      if (recommended.length) requiredSkills.value = recommended
       return
     }
     if (answers[0]) {
@@ -467,7 +499,17 @@ export const usePlatformStore = defineStore('platform', () => {
     workspace.diagnosticKpis = kpis
     try {
       if (!availableSkills.value.length) availableSkills.value = await platformApi.listSkills()
-      if (!requiredSkills.value.length) throw new Error('Выберите хотя бы один обязательный навык для подбора.')
+      if (!requiredSkills.value.length) {
+        // Запасной вариант: выводим навыки из текста ТЗ, если syncDraftFromChat
+        // отработал до загрузки каталога навыков.
+        const techDraft = diagResult.value?.task_draft as { technology_approach?: string[] } | undefined
+        const text = [
+          draft.title, draft.problem, draft.process, draft.outcome,
+          ...(techDraft?.technology_approach || []),
+        ].filter(Boolean).join(' ')
+        requiredSkills.value = inferSkillIds(text, availableSkills.value)
+      }
+      if (!requiredSkills.value.length) throw new Error('Не удалось определить технологии по описанию задачи — уточните формулировку.')
       if (workspace.diagnosticId && workspace.diagnosticCompleted) {
         try {
           await platformApi.updateTaskDraft(workspace.diagnosticId, {
@@ -482,6 +524,7 @@ export const usePlatformStore = defineStore('platform', () => {
             limitations: [],
             estimated_timeline: draft.timeline,
             estimated_budget: draft.budget,
+            estimate_rationale: diagResult.value?.task_draft?.estimate_rationale || '',
             required_resources: [],
           })
         } catch {

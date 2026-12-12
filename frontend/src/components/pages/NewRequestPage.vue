@@ -17,6 +17,11 @@ const selectedChatId = ref<string | null>(null)
 const selectedChat = computed(() => workspace.chatHistory.find(session => session.id === selectedChatId.value))
 const chatStage = computed(() => workspace.chatAnswers.length)
 const chatComplete = computed(() => workspace.diagnosticCompleted && !platform.chatBusy)
+const derivedSkillNames = computed(() =>
+  platform.requiredSkills
+    .map(id => platform.availableSkills.find(skill => skill.skill_id === id)?.name)
+    .filter(Boolean) as string[],
+)
 const chatMessages = computed(() => {
   const session = selectedChat.value
   const answers = session?.answers || workspace.chatAnswers
@@ -177,7 +182,7 @@ onMounted(async () => {
 <h2>Проверьте черновик запроса</h2>
 </div>
 </div>
-<p>Вы можете изменить текст, сроки и бюджет. Запрос станет виден специалистам после вашего подтверждения.</p>
+<p>Вы можете поправить формулировки. Сроки, бюджет и технологии ИИ рассчитает и подберёт сам — их не нужно заполнять вручную.</p>
 <div v-if="platform.diagResult" class="content-block">
 <span>РЕЗУЛЬТАТ ДИАГНОСТИКИ</span>
 <p v-if="platform.diagResult.identified_problem">
@@ -194,6 +199,8 @@ onMounted(async () => {
 <strong>Ориентировочный срок:</strong> {{ platform.diagResult.task_draft.estimated_timeline }}</p>
 <p v-if="platform.diagResult.task_draft?.estimated_budget">
 <strong>Ориентировочная стоимость:</strong> {{ platform.diagResult.task_draft.estimated_budget }}</p>
+<p v-if="platform.diagResult.task_draft?.estimate_rationale" class="demo-note">
+<strong>Как посчитано:</strong> {{ platform.diagResult.task_draft.estimate_rationale }}</p>
 <p v-if="Array.isArray(platform.diagResult.risks) && platform.diagResult.risks.length">
 <strong>Риски:</strong> {{ platform.diagResult.risks.join('; ') }}</p>
 <p v-if="platform.diagResult.economic_assessment && Array.isArray(platform.diagResult.economic_assessment.assumptions)" class="demo-note">{{ platform.diagResult.economic_assessment.assumptions.join(' ') }}</p>
@@ -211,7 +218,6 @@ onMounted(async () => {
 <label>Ожидаемый результат <textarea v-model="platform.draft.outcome" required rows="3">
 </textarea>
 </label>
-<div class="field-row">
 <label>Направление <select v-model="platform.draft.category">
 <option>Клиентский сервис</option>
 <option>Продажи</option>
@@ -219,18 +225,13 @@ onMounted(async () => {
 <option>Другое</option>
 </select>
 </label>
-<label>Срок <input v-model="platform.draft.timeline" required />
-</label>
-</div>
-<label>Ориентир бюджета <input v-model="platform.draft.budget" placeholder="Например, 250–400 тыс. ₽" />
-</label>
 <label class="check-line">
 <input v-model="platform.draft.isMicrotask" type="checkbox" /> Микрозадача для начинающего специалиста (ограниченный объём, возможен наставник)</label>
-<label>Обязательные навыки для подбора <select v-model="platform.requiredSkills" multiple required>
-<option v-for="skill in platform.availableSkills" :key="skill.skill_id" :value="skill.skill_id">{{ skill.name }}</option>
-</select>
-</label>
-<small>Навыки сопоставляются с профилями исполнителей каталога.</small>
+<div class="content-block">
+<span>ТЕХНОЛОГИИ (ПОДБЕРЁТ ИИ)</span>
+<p v-if="derivedSkillNames.length">{{ derivedSkillNames.join(', ') }}</p>
+<p v-else class="demo-note">Определятся автоматически при публикации по описанию задачи.</p>
+</div>
 <div class="content-block">
 <span>KPI ДЛЯ БУДУЩЕГО ПИЛОТА</span>
 <div v-for="(kpi, kpiIndex) in platform.kpiRows" :key="kpiIndex" class="field-row">

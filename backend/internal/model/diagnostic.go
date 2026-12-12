@@ -91,5 +91,6 @@ type TaskDraft struct {
 	Limitations            []string `json:"limitations"`
 	EstimatedTimeline      string   `json:"estimated_timeline"`
 	EstimatedBudget        string   `json:"estimated_budget,omitempty"`
+	EstimateRationale      string   `json:"estimate_rationale,omitempty"`
 	RequiredResources      []string `json:"required_resources"`
 }

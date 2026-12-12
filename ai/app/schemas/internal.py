@@ -103,9 +103,10 @@ class InternalTaskDraft(BaseModel):
     limitations: List[str] = Field(default_factory=list)
     estimated_timeline: str = ""
     estimated_budget: str = ""
+    estimate_rationale: str = ""
     required_resources: List[str] = Field(default_factory=list)
 
-    @field_validator("title", "problem_description", "goal", "expected_result", "estimated_timeline", "estimated_budget", mode="before")
+    @field_validator("title", "problem_description", "goal", "expected_result", "estimated_timeline", "estimated_budget", "estimate_rationale", mode="before")
     @classmethod
     def coerce_draft_strings(cls, v):
         return _to_text(v)
