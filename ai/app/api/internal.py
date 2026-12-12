@@ -14,6 +14,8 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException
 
+from app.core.estimation import apply_estimate
+from app.core.estimation.prose import filter_estimates
 from app.core.llm import ask_llm
 from app.core.prompts import INTERNAL_DIALOGUE_PROMPT, INTERNAL_REPORT_PROMPT, MATCH_EXPLAIN_PROMPT
 from app.core.mock import mock_report_result
@@ -238,6 +240,7 @@ def internal_diagnostic_message(request: InternalDiagnosticRequest):
         if (
             not question
             or len(question) > 350
+            or filter_estimates(question) != question
             or _is_repetitive(question, prev_questions)
         ):
             # Модель повторилась, написала простыню или вернула пустоту —
@@ -284,7 +287,12 @@ def internal_diagnostic_complete(request: InternalDiagnosticRequest):
         candidate: InternalDiagnosticResult | None = None
         if payload:
             try:
-                candidate = InternalDiagnosticResult.model_validate(payload)
+                # Ignore even malformed price/payback guesses before schema validation.
+                economic = payload.get("economic_assessment")
+                if isinstance(economic, dict):
+                    economic.pop("implementation_cost", None)
+                    economic.pop("payback_months", None)
+                candidate = InternalDiagnosticResult.model_validate(filter_estimates(payload))
             except Exception as exc:
                 print(f"[Internal report validation error] {exc}")
         if candidate is not None:
@@ -305,6 +313,10 @@ def internal_diagnostic_complete(request: InternalDiagnosticRequest):
         source = "mock"
 
     result.demo = source == "mock"
+    estimate_usage = apply_estimate(request, result)
+    if estimate_usage:
+        # Include the extra call without changing the report's provider or usage kind.
+        usages.insert(0, estimate_usage)
     return InternalDiagnosticCompleteResponse(
         result=result.model_dump(mode="json"),
         task_draft=result.task_draft.model_dump(mode="json"),

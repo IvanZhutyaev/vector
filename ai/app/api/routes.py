@@ -1,5 +1,6 @@
 from fastapi import APIRouter, HTTPException, Request
 import json
+from app.core.estimation.prose import filter_estimates
 from app.core.llm import ask_llm
 from app.core.limiter import limiter
 from app.core.prompts import (
@@ -67,7 +68,7 @@ def chat_with_diagnostic(request: Request, body: DiagnosticChatRequest):
 
     if "ГОТОВ_К_ЗАВЕРШЕНИЮ" in answer:
         return DiagnosticChatResponse(next_question="", is_ready_to_complete=True)
-    return DiagnosticChatResponse(next_question=answer, is_ready_to_complete=False)
+    return DiagnosticChatResponse(next_question=filter_estimates(answer), is_ready_to_complete=False)
 
 
 @router.post("/diagnostics/complete", response_model=DiagnosticResult)
@@ -87,7 +88,11 @@ def complete_diagnostic(request: Request, body: DiagnosticChatRequest):
     clean_json = extract_json(raw_response)
 
     try:
-        return DiagnosticResult.model_validate_json(clean_json)
+        payload = json.loads(clean_json)
+        # В этом контракте нет подтверждённых затрат на внедрение и эксплуатацию.
+        if isinstance(payload.get("economic_estimate"), dict):
+            payload["economic_estimate"]["payback_period"] = "не оценено"
+        return DiagnosticResult.model_validate(filter_estimates(payload))
     except Exception as e:
         print(f"[JSON Error] {type(e).__name__}", flush=True)
         raise HTTPException(status_code=500, detail="AI вернул некорректный JSON")

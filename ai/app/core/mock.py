@@ -73,8 +73,8 @@ def mock_report_result() -> dict:
             "hourly_cost": 1500,
             "automation_percent": 70,
             "monthly_savings": 120000,
-            "implementation_cost": 600000,
-            "payback_months": 5,
+            "implementation_cost": None,
+            "payback_months": None,
             "assumptions": ["Демонстрационная оценка: 2 сотрудника по 3 часа в день на обработку обращений."]
         },
         "task_draft": {
@@ -113,9 +113,6 @@ def mock_report_result() -> dict:
                 },
             ],
             "limitations": ["Демо-режим не подтверждает реальный производственный эффект"],
-            "estimated_timeline": "4-6 недель",
-            "estimated_budget": "400–700 тыс. ₽",
-            "estimate_rationale": "Оценка исходя из типового объёма обращений (десятки в день) и рыночной стоимости пилота ИИ-ассистента; точный расчёт — после уточнения данных.",
             "required_resources": ["Доступ к истории обращений", "Ответственный со стороны заказчика"],
         },
         "demo": True,
