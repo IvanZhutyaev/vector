@@ -45,6 +45,11 @@ export type ApiMatch = {
   matching_details: {
     explanation?: string[]
     limitations?: string[]
+    task_fit?: number | null
+    task_fit_coverage?: number
+    reliability?: number | null
+    reliability_status?: string
+    repeat_collaboration?: boolean
   } | string
   executor: {
     profile_id: string
@@ -53,6 +58,8 @@ export type ApiMatch = {
     experience_years?: number
     hourly_rate?: number
     legal_verification_status?: string
+    level?: string
+    mentor_name?: string
     trust_score?: number
   }
 }
@@ -117,6 +124,9 @@ export type ApiExecutorProfile = {
   availability?: string
   legal_form?: string
   legal_verification_status?: string
+  level?: string
+  mentor_id?: string
+  mentor_name?: string
   verification_status?: string
   confirmed_pilot_count?: number
   trust_score?: number | null
@@ -502,6 +512,23 @@ export const platformApi = {
       method: 'POST',
       body: json({ decision }),
     }),
+  listNotifications: () => apiRequest<ApiNotification[]>('/notifications'),
+  markNotificationRead: (id: string) =>
+    apiRequest(`/notifications/${id}/read`, { method: 'POST' }),
+  markAllNotificationsRead: () =>
+    apiRequest('/notifications/read-all', { method: 'POST' }),
+  adminAIUsage: (days = 30, limit = 50) =>
+    apiRequest<{ stats: { total_calls: number; total_tokens: number; total_latency_ms: number; by_provider: Array<{ provider: string; model?: string; calls: number; tokens: number }>; daily: Array<{ date: string; calls: number; tokens: number }> }; logs: Array<{ id: string; user_id?: string; service_type?: string; provider?: string; model?: string; calls: number; total_tokens: number; latency_ms: number; created_at: string }> }>(`/admin/ai-usage?days=${days}&limit=${limit}`),
+}
+
+export type ApiNotification = {
+  id: string
+  type: string
+  title: string
+  message?: string
+  link?: string
+  is_read: boolean
+  created_at: string
 }
 
 async function getJson<T>(path: string): Promise<T> {

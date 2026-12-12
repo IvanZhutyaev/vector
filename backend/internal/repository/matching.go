@@ -29,6 +29,8 @@ func (r *MatchingRepository) ListCandidates(ctx context.Context, taskID string) 
 	rows, err := r.db.Query(ctx, `
 		SELECT ep.id, ep.user_id, ep.headline, ep.experience_years, ep.specialization,
 		       ep.hourly_rate::float8, ep.availability, ep.legal_form, ep.legal_verification_status,
+		       ep.level, ep.mentor_id,
+		       COALESCE((SELECT m.headline FROM executor_profiles m WHERE m.id = ep.mentor_id), ''),
 		       (SELECT COUNT(*) FROM trust_events te WHERE te.executor_id = ep.id),
 		       COALESCE((
 		           SELECT jsonb_agg(jsonb_build_object(
@@ -70,7 +72,8 @@ func (r *MatchingRepository) ListCandidates(ctx context.Context, taskID string) 
 		if err := rows.Scan(
 			&candidate.ProfileID, &candidate.UserID, &candidate.Headline, &candidate.ExperienceYears,
 			&candidate.Specialization, &candidate.HourlyRate, &candidate.Availability, &candidate.LegalForm,
-			&candidate.LegalVerificationStatus, &candidate.ConfirmedPilotCount, &skillsJSON, &projectsJSON,
+			&candidate.LegalVerificationStatus, &candidate.Level, &candidate.MentorID, &candidate.MentorName,
+			&candidate.ConfirmedPilotCount, &skillsJSON, &projectsJSON,
 		); err != nil {
 			return nil, err
 		}
@@ -363,4 +366,34 @@ func scanMatches(rows pgx.Rows) ([]*model.Match, error) {
 		matches = append(matches, &match)
 	}
 	return matches, rows.Err()
+}
+
+func (r *MatchingRepository) AcceptedPilotExecutorIDs(ctx context.Context, customerID string) (map[string]bool, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT DISTINCT executor_id::text
+		FROM pilots
+		WHERE customer_id = $1 AND status = 'ACCEPTED'
+	`, customerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	result := make(map[string]bool)
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		result[id] = true
+	}
+	return result, rows.Err()
+}
+
+func (r *MatchingRepository) MatchContext(ctx context.Context, matchID string) (taskID, taskTitle, customerID string, err error) {
+	err = r.db.QueryRow(ctx, `
+		SELECT m.task_id, t.title, t.customer_id::text
+		FROM matches m JOIN tasks t ON t.id = m.task_id
+		WHERE m.id = $1
+	`, matchID).Scan(&taskID, &taskTitle, &customerID)
+	return
 }

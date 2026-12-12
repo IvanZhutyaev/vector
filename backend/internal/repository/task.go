@@ -36,14 +36,14 @@ func (r *TaskRepository) Create(ctx context.Context, task *model.Task) error {
 		INSERT INTO tasks (
 			customer_id, company_id, title, description, category, industry,
 			required_skills, technologies, required_legal_forms, budget_min, budget_max, currency,
-			deadline, complexity, kpi_data, status
+			deadline, complexity, kpi_data, is_microtask, status
 		)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::jsonb, $16)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::jsonb, $16, $17)
 		RETURNING id, created_at, updated_at
 	`,
 		task.CustomerID, task.CompanyID, task.Title, task.Description, task.Category, task.Industry,
 		task.RequiredSkills, task.Technologies, task.RequiredLegalForms, task.BudgetMin, task.BudgetMax, task.Currency,
-		task.Deadline, task.Complexity, []byte(kpiData), task.Status,
+		task.Deadline, task.Complexity, []byte(kpiData), task.IsMicrotask, task.Status,
 	).Scan(&task.ID, &task.CreatedAt, &task.UpdatedAt)
 }
 
@@ -54,7 +54,7 @@ func (r *TaskRepository) GetByID(ctx context.Context, id string) (*model.Task, e
 	task, err := scanTask(r.db.QueryRow(ctx, `
 		SELECT id, customer_id, company_id, COALESCE(assigned_executor_id::text, ''), title, description, category, industry,
 		       required_skills, technologies, required_legal_forms, budget_min, budget_max, currency,
-		       deadline, complexity, kpi_data, status, created_at, updated_at
+		       deadline, complexity, kpi_data, is_microtask, status, created_at, updated_at
 		FROM tasks
 		WHERE id = $1
 	`, id))
@@ -86,7 +86,7 @@ func (r *TaskRepository) ListVisible(ctx context.Context, userID string, filter 
 	rows, err := r.db.Query(ctx, `
 		SELECT id, customer_id, company_id, COALESCE(assigned_executor_id::text, ''), title, description, category, industry,
 		       required_skills, technologies, required_legal_forms, budget_min, budget_max, currency,
-		       deadline, complexity, kpi_data, status, created_at, updated_at
+		       deadline, complexity, kpi_data, is_microtask, status, created_at, updated_at
 		FROM tasks
 		WHERE (customer_id = $1 OR status = 'PUBLISHED'
 		       OR assigned_executor_id IN (SELECT id FROM executor_profiles WHERE user_id = $1))
@@ -202,7 +202,7 @@ func scanTask(row taskScanner) (*model.Task, error) {
 	err := row.Scan(
 		&task.ID, &task.CustomerID, &task.CompanyID, &assignedExecutorID, &task.Title, &task.Description, &task.Category, &task.Industry,
 		&task.RequiredSkills, &task.Technologies, &task.RequiredLegalForms, &task.BudgetMin, &task.BudgetMax, &task.Currency,
-		&task.Deadline, &task.Complexity, &kpiData, &task.Status, &task.CreatedAt, &task.UpdatedAt,
+		&task.Deadline, &task.Complexity, &kpiData, &task.IsMicrotask, &task.Status, &task.CreatedAt, &task.UpdatedAt,
 	)
 	if err != nil {
 		return nil, err

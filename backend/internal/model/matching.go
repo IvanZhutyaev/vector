@@ -16,6 +16,9 @@ type MatchCandidate struct {
 	LegalForm               string                  `json:"legal_form,omitempty"`
 	LegalVerificationStatus string                  `json:"legal_verification_status"`
 	ConfirmedPilotCount     int                     `json:"confirmed_pilot_count"`
+	Level                   string                  `json:"level,omitempty"`
+	MentorID                *string                 `json:"mentor_id,omitempty"`
+	MentorName              string                  `json:"mentor_name,omitempty"`
 	TrustScore              *float64                `json:"trust_score,omitempty"`
 	TrustRating             *TrustScore             `json:"trust_rating,omitempty"`
 	Skills                  []ExecutorSkillEvidence `json:"-"`
@@ -42,10 +45,15 @@ type MatchCriterion struct {
 }
 
 type MatchDetails struct {
-	Criteria     map[string]MatchCriterion `json:"criteria"`
-	Explanation  []string                  `json:"explanation"`
-	Limitations  []string                  `json:"limitations"`
-	ScoringModel string                    `json:"scoring_model"`
+	Criteria            map[string]MatchCriterion `json:"criteria"`
+	Explanation         []string                  `json:"explanation"`
+	Limitations         []string                  `json:"limitations"`
+	ScoringModel        string                    `json:"scoring_model"`
+	TaskFit             *float64                  `json:"task_fit,omitempty"`
+	TaskFitCoverage     float64                   `json:"task_fit_coverage,omitempty"`
+	Reliability         *float64                  `json:"reliability,omitempty"`
+	ReliabilityStatus   string                    `json:"reliability_status,omitempty"`
+	RepeatCollaboration bool                      `json:"repeat_collaboration,omitempty"`
 }
 
 type Match struct {

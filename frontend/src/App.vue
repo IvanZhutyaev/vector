@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, RouterView, useRoute } from 'vue-router'
 import AppIcon from './components/AppIcon.vue'
 import { workspace } from './services/workspace'
+import { platformApi, type ApiNotification } from './services/api'
 const route = useRoute()
 const mobileOpen = ref(false)
 const isRegistration = computed(() => route.path === '/register')
@@ -13,11 +14,28 @@ const nav = computed(() => {
   const base = workspace.profile.role === 'developer' ? developerNav : customerNav
   return workspace.backendRole === 'admin' ? [...base, ...adminNav] : base
 })
-const title = computed(() => ({ dashboard: 'Обзор', requests: 'Мои запросы', proposals: 'Предложения', specialists: 'Специалисты', opportunities: 'Возможности', 'my-proposals': 'Мои предложения', saved: 'Сохранённое', profile: 'Профиль', 'new-request': 'Новый запрос', request: 'Запрос', opportunity: 'Возможность', compare: 'Сравнение предложений', specialist: 'Профиль специалиста', diagnostics: 'Диагностика', admin: 'Администрирование' } as Record<string,string>)[String(route.params.page)] || 'Рабочее пространство')
+const notifications = ref<ApiNotification[]>([])
+const notifOpen = ref(false)
+const unreadCount = computed(() => notifications.value.filter(n => !n.is_read).length)
+async function loadNotifications() {
+  try { notifications.value = await platformApi.listNotifications() } catch { /* ignore */ }
+}
+async function openNotification(n: ApiNotification) {
+  if (!n.is_read) {
+    try { await platformApi.markNotificationRead(n.id); n.is_read = true } catch { /* ignore */ }
+  }
+  notifOpen.value = false
+  if (n.link) window.location.href = n.link
+}
+async function markAllRead() {
+  try { await platformApi.markAllNotificationsRead(); notifications.value.forEach(n => { n.is_read = true }) } catch { /* ignore */ }
+}
+onMounted(() => { window.addEventListener('resize', closeWideMenu); void loadNotifications(); notifTimer = window.setInterval(loadNotifications, 30000) }) ({ dashboard: 'Обзор', requests: 'Мои запросы', proposals: 'Предложения', specialists: 'Специалисты', opportunities: 'Возможности', 'my-proposals': 'Мои предложения', saved: 'Сохранённое', profile: 'Профиль', 'new-request': 'Новый запрос', request: 'Запрос', opportunity: 'Возможность', compare: 'Сравнение предложений', specialist: 'Профиль специалиста', diagnostics: 'Диагностика', admin: 'Администрирование' } as Record<string,string>)[String(route.params.page)] || 'Рабочее пространство')
 watch(() => route.fullPath, () => { mobileOpen.value = false })
 function closeWideMenu() { if (window.innerWidth > 900) mobileOpen.value = false }
 onMounted(() => window.addEventListener('resize', closeWideMenu))
-onUnmounted(() => window.removeEventListener('resize', closeWideMenu))
+let notifTimer: number | undefined
+onUnmounted(() => { window.removeEventListener('resize', closeWideMenu); if (notifTimer) window.clearInterval(notifTimer) })
 </script>
 <template>
   <div v-if="isRegistration" class="registration-shell"><RouterView /></div>
@@ -29,7 +47,7 @@ onUnmounted(() => window.removeEventListener('resize', closeWideMenu))
       <div class="sidebar-bottom"><RouterLink to="/profile" class="account-card"><span class="account-avatar">{{ (workspace.profile.role === 'customer' ? workspace.profile.company : workspace.profile.name).slice(0, 1).toUpperCase() }}</span><span class="account-copy"><strong>{{ workspace.profile.role === 'customer' ? workspace.profile.company : workspace.profile.name }}</strong><small>Профиль</small></span><AppIcon name="arrow" :size="16" /></RouterLink></div>
     </aside>
     <button v-if="mobileOpen" class="scrim" type="button" aria-label="Закрыть меню" @click="mobileOpen = false"></button>
-    <div class="main-frame"><header class="topbar"><div class="topbar-start"><button class="mobile-menu icon-button" type="button" :aria-expanded="mobileOpen" aria-label="Открыть меню" @click="mobileOpen = true"><AppIcon name="menu" /></button><div class="topbar-breadcrumb"><span>{{ workspace.profile.role === 'customer' ? 'Бизнес' : 'Разработчик' }}</span><span class="crumb-sep">/</span><strong>{{ title }}</strong></div></div><div class="topbar-end"><RouterLink to="/profile" class="topbar-avatar" aria-label="Открыть профиль">{{ (workspace.profile.role === 'customer' ? workspace.profile.company : workspace.profile.name).slice(0, 1).toUpperCase() }}</RouterLink></div></header><main><RouterView /></main></div>
+    <div class="main-frame"><header class="topbar"><div class="topbar-start"><button class="mobile-menu icon-button" type="button" :aria-expanded="mobileOpen" aria-label="Открыть меню" @click="mobileOpen = true"><AppIcon name="menu" /></button><div class="topbar-breadcrumb"><span>{{ workspace.profile.role === 'customer' ? 'Бизнес' : 'Разработчик' }}</span><span class="crumb-sep">/</span><strong>{{ title }}</strong></div></div><div class="topbar-end"><div class="notif-wrap"><button class="icon-button notif-bell" type="button" aria-label="Уведомления" @click="notifOpen = !notifOpen"><AppIcon name="bell" :size="19" /><span v-if="unreadCount" class="notif-badge">{{ unreadCount }}</span></button><div v-if="notifOpen" class="notif-panel surface"><div class="notif-head"><strong>Уведомления</strong><button v-if="unreadCount" class="button quiet" type="button" @click="markAllRead">Прочитать все</button></div><div v-if="!notifications.length" class="empty-block"><p>Пока пусто</p></div><button v-for="n in notifications" :key="n.id" class="notif-item" :class="{ unread: !n.is_read }" type="button" @click="openNotification(n)"><strong>{{ n.title }}</strong><p v-if="n.message">{{ n.message }}</p><small>{{ new Date(n.created_at).toLocaleString('ru-RU') }}</small></button></div></div><RouterLink to="/profile" class="topbar-avatar" aria-label="Открыть профиль">{{ (workspace.profile.role === 'customer' ? workspace.profile.company : workspace.profile.name).slice(0, 1).toUpperCase() }}</RouterLink></div></header><main><RouterView /></main></div>
     <div v-if="workspace.toast" class="toast" role="status"><AppIcon name="check" :size="18" />{{ workspace.toast }}</div>
   </div>
 </template>

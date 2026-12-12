@@ -51,9 +51,10 @@ func TestScoreCandidateExposesEvidenceGapsInsteadOfUsingUnverifiedProjects(t *te
 		}},
 	}
 
-	score, coverage, details := scoreCandidate(task, candidate)
-	if score != 50 || coverage != 60 {
-		t.Fatalf("score/coverage = %.2f/%.2f, want 50/60", score, coverage)
+	score, coverage, details := scoreCandidate(task, candidate, false)
+	// TaskFit = (30+20+0)/60*100 = 83.33; reliability = 50 neutral; score = 0.7*83.33+0.3*50 = 73.33
+	if score != 73.33 || coverage != 60 {
+		t.Fatalf("score/coverage = %.2f/%.2f, want 73.33/60", score, coverage)
 	}
 	if details.Criteria["industry_experience"].Score != nil {
 		t.Fatal("unverified project was counted as verified industry experience")
@@ -72,9 +73,9 @@ func TestScoreCandidateExposesEvidenceGapsInsteadOfUsingUnverifiedProjects(t *te
 func TestConfirmedPilotCountDoesNotAffectMatchingScore(t *testing.T) {
 	task := &model.Task{RequiredSkills: []string{"Python"}}
 	candidate := model.MatchCandidate{Skills: []model.ExecutorSkillEvidence{{Name: "Python"}}}
-	scoreWithoutHistory, coverageWithoutHistory, _ := scoreCandidate(task, candidate)
+	scoreWithoutHistory, coverageWithoutHistory, _ := scoreCandidate(task, candidate, false)
 	candidate.ConfirmedPilotCount = 5
-	scoreWithHistory, coverageWithHistory, _ := scoreCandidate(task, candidate)
+	scoreWithHistory, coverageWithHistory, _ := scoreCandidate(task, candidate, false)
 	if scoreWithHistory != scoreWithoutHistory || coverageWithHistory != coverageWithoutHistory {
 		t.Fatalf("confirmed-pilot count changed match score/coverage: %.2f/%.2f -> %.2f/%.2f",
 			scoreWithoutHistory, coverageWithoutHistory, scoreWithHistory, coverageWithHistory)
@@ -86,15 +87,18 @@ func TestTrustScoreAffectsMatchingOnlyWhenAvailable(t *testing.T) {
 	candidate := model.MatchCandidate{
 		Skills: []model.ExecutorSkillEvidence{{Name: "Go"}},
 	}
-	withoutTrust, withoutTrustCoverage, _ := scoreCandidate(task, candidate)
+	withoutTrust, withoutTrustCoverage, _ := scoreCandidate(task, candidate, false)
 	trustValue := 100.0
 	candidate.TrustRating = &model.TrustScore{
 		Score: &trustValue, Status: trustStatusPreliminary, DataCoverage: 55,
 	}
-	withTrust, withTrustCoverage, details := scoreCandidate(task, candidate)
-	if withTrust <= withoutTrust || withTrustCoverage != withoutTrustCoverage+5 {
+	withTrust, withTrustCoverage, details := scoreCandidate(task, candidate, false)
+	if withTrust <= withoutTrust || withTrustCoverage != withoutTrustCoverage {
 		t.Fatalf("available Trust Score did not affect matching: %.2f/%.2f -> %.2f/%.2f",
 			withoutTrust, withoutTrustCoverage, withTrust, withTrustCoverage)
+	}
+	if details.Reliability == nil || *details.Reliability != 100 {
+		t.Fatalf("reliability = %v, want 100 from Trust Score", details.Reliability)
 	}
 	if details.Criteria["trust_history"].Score == nil {
 		t.Fatal("available Trust Score was omitted from the matching details")
@@ -110,7 +114,7 @@ func TestRankCandidatesReturnsDeterministicTopThree(t *testing.T) {
 		{ProfileID: "c", Skills: []model.ExecutorSkillEvidence{{Name: "Go"}}},
 	}
 
-	ranked := rankCandidates(task, candidates)
+	ranked := rankCandidates(task, candidates, nil)
 	if len(ranked) != 3 {
 		t.Fatalf("got %d candidates, want top 3", len(ranked))
 	}
@@ -129,5 +133,18 @@ func TestCandidateEligibilityExcludesKnownUnavailableExecutor(t *testing.T) {
 	}
 	if candidateEligible(task, candidate) {
 		t.Fatal("known unavailable executor was eligible")
+	}
+}
+
+func TestRepeatCollaborationRaisesReliability(t *testing.T) {
+	task := &model.Task{RequiredSkills: []string{"Go"}}
+	candidate := model.MatchCandidate{Skills: []model.ExecutorSkillEvidence{{Name: "Go"}}}
+	base, _, _ := scoreCandidate(task, candidate, false)
+	withRepeat, _, details := scoreCandidate(task, candidate, true)
+	if withRepeat <= base {
+		t.Fatalf("repeat collaboration did not raise match score: %.2f -> %.2f", base, withRepeat)
+	}
+	if !details.RepeatCollaboration || details.Reliability == nil || *details.Reliability != 65 {
+		t.Fatalf("repeat collaboration details wrong: %+v", details)
 	}
 }

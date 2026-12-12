@@ -68,6 +68,7 @@ class InternalDiagnosticMessageResponse(BaseModel):
     ready: bool = False
     source: str = "demo"
     demo: bool = True
+    usage: Optional[dict] = None
 
 
 class InternalKPI(BaseModel):
@@ -185,3 +186,4 @@ class InternalDiagnosticCompleteResponse(BaseModel):
     task_draft: dict
     source: str = "demo"
     demo: bool = True
+    usage: Optional[dict] = None

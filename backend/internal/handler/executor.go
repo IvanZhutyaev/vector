@@ -27,6 +27,8 @@ type createExecutorProfileRequest struct {
 	HourlyRate      *float64 `json:"hourly_rate,omitempty"`
 	Availability    string   `json:"availability"`
 	LegalForm       string   `json:"legal_form"`
+	Level           string   `json:"level"`
+	MentorID        *string  `json:"mentor_id"`
 }
 
 type updateExecutorProfileRequest struct {
@@ -37,6 +39,8 @@ type updateExecutorProfileRequest struct {
 	HourlyRate      *float64 `json:"hourly_rate,omitempty"`
 	Availability    string   `json:"availability,omitempty"`
 	LegalForm       *string  `json:"legal_form,omitempty"`
+	Level           *string  `json:"level,omitempty"`
+	MentorID        *string  `json:"mentor_id,omitempty"`
 }
 
 func (h *ExecutorHandler) Create(w http.ResponseWriter, r *http.Request) {
@@ -60,6 +64,11 @@ func (h *ExecutorHandler) Create(w http.ResponseWriter, r *http.Request) {
 		VerificationStatus:      "unverified",
 		StoredTrustScore:        0,
 		LegalVerificationStatus: "unverified",
+		Level:                   req.Level,
+		MentorID:                req.MentorID,
+	}
+	if p.Level != "junior" {
+		p.Level = "specialist"
 	}
 	if err := h.executorService.Create(r.Context(), p); err != nil {
 		if errors.Is(err, service.ErrExecutorAlreadyExists) {
@@ -157,6 +166,18 @@ func (h *ExecutorHandler) Update(w http.ResponseWriter, r *http.Request) {
 		TrustRating:             existing.TrustRating,
 		VerificationStatus:      existing.VerificationStatus,
 		LegalVerificationStatus: existing.LegalVerificationStatus,
+		Level:                   existing.Level,
+		MentorID:                existing.MentorID,
+	}
+	if req.Level != nil {
+		p.Level = *req.Level
+	}
+	if req.MentorID != nil {
+		if *req.MentorID == "" {
+			p.MentorID = nil
+		} else {
+			p.MentorID = req.MentorID
+		}
 	}
 	if err := h.executorService.Update(r.Context(), id, p); err != nil {
 		if errors.Is(err, service.ErrExecutorInvalid) {

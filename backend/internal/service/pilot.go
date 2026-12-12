@@ -23,10 +23,11 @@ var (
 const maxSimulatedPilotAmount = 9999999999.99
 
 type PilotService struct {
-	pilots    *repository.PilotRepository
-	tasks     *repository.TaskRepository
-	users     *repository.UserRepository
-	executors *repository.ExecutorRepository
+	pilots        *repository.PilotRepository
+	tasks         *repository.TaskRepository
+	users         *repository.UserRepository
+	executors     *repository.ExecutorRepository
+	notifications *NotificationService
 }
 
 func NewPilotService(
@@ -34,8 +35,9 @@ func NewPilotService(
 	tasks *repository.TaskRepository,
 	users *repository.UserRepository,
 	executors *repository.ExecutorRepository,
+	notifications *NotificationService,
 ) *PilotService {
-	return &PilotService{pilots: pilots, tasks: tasks, users: users, executors: executors}
+	return &PilotService{pilots: pilots, tasks: tasks, users: users, executors: executors, notifications: notifications}
 }
 
 func (s *PilotService) Start(ctx context.Context, userID, taskID string, input model.CreatePilotInput) (*model.Pilot, error) {
@@ -58,7 +60,17 @@ func (s *PilotService) Start(ctx context.Context, userID, taskID string, input m
 	if err := validateAgreedPilotAmount(input.AgreedAmount, task); err != nil {
 		return nil, err
 	}
-	return s.pilots.Create(ctx, userID, taskID, input)
+	pilot, err := s.pilots.Create(ctx, userID, taskID, input)
+	if err != nil {
+		return nil, err
+	}
+	if profile, err := s.executors.GetByID(ctx, pilot.ExecutorID); err == nil {
+		s.notifications.NotifyBestEffort(ctx, profile.UserID, "pilot",
+			"Запущен пилотный проект",
+			fmt.Sprintf("По задаче «%s» создан пилот на %.0f %s — проверьте условия и NDA.", task.Title, input.AgreedAmount, pilot.Currency),
+			"/opportunity/"+taskID)
+	}
+	return pilot, nil
 }
 
 func validateAgreedPilotAmount(amount float64, task *model.Task) error {
@@ -116,6 +128,12 @@ func (s *PilotService) Submit(ctx context.Context, userID, pilotID string, input
 	if err := s.pilots.Submit(ctx, userID, pilotID, results); err != nil {
 		return nil, err
 	}
+	if task, err := s.tasks.GetByID(ctx, pilot.TaskID); err == nil {
+		s.notifications.NotifyBestEffort(ctx, task.CustomerID, "pilot",
+			"Результаты пилота переданы на проверку",
+			fmt.Sprintf("Исполнитель отправил фактические значения KPI по задаче «%s».", task.Title),
+			"/request/"+pilot.TaskID)
+	}
 	return s.pilots.GetByID(ctx, userID, pilotID)
 }
 
@@ -155,7 +173,19 @@ func (s *PilotService) Decide(ctx context.Context, userID, pilotID string, input
 	if err := s.pilots.Decide(ctx, userID, pilotID, input.Decision, input.Note, input.DeadlineExceptionReason, input.NDAAccepted); err != nil {
 		return nil, err
 	}
-	return s.pilots.GetByID(ctx, userID, pilotID)
+	updated, err := s.pilots.GetByID(ctx, userID, pilotID)
+	if err == nil {
+		if profile, perr := s.executors.GetByID(ctx, updated.ExecutorID); perr == nil {
+			verb := map[string]string{"accept": "принял", "revise": "вернул на доработку", "cancel": "отменил"}[input.Decision]
+			if task, terr := s.tasks.GetByID(ctx, updated.TaskID); terr == nil {
+				s.notifications.NotifyBestEffort(ctx, profile.UserID, "pilot",
+					"Решение по пилоту",
+					fmt.Sprintf("Заказчик %s результат пилота по задаче «%s».", verb, task.Title),
+					"/opportunity/"+updated.TaskID)
+			}
+		}
+	}
+	return updated, nil
 }
 
 func (s *PilotService) ensureRole(ctx context.Context, userID, role string) error {

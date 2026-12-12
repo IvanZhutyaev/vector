@@ -36,6 +36,7 @@ type Task struct {
 	Deadline           *time.Time      `json:"deadline,omitempty" db:"deadline"`
 	Complexity         string          `json:"complexity,omitempty" db:"complexity"`
 	KPIData            json.RawMessage `json:"kpi_data" db:"kpi_data"`
+	IsMicrotask        bool            `json:"is_microtask" db:"is_microtask"`
 	Status             TaskStatus      `json:"status" db:"status"`
 	CreatedAt          time.Time       `json:"created_at" db:"created_at"`
 	UpdatedAt          time.Time       `json:"updated_at" db:"updated_at"`
@@ -53,6 +54,7 @@ type TaskCreateInput struct {
 	BudgetMin          *float64        `json:"budget_min"`
 	BudgetMax          *float64        `json:"budget_max"`
 	Currency           string          `json:"currency"`
+	IsMicrotask        bool            `json:"is_microtask"`
 	Deadline           *time.Time      `json:"deadline"`
 	Complexity         string          `json:"complexity"`
 	KPIData            json.RawMessage `json:"kpi_data"`

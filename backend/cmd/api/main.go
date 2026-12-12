@@ -56,6 +56,8 @@ func main() {
 	trustRepo := repository.NewTrustRepository(databasePool)
 	adminRepo := repository.NewAdminRepository(databasePool)
 	reviewRepo := repository.NewReviewRepository(databasePool)
+	aiUsageRepo := repository.NewAIUsageRepository(databasePool)
+	notificationRepo := repository.NewNotificationRepository(databasePool)
 	diagnosticRepo := repository.NewDiagnosticRepository(databasePool)
 	taskRepo := repository.NewTaskRepository(databasePool)
 
@@ -70,12 +72,13 @@ func main() {
 	trustService := service.NewTrustService(userRepo, executorRepo, trustRepo)
 	executorService := service.NewExecutorService(executorRepo, trustService)
 	executorEvidenceService := service.NewExecutorEvidenceService(executorEvidenceRepo, executorRepo, userRepo)
-	diagnosticService := service.NewDiagnosticService(diagnosticRepo, companyRepo, client)
+	diagnosticService := service.NewDiagnosticService(diagnosticRepo, companyRepo, client, aiUsageRepo)
 	taskService := service.NewTaskService(taskRepo, companyRepo, userRepo)
-	matchingService := service.NewMatchingService(taskRepo, matchingRepo, executorEvidenceRepo, userRepo, executorRepo, trustService)
-	pilotService := service.NewPilotService(pilotRepo, taskRepo, userRepo, executorRepo)
-	adminService := service.NewAdminService(userRepo, adminRepo)
-	reviewService := service.NewReviewService(reviewRepo, executorRepo)
+	notificationService := service.NewNotificationService(notificationRepo)
+	matchingService := service.NewMatchingService(taskRepo, matchingRepo, executorEvidenceRepo, userRepo, executorRepo, trustService, notificationService)
+	pilotService := service.NewPilotService(pilotRepo, taskRepo, userRepo, executorRepo, notificationService)
+	adminService := service.NewAdminService(userRepo, adminRepo, aiUsageRepo)
+	reviewService := service.NewReviewService(reviewRepo, executorRepo, notificationService)
 
 	// Хендлеры
 	authHandler := handler.NewAuthHandler(authService)
@@ -90,6 +93,7 @@ func main() {
 	adminHandler := handler.NewAdminHandler(adminService)
 	usersHandler := handler.NewUsersHandler(userRepo)
 	reviewHandler := handler.NewReviewHandler(reviewService)
+	notificationHandler := handler.NewNotificationHandler(notificationService)
 
 	// Middleware
 	jwtAuth := middleware.Auth([]byte(jwtSecret))
@@ -177,6 +181,10 @@ func main() {
 
 	// Администрирование
 	mux.Handle("GET /api/v1/admin/stats", authMiddleware(http.HandlerFunc(adminHandler.Stats)))
+	mux.Handle("GET /api/v1/admin/ai-usage", authMiddleware(http.HandlerFunc(adminHandler.AIUsage)))
+	mux.Handle("GET /api/v1/notifications", authMiddleware(http.HandlerFunc(notificationHandler.List)))
+	mux.Handle("POST /api/v1/notifications/{id}/read", authMiddleware(http.HandlerFunc(notificationHandler.MarkRead)))
+	mux.Handle("POST /api/v1/notifications/read-all", authMiddleware(http.HandlerFunc(notificationHandler.MarkAllRead)))
 	mux.Handle("GET /api/v1/admin/users", authMiddleware(http.HandlerFunc(adminHandler.ListUsers)))
 	mux.Handle("GET /api/v1/admin/tasks", authMiddleware(http.HandlerFunc(adminHandler.ListTasks)))
 	mux.Handle("GET /api/v1/admin/pilots", authMiddleware(http.HandlerFunc(adminHandler.ListPilots)))

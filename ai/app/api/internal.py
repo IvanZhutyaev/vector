@@ -95,6 +95,27 @@ def _company_text(company) -> str:
     return json.dumps(company, ensure_ascii=False)
 
 
+def _merge_usage(entries: list) -> dict | None:
+    """Сводит usage нескольких LLM-вызовов (ретраи complete) в одну запись."""
+    entries = [e for e in entries if e]
+    if not entries:
+        return None
+    prompt_tokens = sum(e.get("prompt_tokens") or 0 for e in entries)
+    completion_tokens = sum(e.get("completion_tokens") or 0 for e in entries)
+    has_tokens = any(e.get("prompt_tokens") is not None or e.get("completion_tokens") is not None
+                     for e in entries)
+    return {
+        "source": entries[-1].get("source"),
+        "model": entries[-1].get("model"),
+        "kind": entries[-1].get("kind"),
+        "calls": len(entries),
+        "latency_ms": round(sum(e.get("latency_ms") or 0 for e in entries), 1),
+        "prompt_tokens": prompt_tokens if has_tokens else None,
+        "completion_tokens": completion_tokens if has_tokens else None,
+        "total_tokens": (prompt_tokens + completion_tokens) if has_tokens else None,
+    }
+
+
 @internal_router.post("/internal/diagnostics/messages", response_model=InternalDiagnosticMessageResponse)
 def internal_diagnostic_message(request: InternalDiagnosticRequest):
     history = _history_text(request.messages)
@@ -105,7 +126,7 @@ def internal_diagnostic_message(request: InternalDiagnosticRequest):
         company=_company_text(request.company),
         history=history or "(диалог только начинается)",
     )
-    raw, source = ask_llm(prompt, "dialogue")
+    raw, source, usage = ask_llm(prompt, "dialogue")
     payload = _extract_json(raw) or {}
 
     question = payload.get("question") or payload.get("next_question") or ""
@@ -124,6 +145,7 @@ def internal_diagnostic_message(request: InternalDiagnosticRequest):
         ready=ready,
         source=source,
         demo=source == "mock",
+        usage=_merge_usage([usage]),
     )
 
 
@@ -136,10 +158,12 @@ def internal_diagnostic_complete(request: InternalDiagnosticRequest):
     )
     result: InternalDiagnosticResult | None = None
     source = "mock"
+    usages: list = []
     # До двух попыток: GigaChat иногда возвращает пустые массивы/поля,
     # которые backend отклоняет с 422 — повторный запрос часто чинит это.
     for attempt in range(3):
-        raw, attempt_source = ask_llm(prompt, "report")
+        raw, attempt_source, attempt_usage = ask_llm(prompt, "report")
+        usages.append(attempt_usage)
         if attempt_source == "mock":
             break
         payload = _extract_json(raw)
@@ -172,4 +196,5 @@ def internal_diagnostic_complete(request: InternalDiagnosticRequest):
         task_draft=result.task_draft.model_dump(mode="json"),
         source=source,
         demo=result.demo,
+        usage=_merge_usage(usages),
     )

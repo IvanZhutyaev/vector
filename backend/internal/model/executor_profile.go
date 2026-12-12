@@ -18,6 +18,9 @@ type ExecutorProfile struct {
 	VerificationStatus      string      `json:"verification_status,omitempty" db:"verification_status"`
 	LegalForm               string      `json:"legal_form,omitempty" db:"legal_form"`
 	LegalVerificationStatus string      `json:"legal_verification_status" db:"legal_verification_status"`
+	Level                   string      `json:"level" db:"level"`
+	MentorID                *string     `json:"mentor_id,omitempty" db:"mentor_id"`
+	MentorName              string      `json:"mentor_name,omitempty" db:"-"`
 	CreatedAt               time.Time   `json:"created_at" db:"created_at"`
 	UpdatedAt               time.Time   `json:"updated_at" db:"updated_at"`
 }

@@ -40,6 +40,8 @@ type Pilot struct {
 	DeadlineExceptionReason string          `json:"deadline_exception_reason,omitempty"`
 	NDAAccepted             bool            `json:"nda_accepted"`
 	NDARequired             bool            `json:"nda_required"`
+	IsMicrotask            bool            `json:"is_microtask"`
+	MentorID               *string         `json:"mentor_id,omitempty"`
 	SimulatedEscrow         SimulatedEscrow `json:"simulated_escrow"`
 }
 

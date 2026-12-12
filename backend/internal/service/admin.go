@@ -12,12 +12,13 @@ import (
 var ErrAdminForbidden = repository.ErrAdminForbidden
 
 type AdminService struct {
-	users *repository.UserRepository
-	admin *repository.AdminRepository
+	users   *repository.UserRepository
+	admin   *repository.AdminRepository
+	aiUsage *repository.AIUsageRepository
 }
 
-func NewAdminService(users *repository.UserRepository, admin *repository.AdminRepository) *AdminService {
-	return &AdminService{users: users, admin: admin}
+func NewAdminService(users *repository.UserRepository, admin *repository.AdminRepository, aiUsage *repository.AIUsageRepository) *AdminService {
+	return &AdminService{users: users, admin: admin, aiUsage: aiUsage}
 }
 
 func (s *AdminService) requireAdmin(ctx context.Context, userID string) error {
@@ -57,6 +58,21 @@ func (s *AdminService) Stats(ctx context.Context, userID string) (*model.AdminSt
 		return nil, err
 	}
 	return s.admin.Stats(ctx)
+}
+
+func (s *AdminService) AIUsage(ctx context.Context, userID string, days, limit int) (map[string]any, error) {
+	if err := s.requireAdmin(ctx, userID); err != nil {
+		return nil, err
+	}
+	stats, err := s.aiUsage.Stats(ctx, days)
+	if err != nil {
+		return nil, err
+	}
+	logs, err := s.aiUsage.ListRecent(ctx, limit)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"stats": stats, "logs": logs}, nil
 }
 
 func (s *AdminService) Moderate(ctx context.Context, userID, targetID, action string) error {

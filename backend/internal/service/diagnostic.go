@@ -26,10 +26,47 @@ type DiagnosticService struct {
 	repo      *repository.DiagnosticRepository
 	companies *repository.CompanyRepository
 	ai        *aiclient.Client
+	aiUsage   *repository.AIUsageRepository
 }
 
-func NewDiagnosticService(repo *repository.DiagnosticRepository, companies *repository.CompanyRepository, ai *aiclient.Client) *DiagnosticService {
-	return &DiagnosticService{repo: repo, companies: companies, ai: ai}
+func NewDiagnosticService(repo *repository.DiagnosticRepository, companies *repository.CompanyRepository, ai *aiclient.Client, aiUsage *repository.AIUsageRepository) *DiagnosticService {
+	return &DiagnosticService{repo: repo, companies: companies, ai: ai, aiUsage: aiUsage}
+}
+
+func (s *DiagnosticService) recordAIUsage(ctx context.Context, userID, serviceType, source string, usage *aiclient.AIUsage, demo bool) {
+	if s.aiUsage == nil {
+		return
+	}
+	provider := source
+	if provider == "" && usage != nil {
+		provider = usage.Source
+	}
+	if provider == "" {
+		provider = "unknown"
+	}
+	entry := &model.AIUsageLog{
+		UserID:      &userID,
+		ServiceType: serviceType,
+		Provider:    provider,
+		Calls:       1,
+		Status:      "ok",
+	}
+	if demo || provider == "mock" || provider == "demo" {
+		entry.Status = "demo"
+	}
+	if usage != nil {
+		entry.Calls = usage.Calls
+		if usage.Calls <= 0 {
+			entry.Calls = 1
+		}
+		entry.Model = usage.Model
+		entry.InputTokens = usage.PromptTokens
+		entry.OutputTokens = usage.CompletionTokens
+		entry.TotalTokens = usage.TotalTokens
+		latency := int(usage.LatencyMs + 0.5)
+		entry.LatencyMs = &latency
+	}
+	_ = s.aiUsage.Insert(ctx, entry)
 }
 
 func (s *DiagnosticService) Start(ctx context.Context, userID string, companyID *string, contextData map[string]any) (*model.Diagnostic, error) {
@@ -140,6 +177,7 @@ func (s *DiagnosticService) AddMessage(ctx context.Context, userID, id, content 
 		}
 	}
 
+	s.recordAIUsage(ctx, userID, "diagnostics.message", assistantResponse.Source, assistantResponse.Usage, assistantResponse.Demo || aiErr != nil)
 	metadata, _ := json.Marshal(map[string]any{
 		"missing": assistantResponse.Missing,
 		"ready":   assistantResponse.Ready,
@@ -206,6 +244,7 @@ func (s *DiagnosticService) Complete(ctx context.Context, userID, id string) (*m
 	if source == "" {
 		source = "demo"
 	}
+	s.recordAIUsage(ctx, userID, "diagnostics.complete", source, response.Usage, response.Demo || aiErr != nil)
 	if err := s.repo.Complete(ctx, id, mustMarshal(result), taskDraftRaw, source); err != nil {
 		return nil, err
 	}

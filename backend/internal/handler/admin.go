@@ -89,6 +89,17 @@ func (h *AdminHandler) Stats(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"success": true, "data": stats, "error": nil})
 }
 
+func (h *AdminHandler) AIUsage(w http.ResponseWriter, r *http.Request) {
+	days, _ := strconv.Atoi(r.URL.Query().Get("days"))
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	data, err := h.service.AIUsage(r.Context(), h.userID(r), days, limit)
+	if err != nil {
+		h.writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"success": true, "data": data, "error": nil})
+}
+
 func (h *AdminHandler) Moderate(w http.ResponseWriter, r *http.Request) {
 	var input struct {
 		Action string `json:"action"`

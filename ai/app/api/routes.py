@@ -25,7 +25,7 @@ def chat_with_diagnostic(request: DiagnosticChatRequest):
 
     history_text = "\n".join([f"{m.role}: {m.content}" for m in request.history])
     prompt = f"{DIALOGUE_SYSTEM_PROMPT}\n\nКонтекст: {request.company_info}\n\nИстория:\n{history_text}\n\nassistant:"
-    answer, _source = ask_llm(prompt, "chat")
+    answer, _source, _usage = ask_llm(prompt, "chat")
     answer = answer.strip()
 
     if "ГОТОВ_К_ЗАВЕРШЕНИЮ" in answer:
@@ -37,7 +37,7 @@ def complete_diagnostic(request: DiagnosticChatRequest):
     history_text = "\n".join([f"{m.role}: {m.content}" for m in request.history])
     prompt = FINAL_REPORT_PROMPT.format(history=history_text)
     
-    raw_response, _source = ask_llm(prompt, "result")
+    raw_response, _source, _usage = ask_llm(prompt, "result")
     clean_json = extract_json(raw_response)
 
     try:
@@ -64,7 +64,7 @@ def match_executors(request: MatchRequest):
         executors_json=json.dumps(executors_mock, ensure_ascii=False)
     )
     
-    raw_response, _source = ask_llm(prompt, "match")
+    raw_response, _source, _usage = ask_llm(prompt, "match")
     clean_json = extract_json(raw_response)
 
     try:

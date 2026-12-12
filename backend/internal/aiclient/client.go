@@ -27,12 +27,24 @@ type DiagnosticMessageRequest struct {
 	Message      string `json:"message"`
 }
 
+type AIUsage struct {
+	Source           string  `json:"source"`
+	Model            string  `json:"model"`
+	Kind             string  `json:"kind"`
+	Calls            int     `json:"calls"`
+	LatencyMs        float64 `json:"latency_ms"`
+	PromptTokens     *int    `json:"prompt_tokens"`
+	CompletionTokens *int    `json:"completion_tokens"`
+	TotalTokens      *int    `json:"total_tokens"`
+}
+
 type DiagnosticMessageResponse struct {
 	Message string   `json:"message"`
 	Missing []string `json:"missing,omitempty"`
 	Ready   bool     `json:"ready"`
 	Source  string   `json:"source"`
 	Demo    bool     `json:"demo"`
+	Usage   *AIUsage `json:"usage,omitempty"`
 }
 
 type DiagnosticCompleteRequest struct {
@@ -46,6 +58,7 @@ type DiagnosticCompleteResponse struct {
 	TaskDraft json.RawMessage `json:"task_draft"`
 	Source    string          `json:"source"`
 	Demo      bool            `json:"demo"`
+	Usage     *AIUsage        `json:"usage,omitempty"`
 }
 
 func New(baseURL string) *Client {

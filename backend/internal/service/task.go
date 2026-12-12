@@ -73,6 +73,7 @@ func (s *TaskService) Create(ctx context.Context, customerID string, input model
 		Deadline:           input.Deadline,
 		Complexity:         normalizeComplexity(input.Complexity),
 		KPIData:            kpiData,
+		IsMicrotask:        input.IsMicrotask,
 		Status:             model.TaskStatusDraft,
 	}
 	if err := validateTaskDraft(task); err != nil {

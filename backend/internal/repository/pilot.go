@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/IvanZhutyaev/vector/backend/internal/model"
 	"github.com/jackc/pgx/v5"
@@ -37,10 +38,11 @@ func (r *PilotRepository) Create(ctx context.Context, customerID, taskID string,
 	var taskStatus model.TaskStatus
 	var kpiSnapshot []byte
 	var currency string
+	var isMicrotask bool
 	err = tx.QueryRow(ctx, `
-		SELECT customer_id, COALESCE(assigned_executor_id::text, ''), status, kpi_data, currency
+		SELECT customer_id, COALESCE(assigned_executor_id::text, ''), status, kpi_data, currency, is_microtask
 		FROM tasks WHERE id = $1 FOR UPDATE
-	`, taskID).Scan(&ownerID, &assignedExecutorID, &taskStatus, &kpiSnapshot, &currency)
+	`, taskID).Scan(&ownerID, &assignedExecutorID, &taskStatus, &kpiSnapshot, &currency, &isMicrotask)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrTaskNotFound
 	}
@@ -56,6 +58,7 @@ func (r *PilotRepository) Create(ctx context.Context, customerID, taskID string,
 	if len(kpiSnapshot) <= 2 || string(kpiSnapshot) == "null" {
 		return nil, fmt.Errorf("%w: task must define at least one KPI before starting a pilot", ErrPilotInvalid)
 	}
+	kpiSnapshot = normalizeKpiSnapshot(kpiSnapshot)
 	var exists bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pilots WHERE task_id = $1)`, taskID).Scan(&exists); err != nil {
 		return nil, err
@@ -64,16 +67,20 @@ func (r *PilotRepository) Create(ctx context.Context, customerID, taskID string,
 		return nil, ErrPilotState
 	}
 
+	var mentorID *string
+	var mentorLevel string
+	_ = tx.QueryRow(ctx, `SELECT COALESCE(mentor_id::text,''), COALESCE((SELECT level FROM executor_profiles WHERE id = $1), '') FROM executor_profiles WHERE id = $1`, assignedExecutorID).Scan(&mentorID, &mentorLevel)
+	if mentorID != nil && *mentorID == "" { mentorID = nil }
 	pilot := &model.Pilot{
 		TaskID: taskID, ExecutorID: assignedExecutorID, Status: model.PilotStatusActive,
 		KPISnapshot: append(json.RawMessage(nil), kpiSnapshot...), AgreedAmount: input.AgreedAmount, Currency: currency,
-		NDARequired: input.NDARequired,
+		NDARequired: input.NDARequired, IsMicrotask: isMicrotask, MentorID: mentorID,
 	}
 	err = tx.QueryRow(ctx, `
-		INSERT INTO pilots (task_id, customer_id, executor_id, status, kpi_snapshot, agreed_amount, currency, nda_required)
-		VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8)
+		INSERT INTO pilots (task_id, customer_id, executor_id, status, kpi_snapshot, agreed_amount, currency, nda_required, is_microtask, mentor_id)
+		VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10)
 		RETURNING id, created_at, updated_at
-	`, taskID, customerID, assignedExecutorID, pilot.Status, []byte(pilot.KPISnapshot), input.AgreedAmount, currency, input.NDARequired).
+	`, taskID, customerID, assignedExecutorID, pilot.Status, []byte(pilot.KPISnapshot), input.AgreedAmount, currency, input.NDARequired, pilot.IsMicrotask, pilot.MentorID).
 		Scan(&pilot.ID, &pilot.CreatedAt, &pilot.UpdatedAt)
 	if err != nil {
 		return nil, err
@@ -377,4 +384,26 @@ func scanPilot(row pilotScanner) (*model.Pilot, error) {
 	}
 	pilot.SimulatedEscrow.Simulated = true
 	return pilot, nil
+}
+
+func normalizeKpiSnapshot(raw []byte) []byte {
+	var kpis []model.KPI
+	if err := json.Unmarshal(raw, &kpis); err != nil {
+		return raw
+	}
+	changed := false
+	for i := range kpis {
+		if strings.TrimSpace(kpis[i].MeasurementMethod) == "" {
+			kpis[i].MeasurementMethod = "значение вводится исполнителем вручную и подтверждается заказчиком"
+			changed = true
+		}
+	}
+	if !changed {
+		return raw
+	}
+	encoded, err := json.Marshal(kpis)
+	if err != nil {
+		return raw
+	}
+	return encoded
 }
