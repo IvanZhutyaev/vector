@@ -39,7 +39,17 @@ func (s *TaskService) Create(ctx context.Context, customerID string, input model
 		return nil, ErrTaskRoleRequired
 	}
 	if strings.TrimSpace(input.CompanyID) == "" {
-		return nil, invalidTask("company_id is required")
+		// Как в DiagnosticService.Start: пустой company_id → компания владельца.
+		// Это убирает класс ошибок «company belongs to another user» из-за
+		// устаревшего companyId на клиенте.
+		owned, err := s.companies.GetByOwnerID(ctx, customerID)
+		if err != nil {
+			if errors.Is(err, repository.ErrCompanyNotFound) {
+				return nil, invalidTask("company_id is required")
+			}
+			return nil, err
+		}
+		input.CompanyID = owned.ID
 	}
 	company, err := s.companies.GetByID(ctx, input.CompanyID)
 	if err != nil {

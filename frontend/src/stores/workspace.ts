@@ -132,7 +132,14 @@ function restore(): PersistedState {
       ...empty(),
       registered: Boolean(data.registered && hasAuthTokens()),
       backendRole: data.backendRole || '',
-      profile: { ...defaultProfile, ...data.profile },
+      // Роль берём из backendRole (роль на сервере), а не из сохранённого
+      // profile.role — они могли разойтись (например, при старом баге
+      // регистрации), и до гидратации UI показывал чужую роль.
+      profile: {
+        ...defaultProfile,
+        ...data.profile,
+        role: data.backendRole === 'executor' ? 'developer' : 'customer',
+      },
       companyId: data.companyId || '',
       executorProfileId: data.executorProfileId || '',
       declined: data.declined || [],

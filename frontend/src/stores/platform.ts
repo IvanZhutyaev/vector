@@ -482,26 +482,49 @@ export const usePlatformStore = defineStore('platform', () => {
     if (!availableSkills.value.length) availableSkills.value = await platformApi.listSkills()
   }
 
+  // companyId/diagnosticId живут в localStorage и могут принадлежать
+  // другому аккаунту — поэтому companyId всегда обновляем с backend,
+  // а чужой diagnosticId сбрасываем и создаём диагностику заново.
+  async function ensureDiagnostic(): Promise<boolean> {
+    if (workspace.diagnosticId) return true
+    const mine = await platformApi.getMyCompany().catch(() => null)
+    if (mine?.id) workspace.companyId = String((mine as Record<string, unknown>).id)
+    if (!workspace.companyId) {
+      error.value = 'Не удалось определить компанию аккаунта. Заполните профиль компании и попробуйте снова.'
+      return false
+    }
+    if (!workspace.chatAnswers.length) workspace.chatStartedAt = new Date().toISOString()
+    const diagnostic = await platformApi.createDiagnostic({
+      company_id: workspace.companyId,
+      context: {
+        industry: workspace.profile.industry,
+        description: workspace.profile.description,
+        process: workspace.profile.process,
+        challenge: workspace.profile.challenge,
+        goal: workspace.profile.goal,
+      },
+    })
+    workspace.diagnosticId = diagnostic.id
+    return true
+  }
+
   async function sendChat(answer: string) {
     if (!answer || chatBusy.value || workspace.diagnosticCompleted || workspace.chatAnswers.length >= chatLimit) return
     chatBusy.value = true
     error.value = ''
     try {
-      if (!workspace.diagnosticId) {
-        if (!workspace.chatAnswers.length) workspace.chatStartedAt = new Date().toISOString()
-        const diagnostic = await platformApi.createDiagnostic({
-          company_id: workspace.companyId,
-          context: {
-            industry: workspace.profile.industry,
-            description: workspace.profile.description,
-            process: workspace.profile.process,
-            challenge: workspace.profile.challenge,
-            goal: workspace.profile.goal,
-          },
-        })
-        workspace.diagnosticId = diagnostic.id
+      if (!(await ensureDiagnostic())) return
+      let response
+      try {
+        response = await platformApi.sendDiagnosticMessage(workspace.diagnosticId, answer)
+      } catch (err) {
+        if (!(err instanceof ApiError && err.status === 403)) throw err
+        // diagnosticId из localStorage принадлежит другому пользователю.
+        workspace.diagnosticId = ''
+        workspace.diagnosticCompleted = false
+        if (!(await ensureDiagnostic())) return
+        response = await platformApi.sendDiagnosticMessage(workspace.diagnosticId, answer)
       }
-      const response = await platformApi.sendDiagnosticMessage(workspace.diagnosticId, answer)
       workspace.chatAnswers.push(answer)
       workspace.chatAnswerTimes.push(new Date().toISOString())
       workspace.chatAssistantMessages.push(response.content)
@@ -592,8 +615,12 @@ export const usePlatformStore = defineStore('platform', () => {
       error.value = 'Сначала завершите ИИ-диагностику — без неё задача не публикуется.'
       return
     }
+    // companyId из localStorage может принадлежать другому аккаунту —
+    // берём актуальный id своей компании с backend.
+    const mine = await platformApi.getMyCompany().catch(() => null)
+    if (mine?.id) workspace.companyId = String((mine as Record<string, unknown>).id)
     if (!workspace.companyId) {
-      error.value = 'Не удалось определить компанию аккаунта. Обновите страницу; если ошибка повторится — заполните профиль компании.'
+      error.value = 'Не удалось определить компанию аккаунта. Заполните профиль компании и попробуйте снова.'
       return
     }
     publishing.value = true
