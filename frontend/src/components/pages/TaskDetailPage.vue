@@ -139,6 +139,13 @@ watch(taskId, load)
 </div>
             <span v-else-if="currentInvitation?.status === 'accepted'" class="status selected">Приглашение принято · ожидается решение заказчика</span>
             <span v-else-if="currentInvitation?.status === 'selected'" class="status selected">Вы выбраны для проекта</span>
+            <template v-else-if="['open', 'review'].includes(currentRequest.status)">
+              <p>Нет персонального приглашения — вы можете откликнуться самостоятельно: заказчик увидит ваш профиль и Match Score.</p>
+              <div class="form-actions">
+<button class="button primary" type="button" :disabled="platform.isLoading" @click="platform.applyToTask(currentRequest.id)">Откликнуться на задачу <AppIcon name="arrow" :size="17" />
+</button>
+</div>
+            </template>
           </section>
           <section v-if="!isDeveloper" class="surface content-section">
             <div class="section-heading">

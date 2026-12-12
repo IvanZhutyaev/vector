@@ -75,7 +75,15 @@ func (s *DiagnosticService) recordAIUsage(ctx context.Context, userID, serviceTy
 
 func (s *DiagnosticService) Start(ctx context.Context, userID string, companyID *string, contextData map[string]any) (*model.Diagnostic, error) {
 	if companyID == nil || strings.TrimSpace(*companyID) == "" {
-		return nil, errors.New("company_id is required")
+		owned, err := s.companies.GetByOwnerID(ctx, userID)
+		if err != nil {
+			if errors.Is(err, repository.ErrCompanyNotFound) {
+				return nil, ErrDiagnosticInvalid
+			}
+			return nil, err
+		}
+		id := owned.ID
+		companyID = &id
 	}
 	company, err := s.companies.GetByID(ctx, *companyID)
 	if err != nil {

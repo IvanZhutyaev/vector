@@ -61,6 +61,62 @@ func (r *ExecutorEvidenceRepository) ListExecutorSkills(ctx context.Context, use
 	return skills, rows.Err()
 }
 
+// ListSkillsByUserIDs возвращает навыки для набора пользователей одним запросом.
+func (r *ExecutorEvidenceRepository) ListSkillsByUserIDs(ctx context.Context, userIDs []string) (map[string][]model.ExecutorSkillView, error) {
+	result := make(map[string][]model.ExecutorSkillView, len(userIDs))
+	if len(userIDs) == 0 {
+		return result, nil
+	}
+	rows, err := r.db.Query(ctx, `
+		SELECT es.executor_id, s.id, s.name, s.category, es.proficiency_level, es.verified
+		FROM executor_skills es
+		JOIN skills s ON s.id = es.skill_id
+		WHERE es.executor_id = ANY($1::uuid[])
+		ORDER BY s.name
+	`, userIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var ownerID string
+		var skill model.ExecutorSkillView
+		if err := rows.Scan(&ownerID, &skill.SkillID, &skill.Name, &skill.Category, &skill.ProficiencyLevel, &skill.Verified); err != nil {
+			return nil, err
+		}
+		result[ownerID] = append(result[ownerID], skill)
+	}
+	return result, rows.Err()
+}
+
+// ListProjectsByUserIDs возвращает портфолио-проекты для набора пользователей.
+func (r *ExecutorEvidenceRepository) ListProjectsByUserIDs(ctx context.Context, userIDs []string) (map[string][]model.PortfolioProject, error) {
+	result := make(map[string][]model.PortfolioProject, len(userIDs))
+	if len(userIDs) == 0 {
+		return result, nil
+	}
+	rows, err := r.db.Query(ctx, `
+		SELECT executor_id, id, title, description, technologies, industry, project_status, verification_status, created_at
+		FROM projects WHERE executor_id = ANY($1::uuid[])
+		ORDER BY created_at DESC, id DESC
+	`, userIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var ownerID string
+		var project model.PortfolioProject
+		if err := rows.Scan(&ownerID, &project.ID, &project.Title, &project.Description, &project.Technologies,
+			&project.Industry, &project.ProjectStatus, &project.VerificationStatus, &project.CreatedAt); err != nil {
+			return nil, err
+		}
+		project.ExecutorID = ownerID
+		result[ownerID] = append(result[ownerID], project)
+	}
+	return result, rows.Err()
+}
+
 func (r *ExecutorEvidenceRepository) ReplaceExecutorSkills(ctx context.Context, userID string, skills []model.ExecutorSkillInput) error {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {

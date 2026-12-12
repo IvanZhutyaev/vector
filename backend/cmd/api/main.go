@@ -79,7 +79,7 @@ func main() {
 		FinalPilotCount:    cfg.Scoring.TrustFinalPilotCount,
 	}
 	trustService := service.NewTrustService(userRepo, executorRepo, trustRepo, trustScoring)
-	executorService := service.NewExecutorService(executorRepo, trustService)
+	executorService := service.NewExecutorService(executorRepo, executorEvidenceRepo, trustService)
 	executorEvidenceService := service.NewExecutorEvidenceService(executorEvidenceRepo, executorRepo, userRepo)
 	aiPricing := service.AIUsagePricing{
 		InputPerMillionRub:  cfg.AIInputTokenPriceRub,
@@ -197,6 +197,7 @@ func main() {
 	mux.Handle("POST /api/v1/tasks/{id}/cancel", authMiddleware(http.HandlerFunc(taskHandler.Cancel)))
 	mux.Handle("POST /api/v1/tasks/{id}/match", authMiddleware(http.HandlerFunc(matchingHandler.MatchTask)))
 	mux.Handle("GET /api/v1/tasks/{id}/matches", authMiddleware(http.HandlerFunc(matchingHandler.ListTaskMatches)))
+	mux.Handle("POST /api/v1/tasks/{id}/apply", authMiddleware(http.HandlerFunc(matchingHandler.ApplyToTask)))
 	mux.Handle("POST /api/v1/tasks/{id}/assign", authMiddleware(http.HandlerFunc(matchingHandler.AssignExecutor)))
 	mux.Handle("GET /api/v1/mentors/me/pilots", authMiddleware(http.HandlerFunc(pilotHandler.MentorList)))
 	mux.Handle("POST /api/v1/tasks/{id}/pilot", authMiddleware(http.HandlerFunc(pilotHandler.Start)))

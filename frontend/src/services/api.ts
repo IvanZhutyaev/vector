@@ -141,6 +141,8 @@ export type ApiExecutorProfile = {
   portfolio_url?: string
   trust_score?: number | null
   trust_rating?: ApiTrustScore
+  skills?: Array<{ skill_id: string; name: string; category?: string; proficiency_level?: number; verified?: boolean }>
+  projects?: Array<{ id: string; title: string; description?: string; technologies?: string[]; industry?: string; project_status?: string; verification_status?: string }>
 }
 export type ApiPilotEvent = {
   id: string
@@ -569,6 +571,8 @@ export const platformApi = {
       method: 'POST',
       body: json({ action, note: note || '' }),
     }),
+  applyToTask: (taskId: string) =>
+    apiRequest<ApiMatch>(`/tasks/${taskId}/apply`, { method: 'POST' }),
   listMyMatches: () =>
     apiRequest<Array<{ match: ApiMatch; task: { id: string; title: string; industry: string } }>>(
       '/executors/me/matches',

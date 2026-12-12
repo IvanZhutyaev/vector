@@ -83,6 +83,22 @@ watch(developerId, load)
 <span v-for="skill in currentDeveloper.skills" :key="skill">{{ skill }}</span>
 </div>
 </div>
+<div v-if="platform.executorDetail?.projects?.length" class="content-block">
+<span>ПРОЕКТЫ В ПОРТФОЛИО</span>
+<ul class="kpi-list">
+<li v-for="project in platform.executorDetail.projects" :key="project.id">
+<strong>{{ project.title }}</strong>
+<small v-if="project.verification_status === 'verified'"> · проверен</small>
+<small v-else-if="project.verification_status"> · {{ project.verification_status }}</small>
+<p v-if="project.description">{{ project.description }}</p>
+<p v-if="project.technologies?.length" class="demo-note">{{ project.technologies.join(', ') }}</p>
+</li>
+</ul>
+</div>
+<div v-if="platform.executorDetail?.portfolio_url" class="content-block">
+<span>ПОРТФОЛИО</span>
+<p><a :href="platform.executorDetail.portfolio_url" target="_blank" rel="noopener">{{ platform.executorDetail.portfolio_url }}</a></p>
+</div>
 </section>
 <aside class="surface facts-card">
 <span class="eyebrow">КРАТКО</span>

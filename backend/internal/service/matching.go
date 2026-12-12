@@ -381,6 +381,83 @@ func (s *MatchingService) RespondToInvitation(ctx context.Context, userID, match
 	return nil
 }
 
+// ApplyToTask — самостоятельный отклик исполнителя на опубликованную задачу.
+// Отклик сразу считается согласием участвовать (match ACCEPTED), задача
+// переходит в IN_REVIEW, заказчик получает уведомление.
+func (s *MatchingService) ApplyToTask(ctx context.Context, userID, taskID string) (*model.Match, error) {
+	if err := s.ensureExecutor(ctx, userID); err != nil {
+		return nil, err
+	}
+	profile, err := s.executors.GetByUserID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	task, err := s.tasks.GetByID(ctx, taskID)
+	if err != nil {
+		return nil, err
+	}
+	switch task.Status {
+	case model.TaskStatusPublished, model.TaskStatusMatching, model.TaskStatusInReview:
+	default:
+		return nil, repository.ErrTaskState
+	}
+	candidates, err := s.matches.ListCandidates(ctx, taskID)
+	if err != nil {
+		return nil, err
+	}
+	var candidate *model.MatchCandidate
+	for i := range candidates {
+		if candidates[i].UserID == userID {
+			candidate = &candidates[i]
+			break
+		}
+	}
+	if candidate == nil {
+		return nil, fmt.Errorf("%w: executor is not eligible or has already responded", repository.ErrMatchState)
+	}
+	trustScores, err := s.trust.GetScoresByUserIDs(ctx, []string{userID})
+	if err != nil {
+		return nil, err
+	}
+	trustScore := trustScores[userID]
+	candidate.TrustRating = &trustScore
+	candidate.TrustScore = trustScore.Score
+	repeatCollaborators, err := s.matches.AcceptedPilotExecutorIDs(ctx, task.CustomerID)
+	if err != nil {
+		return nil, err
+	}
+	score, coverage, details := scoreCandidate(task, *candidate, repeatCollaborators[profile.ID], s.scoring)
+	detailsJSON, err := json.Marshal(details)
+	if err != nil {
+		return nil, fmt.Errorf("encode match details: %w", err)
+	}
+	if err := s.matches.ApplyToTask(ctx, taskID, profile.ID, &model.Match{
+		TaskID: task.ID, ExecutorID: profile.ID,
+		MatchScore: score, ScoreCoverage: coverage, Details: detailsJSON,
+	}); err != nil {
+		return nil, err
+	}
+	name := candidate.Specialization
+	if name == "" {
+		name = "Исполнитель"
+	}
+	s.notifications.NotifyBestEffort(ctx, task.CustomerID, "invitation_response",
+		"Новый отклик на задачу",
+		fmt.Sprintf("%s откликнулся на задачу «%s» — откройте карточку и выберите специалиста.", name, task.Title),
+		"/request/"+task.ID)
+
+	matches, err := s.matches.ListForTask(ctx, taskID)
+	if err != nil {
+		return nil, err
+	}
+	for _, match := range matches {
+		if match.ExecutorID == profile.ID {
+			return match, nil
+		}
+	}
+	return nil, repository.ErrMatchNotFound
+}
+
 func (s *MatchingService) AssignExecutor(ctx context.Context, userID, taskID, matchID string) (*model.Task, error) {
 	if err := s.ensureCustomer(ctx, userID); err != nil {
 		return nil, err

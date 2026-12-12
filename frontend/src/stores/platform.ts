@@ -136,7 +136,7 @@ export const usePlatformStore = defineStore('platform', () => {
   const draft = reactive({ title: '', category: 'Клиентский сервис', problem: '', process: '', outcome: '', budget: '', timeline: '', isMicrotask: false })
   const chatBusy = ref(false)
   const chatMissing = ref<string[]>([])
-  const chatLimit = 12
+  const chatLimit = 25
 
   const isDeveloper = computed(() => workspace.profile.role === 'developer')
   const isAdmin = computed(() => workspace.backendRole === 'admin')
@@ -213,7 +213,7 @@ export const usePlatformStore = defineStore('platform', () => {
           location: '',
           experience: profile.experience_years ? `${profile.experience_years} лет опыта` : '',
           bio: profile.description || '',
-          skills: [],
+          skills: (profile.skills || []).map(skill => skill.name),
           initials: name.slice(0, 2).toUpperCase(),
           color: 'sage',
         })
@@ -250,6 +250,7 @@ export const usePlatformStore = defineStore('platform', () => {
 
       workspace.requests = taskList.map(task => mapTask(task, companyNames.get(task.company_id) || 'Компания'))
       workspace.catalog.developers.splice(0)
+      await loadSpecialistsDirectory()
       if (workspace.profile.role === 'developer') {
         workspace.proposals = invitations.map(item => mapMatch(item.match, true))
       } else {
@@ -552,6 +553,17 @@ export const usePlatformStore = defineStore('platform', () => {
       workspace.notify('Исполнитель выбран')
     } catch (err) {
       error.value = errorMessage(err, 'Не удалось назначить исполнителя.')
+    }
+  }
+
+  async function applyToTask(taskId: string) {
+    error.value = ''
+    try {
+      await platformApi.applyToTask(taskId)
+      await loadWorkspace()
+      workspace.notify('Отклик отправлен заказчику')
+    } catch (err) {
+      error.value = errorMessage(err, 'Не удалось отправить отклик.')
     }
   }
 
@@ -1041,6 +1053,7 @@ export const usePlatformStore = defineStore('platform', () => {
     retryFinishDiagnostic,
     publish,
     selectProposal,
+    applyToTask,
     respondToInvitation,
     loadPilot,
     loadExecutor,

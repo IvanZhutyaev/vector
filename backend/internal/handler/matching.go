@@ -38,6 +38,19 @@ func (h *MatchingHandler) RespondToInvitation(w http.ResponseWriter, r *http.Req
 	writeJSON(w, http.StatusOK, map[string]any{"success": true, "data": map[string]string{"decision": request.Decision}, "error": nil})
 }
 
+func (h *MatchingHandler) ApplyToTask(w http.ResponseWriter, r *http.Request) {
+	match, err := h.service.ApplyToTask(
+		r.Context(),
+		r.Context().Value(middleware.UserIDKey).(string),
+		r.PathValue("id"),
+	)
+	if err != nil {
+		h.writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"success": true, "data": match, "error": nil})
+}
+
 func (h *MatchingHandler) AssignExecutor(w http.ResponseWriter, r *http.Request) {
 	var request struct {
 		MatchID string `json:"match_id"`

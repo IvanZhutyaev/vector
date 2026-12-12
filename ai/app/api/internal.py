@@ -53,6 +53,16 @@ def _history_text(messages) -> str:
     return "\n".join(parts)
 
 
+def _is_first_reply(messages) -> bool:
+    """Первый ответ ассистента: в истории ещё нет сообщений от ассистента."""
+    return not any(m.sender_type == "assistant" for m in messages)
+
+
+def _estimate_ok(estimate: str) -> bool:
+    """Оценка считается валидной, только если в ней есть конкретные цифры."""
+    return any(ch.isdigit() for ch in estimate)
+
+
 _COMPLEXITY_MAP = {
     "low": "low", "низкая": "low", "низкий": "low", "простая": "low", "простой": "low", "simple": "low",
     "medium": "medium", "средняя": "medium", "средний": "medium", "moderate": "medium",
@@ -128,18 +138,41 @@ def internal_diagnostic_message(request: InternalDiagnosticRequest):
         company=_company_text(request.company),
         history=history or "(диалог только начинается)",
     )
-    raw, source, usage = ask_llm(prompt, "dialogue")
-    payload = _extract_json(raw) or {}
+    first_reply = _is_first_reply(request.messages)
+    raw, source, usage = "", "mock", None
+    payload: dict = {}
+    # На первом ответе требуем estimate с цифрами — до двух попыток.
+    for attempt in range(2 if first_reply else 1):
+        raw, attempt_source, attempt_usage = ask_llm(prompt, "dialogue")
+        source, usage = attempt_source, attempt_usage
+        candidate = _extract_json(raw) or {}
+        estimate_candidate = candidate.get("estimate") or ""
+        if not isinstance(estimate_candidate, str):
+            estimate_candidate = str(estimate_candidate)
+        if not first_reply or _estimate_ok(estimate_candidate):
+            payload = candidate
+            break
+        payload = candidate
 
     question = payload.get("question") or payload.get("next_question") or ""
+    estimate = payload.get("estimate") or ""
+    if not isinstance(estimate, str):
+        estimate = str(estimate)
+    estimate = estimate.strip()
+    if not _estimate_ok(estimate):
+        estimate = ""
     ready = bool(payload.get("ready") or payload.get("is_ready_to_complete"))
 
     if ready:
         # Диагностика завершена: не возвращаем пользователю JSON/сырой текст модели.
         question = question or "Спасибо! Информации достаточно — формирую отчёт диагностики."
+        estimate = ""
     elif not question:
         # LLM вернула не JSON — считаем весь текст вопросом.
         question = raw.strip() if isinstance(raw, str) else ""
+
+    if estimate:
+        question = f"{estimate}\n\n{question}".strip()
 
     missing = payload.get("missing") or payload.get("missing_information") or []
     if not isinstance(missing, list):

@@ -10,12 +10,13 @@ import (
 )
 
 type ExecutorService struct {
-	repo  *repository.ExecutorRepository
-	trust *TrustService
+	repo     *repository.ExecutorRepository
+	evidence *repository.ExecutorEvidenceRepository
+	trust    *TrustService
 }
 
-func NewExecutorService(repo *repository.ExecutorRepository, trust *TrustService) *ExecutorService {
-	return &ExecutorService{repo: repo, trust: trust}
+func NewExecutorService(repo *repository.ExecutorRepository, evidence *repository.ExecutorEvidenceRepository, trust *TrustService) *ExecutorService {
+	return &ExecutorService{repo: repo, evidence: evidence, trust: trust}
 }
 
 func (s *ExecutorService) Create(ctx context.Context, p *model.ExecutorProfile) error {
@@ -127,6 +128,31 @@ func (s *ExecutorService) attachTrustScores(ctx context.Context, profiles []*mod
 		score := scores[profile.UserID]
 		profile.TrustRating = &score
 		profile.TrustScore = score.Score
+	}
+	if s.evidence != nil {
+		if err := s.attachEvidence(ctx, profiles); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *ExecutorService) attachEvidence(ctx context.Context, profiles []*model.ExecutorProfile) error {
+	userIDs := make([]string, 0, len(profiles))
+	for _, profile := range profiles {
+		userIDs = append(userIDs, profile.UserID)
+	}
+	skills, err := s.evidence.ListSkillsByUserIDs(ctx, userIDs)
+	if err != nil {
+		return err
+	}
+	projects, err := s.evidence.ListProjectsByUserIDs(ctx, userIDs)
+	if err != nil {
+		return err
+	}
+	for _, profile := range profiles {
+		profile.Skills = skills[profile.UserID]
+		profile.Projects = projects[profile.UserID]
 	}
 	return nil
 }

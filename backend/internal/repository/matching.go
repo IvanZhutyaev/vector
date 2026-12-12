@@ -240,6 +240,50 @@ func (r *MatchingRepository) AssignExecutor(ctx context.Context, taskID, custome
 	return tx.Commit(ctx)
 }
 
+// ApplyToTask фиксирует самостоятельный отклик исполнителя: match со статусом
+// ACCEPTED (отклик = согласие участвовать) и переводит задачу в IN_REVIEW,
+// если она ещё не перешагнула эту стадию.
+func (r *MatchingRepository) ApplyToTask(ctx context.Context, taskID, executorProfileID string, match *model.Match) error {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	var status model.TaskStatus
+	err = tx.QueryRow(ctx, `SELECT status FROM tasks WHERE id = $1 FOR UPDATE`, taskID).Scan(&status)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrTaskNotFound
+	}
+	if err != nil {
+		return err
+	}
+	switch status {
+	case model.TaskStatusPublished, model.TaskStatusMatching, model.TaskStatusInReview:
+	default:
+		return ErrTaskState
+	}
+
+	command, err := tx.Exec(ctx, `
+		INSERT INTO matches (task_id, executor_id, match_score, score_coverage, matching_details, status)
+		VALUES ($1, $2, $3, $4, $5::jsonb, 'ACCEPTED')
+		ON CONFLICT (task_id, executor_id) DO NOTHING
+	`, taskID, executorProfileID, match.MatchScore, match.ScoreCoverage, []byte(match.Details))
+	if err != nil {
+		return err
+	}
+	if command.RowsAffected() == 0 {
+		return ErrMatchState
+	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE tasks SET status = 'IN_REVIEW', updated_at = NOW()
+		WHERE id = $1 AND status IN ('PUBLISHED', 'MATCHING')
+	`, taskID); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
 func (r *MatchingRepository) SaveMatches(ctx context.Context, taskID, customerID string, matches []*model.Match) error {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {

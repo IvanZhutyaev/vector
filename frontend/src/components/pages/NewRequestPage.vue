@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import AppIcon from '../AppIcon.vue'
 import { diagnosticComplete, diagnosticQuestions } from '../../services/diagnostic'
+import { money } from '../../utils/labels'
 import { useWorkspaceStore } from '../../stores/workspace'
 import { usePlatformStore } from '../../stores/platform'
 
@@ -187,6 +188,10 @@ onMounted(async () => {
 <strong>Применимость ИИ:</strong> {{ platform.diagResult.ai_fit }}</p>
 <p v-if="platform.diagResult.complexity">
 <strong>Сложность:</strong> {{ platform.diagResult.complexity }}</p>
+<p v-if="platform.diagResult.economic_assessment?.implementation_cost != null">
+<strong>Ориентировочная стоимость решения:</strong> {{ money(platform.diagResult.economic_assessment.implementation_cost, 'RUB') }}<template v-if="platform.diagResult.economic_assessment.payback_months != null"> · окупаемость ~{{ platform.diagResult.economic_assessment.payback_months }} мес.</template></p>
+<p v-if="platform.diagResult.task_draft?.estimated_timeline">
+<strong>Ориентировочный срок:</strong> {{ platform.diagResult.task_draft.estimated_timeline }}</p>
 <p v-if="Array.isArray(platform.diagResult.risks) && platform.diagResult.risks.length">
 <strong>Риски:</strong> {{ platform.diagResult.risks.join('; ') }}</p>
 <p v-if="platform.diagResult.economic_assessment && Array.isArray(platform.diagResult.economic_assessment.assumptions)" class="demo-note">{{ platform.diagResult.economic_assessment.assumptions.join(' ') }}</p>
