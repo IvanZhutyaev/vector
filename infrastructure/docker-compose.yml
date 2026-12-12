@@ -20,11 +20,11 @@ services:
       context: ../ai
     env_file:
       - ../.env
+    # GIGACHAT_*/AI_USE_MOCK приходят из ../.env через env_file;
+    # не дублировать их в environment — интерполяция ${VAR} резолвится
+    # до пересоздания контейнера и затрёт значения пустыми строками.
     environment:
       AI_PORT: 8000
-      USE_MOCK: ${AI_USE_MOCK:-1}
-      GIGACHAT_AUTH_KEY: ${GIGACHAT_AUTH_KEY:-}
-      GIGACHAT_SCOPE: ${GIGACHAT_SCOPE:-GIGACHAT_API_PERS}
     ports:
       - "${AI_PORT:-8000}:8000"
 

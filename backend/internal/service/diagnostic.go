@@ -274,15 +274,14 @@ func validateDiagnosticResult(raw json.RawMessage) (*model.DiagnosticResult, err
 	default:
 		return nil, fmt.Errorf("%w: complexity must be low, medium or high", ErrDiagnosticIncomplete)
 	}
+	// ai_applications, limitations и missing_data могут честно быть пустыми
+	// (например, ИИ неприменим или данные собраны полностью) — не требуем их.
 	if len(result.RootCauses) == 0 ||
-		len(result.AIApplications) == 0 ||
 		len(result.ExpectedResults) == 0 ||
 		len(result.PreliminaryKPIs) == 0 ||
 		len(result.RequiredData) == 0 ||
 		len(result.Risks) == 0 ||
-		len(result.Limitations) == 0 ||
-		len(result.NextActions) == 0 ||
-		len(result.MissingData) == 0 {
+		len(result.NextActions) == 0 {
 		return nil, fmt.Errorf("%w: the diagnostic result is missing required arrays", ErrDiagnosticIncomplete)
 	}
 	if strings.TrimSpace(result.TaskDraft.Title) == "" ||

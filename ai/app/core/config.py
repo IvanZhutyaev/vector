@@ -1,5 +1,5 @@
 from typing import Optional
-from pydantic import field_validator
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
@@ -9,7 +9,10 @@ class Settings(BaseSettings):
     GIGACHAT_AUTH_KEY: str = ""
     GIGACHAT_SCOPE: str = "GIGACHAT_API_PERS"
     
-    USE_MOCK: int = 1  # по умолчанию мок включён
+    USE_MOCK: int = Field(
+        default=1,  # по умолчанию мок включён
+        validation_alias=AliasChoices("USE_MOCK", "AI_USE_MOCK"),
+    )
 
     @field_validator("USE_MOCK", mode="before")
     @classmethod

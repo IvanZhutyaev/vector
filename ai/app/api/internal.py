@@ -51,6 +51,44 @@ def _history_text(messages) -> str:
     return "\n".join(parts)
 
 
+_COMPLEXITY_MAP = {
+    "low": "low", "низкая": "low", "низкий": "low", "простая": "low", "простой": "low", "simple": "low",
+    "medium": "medium", "средняя": "medium", "средний": "medium", "moderate": "medium",
+    "high": "high", "высокая": "high", "высокий": "high", "complex": "high", "сложная": "high",
+}
+
+
+def _normalize_complexity(result: InternalDiagnosticResult) -> None:
+    value = (result.complexity or "").strip().lower()
+    result.complexity = _COMPLEXITY_MAP.get(value, "medium")
+
+
+def _backend_problems(result: InternalDiagnosticResult) -> list[str]:
+    """Зеркало validateDiagnosticResult в backend/internal/service/diagnostic.go.
+
+    Backend отклоняет результат с 422, если нет скалярных полей, complexity
+    не из low|medium|high или любой из обязательных массивов пуст.
+    """
+    problems = []
+    for field in ("company_summary", "identified_problem", "current_process",
+                  "proposed_solution", "ai_fit"):
+        value = getattr(result, field)
+        if not value or not str(value).strip():
+            problems.append(f"empty:{field}")
+    # Зеркало backend: ai_applications/limitations/missing_data могут быть пустыми.
+    for field in ("root_causes", "expected_results",
+                  "preliminary_kpis", "required_data", "risks",
+                  "next_actions"):
+        if not getattr(result, field):
+            problems.append(f"empty_array:{field}")
+    draft = result.task_draft
+    if not draft:
+        problems.append("missing:task_draft")
+    elif not draft.title.strip() or not draft.problem_description.strip() or not draft.goal.strip():
+        problems.append("incomplete:task_draft")
+    return problems
+
+
 def _company_text(company) -> str:
     if not company:
         return "не указана"
@@ -96,16 +134,28 @@ def internal_diagnostic_complete(request: InternalDiagnosticRequest):
         company=_company_text(request.company),
         history=history or "(диалог только начинается)",
     )
-    raw, source = ask_llm(prompt, "report")
-    payload = _extract_json(raw)
-
     result: InternalDiagnosticResult | None = None
-    if payload:
-        try:
-            result = InternalDiagnosticResult.model_validate(payload)
-        except Exception as exc:
-            print(f"[Internal report validation error] {exc}")
-            result = None
+    source = "mock"
+    # До двух попыток: GigaChat иногда возвращает пустые массивы/поля,
+    # которые backend отклоняет с 422 — повторный запрос часто чинит это.
+    for attempt in range(3):
+        raw, attempt_source = ask_llm(prompt, "report")
+        if attempt_source == "mock":
+            break
+        payload = _extract_json(raw)
+        candidate: InternalDiagnosticResult | None = None
+        if payload:
+            try:
+                candidate = InternalDiagnosticResult.model_validate(payload)
+            except Exception as exc:
+                print(f"[Internal report validation error] {exc}")
+        if candidate is not None:
+            _normalize_complexity(candidate)
+            problems = _backend_problems(candidate)
+            if not problems:
+                result, source = candidate, attempt_source
+                break
+            print(f"[Internal report] попытка {attempt + 1}: {', '.join(problems)}")
 
     if result is None:
         # Невалидный ответ LLM — отдаём детерминированный демо-результат,
