@@ -42,7 +42,18 @@ type Pilot struct {
 	NDARequired             bool            `json:"nda_required"`
 	IsMicrotask            bool            `json:"is_microtask"`
 	MentorID               *string         `json:"mentor_id,omitempty"`
+	MentorName             string          `json:"mentor_name,omitempty"`
 	SimulatedEscrow         SimulatedEscrow `json:"simulated_escrow"`
+}
+
+// MentorPilotItem — пилот в списке наставника: сам пилот плюс контекст
+// задачи, junior-исполнителя и компании заказчика.
+type MentorPilotItem struct {
+	Pilot
+	TaskTitle       string `json:"task_title"`
+	JuniorName      string `json:"junior_name"`
+	JuniorHeadline  string `json:"junior_headline,omitempty"`
+	CustomerCompany string `json:"customer_company,omitempty"`
 }
 
 type PilotEvent struct {

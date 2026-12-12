@@ -37,6 +37,18 @@ func (h *PilotHandler) Start(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, map[string]any{"success": true, "data": pilot, "error": nil})
 }
 
+func (h *PilotHandler) MentorList(w http.ResponseWriter, r *http.Request) {
+	items, err := h.service.ListByMentor(
+		r.Context(),
+		r.Context().Value(middleware.UserIDKey).(string),
+	)
+	if err != nil {
+		h.writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"success": true, "data": items, "error": nil})
+}
+
 func (h *PilotHandler) GetByTask(w http.ResponseWriter, r *http.Request) {
 	pilot, err := h.service.GetByTask(
 		r.Context(),

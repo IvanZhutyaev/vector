@@ -852,6 +852,30 @@ paths:
           description: Нет доступа к задаче
         "404":
           description: Пилот не найден
+  /api/v1/mentors/me/pilots:
+    get:
+      operationId: listMentorPilots
+      summary: Пилоты, где текущий исполнитель является наставником
+      description: Возвращает пилоты junior-специалистов, назначивших текущего пользователя наставником. Доступ только для чтения.
+      tags: [pilots]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Список пилотов подопечных
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/MentorPilotItem"
+                  error: { type: object, nullable: true }
+        "403":
+          description: Требуется роль исполнителя
   /api/v1/pilots/{pilotId}/submit:
     post:
       operationId: submitPilotResults
@@ -1935,8 +1959,29 @@ components:
         nda_accepted:
           type: boolean
           description: true, когда обе стороны подтвердили NDA (nda_agreements.status = ACCEPTED).
+        is_microtask:
+          type: boolean
+          description: Микрозадача для начинающего специалиста.
+        mentor_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: ID профиля наставника junior-исполнителя.
+        mentor_name:
+          type: string
+          description: Отображаемое имя (headline) наставника.
         simulated_escrow:
           $ref: "#/components/schemas/SimulatedEscrow"
+    MentorPilotItem:
+      description: Пилот в списке наставника с контекстом задачи и junior-исполнителя.
+      allOf:
+        - $ref: "#/components/schemas/Pilot"
+        - type: object
+          properties:
+            task_title: { type: string }
+            junior_name: { type: string }
+            junior_headline: { type: string }
+            customer_company: { type: string }
     ExecutorTrustSummary:
       type: object
       required: [confirmed_pilot_count, events, events_truncated, trust_score]

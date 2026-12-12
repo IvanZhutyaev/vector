@@ -13,6 +13,7 @@ import {
   type ApiExecutorProfile,
   type ApiKPI,
   type ApiMatch,
+  type ApiMentorPilot,
   type ApiMySkill,
   type ApiNDAAgreement,
   type ApiPaged,
@@ -109,6 +110,7 @@ export const usePlatformStore = defineStore('platform', () => {
   const mySkills = ref<ApiMySkill[]>([])
   const mySkillSelection = reactive<Record<string, boolean>>({})
   const myProjects = ref<ApiPortfolioProject[]>([])
+  const mentorPilots = ref<ApiMentorPilot[]>([])
   const projectForm = reactive({ title: '', description: '', technologies: '', industry: '' })
   const legalFormSel = ref('')
   const diagnosticsList = ref<ApiDiagnostic[]>([])
@@ -735,6 +737,11 @@ export const usePlatformStore = defineStore('platform', () => {
       myProjects.value = []
     }
     try {
+      mentorPilots.value = await platformApi.listMentorPilots()
+    } catch {
+      mentorPilots.value = []
+    }
+    try {
       if (!availableSkills.value.length) availableSkills.value = await platformApi.listSkills()
     } catch {
       availableSkills.value = []
@@ -951,6 +958,7 @@ export const usePlatformStore = defineStore('platform', () => {
     mySkills,
     mySkillSelection,
     myProjects,
+    mentorPilots,
     projectForm,
     legalFormSel,
     diagnosticsList,

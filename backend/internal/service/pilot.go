@@ -95,6 +95,18 @@ func (s *PilotService) GetByTask(ctx context.Context, userID, taskID string) (*m
 	return s.pilots.GetByTask(ctx, userID, taskID)
 }
 
+// ListByMentor — пилоты, где пользователь является наставником junior-исполнителя.
+func (s *PilotService) ListByMentor(ctx context.Context, userID string) ([]*model.MentorPilotItem, error) {
+	if err := s.ensureRole(ctx, userID, model.RoleExecutor); err != nil {
+		return nil, err
+	}
+	profile, err := s.executors.GetByUserID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	return s.pilots.ListByMentor(ctx, profile.ID)
+}
+
 func (s *PilotService) ListEvents(ctx context.Context, userID, pilotID string) ([]model.PilotEvent, error) {
 	return s.pilots.ListEvents(ctx, userID, pilotID)
 }

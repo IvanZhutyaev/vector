@@ -166,6 +166,7 @@ watch(taskId, load)
 <strong>{{ money(currentPilot.agreed_amount, currentPilot.currency) }}</strong>
 </div>
               <p class="demo-note">Демонстрационная эскроу-модель: средства {{ escrowStatusText(currentPilot.simulated_escrow.status) }}. Реальные платежи не проводятся.</p>
+              <p v-if="currentPilot.is_microtask || currentPilot.mentor_name" class="demo-note"><template v-if="currentPilot.is_microtask">Микрозадача для начинающего специалиста. </template><template v-if="currentPilot.mentor_name">Наставник: {{ currentPilot.mentor_name }} — контролирует выполнение и видит ход работ.</template></p>
               <p v-if="currentPilot.simulated_escrow.commission_amount != null" class="demo-note">Комиссия платформы: {{ money(currentPilot.simulated_escrow.commission_amount, currentPilot.currency) }} · К выплате исполнителю: {{ money(currentPilot.simulated_escrow.payout_amount ?? undefined, currentPilot.currency) }} · расчёт демонстрационный</p>
               <div v-if="platform.pilotAgreements[currentPilot.id] || currentPilot.nda_required" class="content-block">
 <span>NDA</span>
@@ -263,6 +264,7 @@ watch(taskId, load)
 <strong>{{ money(currentPilot.agreed_amount, currentPilot.currency) }}</strong>
 </div>
               <p class="demo-note">Демонстрационная эскроу-модель: средства {{ escrowStatusText(currentPilot.simulated_escrow.status) }}. Реальные платежи не проводятся.</p>
+              <p v-if="currentPilot.is_microtask || currentPilot.mentor_name" class="demo-note"><template v-if="currentPilot.is_microtask">Микрозадача для начинающего специалиста. </template><template v-if="currentPilot.mentor_name">Наставник: {{ currentPilot.mentor_name }} — контролирует выполнение и видит ход работ.</template></p>
               <p v-if="currentPilot.simulated_escrow.commission_amount != null" class="demo-note">Комиссия платформы: {{ money(currentPilot.simulated_escrow.commission_amount, currentPilot.currency) }} · К выплате исполнителю: {{ money(currentPilot.simulated_escrow.payout_amount ?? undefined, currentPilot.currency) }} · расчёт демонстрационный</p>
               <div v-if="platform.pilotAgreements[currentPilot.id] || currentPilot.nda_required" class="content-block">
 <span>NDA</span>

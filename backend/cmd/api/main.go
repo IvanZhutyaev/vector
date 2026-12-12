@@ -198,6 +198,7 @@ func main() {
 	mux.Handle("POST /api/v1/tasks/{id}/match", authMiddleware(http.HandlerFunc(matchingHandler.MatchTask)))
 	mux.Handle("GET /api/v1/tasks/{id}/matches", authMiddleware(http.HandlerFunc(matchingHandler.ListTaskMatches)))
 	mux.Handle("POST /api/v1/tasks/{id}/assign", authMiddleware(http.HandlerFunc(matchingHandler.AssignExecutor)))
+	mux.Handle("GET /api/v1/mentors/me/pilots", authMiddleware(http.HandlerFunc(pilotHandler.MentorList)))
 	mux.Handle("POST /api/v1/tasks/{id}/pilot", authMiddleware(http.HandlerFunc(pilotHandler.Start)))
 	mux.Handle("GET /api/v1/tasks/{id}/pilot", authMiddleware(http.HandlerFunc(pilotHandler.GetByTask)))
 	mux.Handle("POST /api/v1/pilots/{pilotId}/submit", authMiddleware(http.HandlerFunc(pilotHandler.Submit)))

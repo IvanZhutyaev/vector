@@ -3,7 +3,7 @@ import { computed, onMounted } from 'vue'
 import AppIcon from '../AppIcon.vue'
 import { useWorkspaceStore } from '../../stores/workspace'
 import { usePlatformStore } from '../../stores/platform'
-import { trustCriterionName, trustStatusText } from '../../utils/labels'
+import { money, pilotStatusText, trustCriterionName, trustStatusText } from '../../utils/labels'
 
 const workspace = useWorkspaceStore()
 const platform = usePlatformStore()
@@ -110,6 +110,35 @@ onMounted(async () => {
 <li v-for="criterion in platform.executorDetail.trust_rating.criteria" :key="criterion.name">{{ trustCriterionName(criterion.name) }}: {{ criterion.score == null ? 'недостаточно данных' : Math.round(criterion.score) }} <small>(вес {{ criterion.weight }}%)</small>
 </li>
 </ul>
+</section>
+<section v-if="isDeveloper && platform.mentorPilots.length" class="surface content-section">
+<div class="section-heading">
+<div>
+<span class="eyebrow">НАСТАВНИЧЕСТВО</span>
+<h2>Пилоты подопечных</h2>
+</div>
+</div>
+<p class="demo-note">Вы указаны наставником у начинающих специалистов. Здесь — их пилоты в режиме чтения: статус, KPI и история событий.</p>
+<div v-for="pilot in platform.mentorPilots" :key="pilot.id" class="content-block">
+<span>{{ pilot.is_microtask ? 'Микрозадача' : 'Пилот' }}</span>
+<p>
+<strong>{{ pilot.task_title || 'Задача' }}</strong>
+<template v-if="pilot.junior_name"> · подопечный: {{ pilot.junior_name }}</template>
+<template v-if="pilot.customer_company"> · заказчик: {{ pilot.customer_company }}</template>
+</p>
+<div class="proposal-meta">
+<span class="status" :class="{ selected: pilot.status === 'ACCEPTED' }">{{ pilotStatusText(pilot.status) }}</span>
+<strong>{{ money(pilot.agreed_amount, pilot.currency) }}</strong>
+<small>{{ new Date(pilot.created_at).toLocaleDateString('ru-RU') }}</small>
+</div>
+<ul v-if="pilot.kpi_snapshot?.length" class="kpi-list">
+<li v-for="kpi in pilot.kpi_snapshot" :key="kpi.name">
+<strong>{{ kpi.name }}</strong>
+<span v-if="kpi.baseline != null || kpi.target != null">: {{ kpi.baseline ?? '—' }} → {{ kpi.target ?? '—' }} {{ kpi.unit || '' }}</span>
+<span v-if="platform.pilotKpiActual(pilot, kpi.name) != null"> · факт: {{ platform.pilotKpiActual(pilot, kpi.name) }}</span>
+</li>
+</ul>
+</div>
 </section>
 <section v-if="isDeveloper" class="surface content-section">
 <div class="section-heading">

@@ -32,6 +32,7 @@ export type ApiTask = {
   deadline?: string
   complexity?: string
   status: string
+  is_microtask?: boolean
   created_at: string
   kpi_data: Array<Record<string, unknown>>
 }
@@ -87,11 +88,16 @@ export type ApiPilot = {
   customer_note?: string
   agreed_amount: number
   currency: string
+  created_at: string
+  updated_at?: string
   submitted_at?: string | null
   decided_at?: string | null
   deadline_exception_reason?: string
   nda_required?: boolean
   nda_accepted?: boolean
+  is_microtask?: boolean
+  mentor_id?: string | null
+  mentor_name?: string
   simulated_escrow: {
     amount: number
     currency: string
@@ -153,6 +159,12 @@ export type ApiNDAAgreement = {
   document_reference?: string
   created_at: string
   updated_at: string
+}
+export type ApiMentorPilot = ApiPilot & {
+  task_title: string
+  junior_name: string
+  junior_headline?: string
+  customer_company?: string
 }
 export type ApiReview = {
   id: string
@@ -448,6 +460,7 @@ export const platformApi = {
       body: json({ agreed_amount: agreedAmount }),
     }),
   getTaskPilot: (taskId: string) => apiRequest<ApiPilot>(`/tasks/${taskId}/pilot`),
+  listMentorPilots: () => apiRequest<ApiMentorPilot[]>(`/mentors/me/pilots`),
   submitPilot: (pilotId: string, results: Array<Record<string, unknown>>) =>
     apiRequest(`/pilots/${pilotId}/submit`, { method: 'POST', body: json({ results }) }),
   decidePilot: (pilotId: string, decision: ApiPayload) =>

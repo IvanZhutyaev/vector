@@ -159,12 +159,14 @@ func (r *PilotRepository) GetByTask(ctx context.Context, userID, taskID string) 
 		SELECT p.id, p.task_id, p.executor_id, p.status, p.kpi_snapshot, p.results,
 		       p.customer_note, p.agreed_amount::float8, p.currency, p.created_at, p.updated_at,
 		       p.submitted_at, p.decided_at, p.deadline_exception_reason, p.nda_accepted, p.nda_required,
-		       e.id, e.amount::float8, e.currency, e.status, e.commission_amount::float8, e.payout_amount::float8, e.created_at, e.updated_at
+		       e.id, e.amount::float8, e.currency, e.status, e.commission_amount::float8, e.payout_amount::float8, e.created_at, e.updated_at,
+	       p.is_microtask, p.mentor_id::text, COALESCE((SELECT m.headline FROM executor_profiles m WHERE m.id = p.mentor_id), '')
 		FROM pilots p
 		JOIN simulated_escrows e ON e.pilot_id = p.id
 		JOIN tasks t ON t.id = p.task_id
 		JOIN executor_profiles ep ON ep.id = p.executor_id
-		WHERE p.task_id = $1 AND (t.customer_id = $2 OR ep.user_id = $2)
+		WHERE p.task_id = $1 AND (t.customer_id = $2 OR ep.user_id = $2
+			OR EXISTS (SELECT 1 FROM executor_profiles m WHERE m.id = p.mentor_id AND m.user_id = $2))
 	`, taskID, userID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrPilotNotFound
@@ -177,12 +179,14 @@ func (r *PilotRepository) GetByID(ctx context.Context, userID, pilotID string) (
 		SELECT p.id, p.task_id, p.executor_id, p.status, p.kpi_snapshot, p.results,
 		       p.customer_note, p.agreed_amount::float8, p.currency, p.created_at, p.updated_at,
 		       p.submitted_at, p.decided_at, p.deadline_exception_reason, p.nda_accepted, p.nda_required,
-		       e.id, e.amount::float8, e.currency, e.status, e.commission_amount::float8, e.payout_amount::float8, e.created_at, e.updated_at
+		       e.id, e.amount::float8, e.currency, e.status, e.commission_amount::float8, e.payout_amount::float8, e.created_at, e.updated_at,
+	       p.is_microtask, p.mentor_id::text, COALESCE((SELECT m.headline FROM executor_profiles m WHERE m.id = p.mentor_id), '')
 		FROM pilots p
 		JOIN simulated_escrows e ON e.pilot_id = p.id
 		JOIN tasks t ON t.id = p.task_id
 		JOIN executor_profiles ep ON ep.id = p.executor_id
-		WHERE p.id = $1 AND (t.customer_id = $2 OR ep.user_id = $2)
+		WHERE p.id = $1 AND (t.customer_id = $2 OR ep.user_id = $2
+			OR EXISTS (SELECT 1 FROM executor_profiles m WHERE m.id = p.mentor_id AND m.user_id = $2))
 	`, pilotID, userID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrPilotNotFound
@@ -432,6 +436,7 @@ func scanPilot(row pilotScanner) (*model.Pilot, error) {
 		&pilot.SimulatedEscrow.ID, &pilot.SimulatedEscrow.Amount, &pilot.SimulatedEscrow.Currency,
 		&pilot.SimulatedEscrow.Status, &pilot.SimulatedEscrow.CommissionAmount, &pilot.SimulatedEscrow.PayoutAmount,
 		&pilot.SimulatedEscrow.CreatedAt, &pilot.SimulatedEscrow.UpdatedAt,
+		&pilot.IsMicrotask, &pilot.MentorID, &pilot.MentorName,
 	)
 	if err != nil {
 		return nil, err
@@ -442,6 +447,60 @@ func scanPilot(row pilotScanner) (*model.Pilot, error) {
 	}
 	pilot.SimulatedEscrow.Simulated = true
 	return pilot, nil
+}
+
+// ListByMentor возвращает пилоты, где текущий профиль исполнителя — наставник
+// junior-специалиста. Наставник видит работу подопечного в режиме чтения.
+func (r *PilotRepository) ListByMentor(ctx context.Context, mentorProfileID string) ([]*model.MentorPilotItem, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT p.id, p.task_id, p.executor_id, p.status, p.kpi_snapshot, p.results,
+		       p.customer_note, p.agreed_amount::float8, p.currency, p.created_at, p.updated_at,
+		       p.submitted_at, p.decided_at, p.deadline_exception_reason, p.nda_accepted, p.nda_required,
+		       e.id, e.amount::float8, e.currency, e.status, e.commission_amount::float8, e.payout_amount::float8, e.created_at, e.updated_at,
+		       p.is_microtask, p.mentor_id::text, COALESCE(mm.headline, ''),
+		       t.title,
+		       TRIM(COALESCE(ju.first_name,'') || ' ' || COALESCE(ju.last_name,'')),
+		       COALESCE(ep.headline, ''),
+		       COALESCE(co.name, '')
+		FROM pilots p
+		JOIN simulated_escrows e ON e.pilot_id = p.id
+		JOIN tasks t ON t.id = p.task_id
+		JOIN executor_profiles ep ON ep.id = p.executor_id
+		JOIN users ju ON ju.id = ep.user_id
+		LEFT JOIN executor_profiles mm ON mm.id = p.mentor_id
+		LEFT JOIN companies co ON co.id = t.company_id
+		WHERE p.mentor_id = $1
+		ORDER BY p.created_at DESC
+	`, mentorProfileID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := make([]*model.MentorPilotItem, 0)
+	for rows.Next() {
+		var item model.MentorPilotItem
+		var snapshot, results []byte
+		err := rows.Scan(
+			&item.ID, &item.TaskID, &item.ExecutorID, &item.Status, &snapshot, &results,
+			&item.CustomerNote, &item.AgreedAmount, &item.Currency, &item.CreatedAt, &item.UpdatedAt,
+			&item.SubmittedAt, &item.DecidedAt, &item.DeadlineExceptionReason, &item.NDAAccepted, &item.NDARequired,
+			&item.SimulatedEscrow.ID, &item.SimulatedEscrow.Amount, &item.SimulatedEscrow.Currency,
+			&item.SimulatedEscrow.Status, &item.SimulatedEscrow.CommissionAmount, &item.SimulatedEscrow.PayoutAmount,
+			&item.SimulatedEscrow.CreatedAt, &item.SimulatedEscrow.UpdatedAt,
+			&item.IsMicrotask, &item.MentorID, &item.MentorName,
+			&item.TaskTitle, &item.JuniorName, &item.JuniorHeadline, &item.CustomerCompany,
+		)
+		if err != nil {
+			return nil, err
+		}
+		item.KPISnapshot = append(json.RawMessage(nil), snapshot...)
+		if len(results) > 0 {
+			item.Results = append(json.RawMessage(nil), results...)
+		}
+		item.SimulatedEscrow.Simulated = true
+		items = append(items, &item)
+	}
+	return items, rows.Err()
 }
 
 func normalizeKpiSnapshot(raw []byte) []byte {
