@@ -17,6 +17,7 @@ type Health struct {
 type Client struct {
 	baseURL string
 	http    *http.Client
+	post    *http.Client
 }
 
 type DiagnosticMessageRequest struct {
@@ -51,6 +52,7 @@ func New(baseURL string) *Client {
 	return &Client{
 		baseURL: strings.TrimRight(baseURL, "/"),
 		http:    &http.Client{Timeout: 3 * time.Second},
+		post:    &http.Client{Timeout: 90 * time.Second},
 	}
 }
 
@@ -99,7 +101,7 @@ func postJSON[T any](ctx context.Context, c *Client, path string, body any) (T, 
 		return result, err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	res, err := c.http.Do(req)
+	res, err := c.post.Do(req)
 	if err != nil {
 		return result, err
 	}

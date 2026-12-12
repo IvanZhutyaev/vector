@@ -1,23 +1,26 @@
-import os
-from dataclasses import dataclass
-from pathlib import Path
+from typing import Optional
+from pydantic import field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from dotenv import load_dotenv
+class Settings(BaseSettings):
+    AI_PORT: int = 8000
+    AI_HOST: str = "0.0.0.0"
+    
+    GIGACHAT_AUTH_KEY: str = ""
+    GIGACHAT_SCOPE: str = "GIGACHAT_API_PERS"
+    
+    USE_MOCK: int = 1  # по умолчанию мок включён
 
+    @field_validator("USE_MOCK", mode="before")
+    @classmethod
+    def parse_use_mock(cls, v):
+        # Пустая строка или None → дефолт 1
+        if v is None or v == "":
+            return 1
+        return int(v)
 
-@dataclass(frozen=True)
-class Settings:
-    port: int
+    model_config = SettingsConfigDict(
+        env_file=".env", env_file_encoding="utf-8", extra="ignore"
+    )
 
-
-def get_settings() -> Settings:
-    _load_env_files()
-    return Settings(port=int(os.getenv("AI_PORT", "8000")))
-
-
-def _load_env_files() -> None:
-    current = Path.cwd()
-    for directory in (current, *current.parents):
-        env_file = directory / ".env"
-        if env_file.is_file():
-            load_dotenv(env_file, override=False)
+settings = Settings()
