@@ -21,6 +21,9 @@ type Config struct {
 	AuthRateLimitPerMinute    int
 	PilotMaxActivePerExecutor int
 	PilotMaxActivePerCustomer int
+	PlatformCommissionPct     float64
+	AIInputTokenPriceRub      float64
+	AIOutputTokenPriceRub     float64
 }
 
 // ScoringConfig настраивает веса алгоритмов matching и Trust Score.
@@ -59,7 +62,20 @@ func Load() Config {
 		AuthRateLimitPerMinute:    getenvInt("AUTH_RATE_LIMIT_RPM", 10),
 		PilotMaxActivePerExecutor: getenvInt("PILOT_MAX_ACTIVE_PER_EXECUTOR", 3),
 		PilotMaxActivePerCustomer: getenvInt("PILOT_MAX_ACTIVE_PER_CUSTOMER", 5),
+		PlatformCommissionPct:     getenvFloat("PLATFORM_COMMISSION_PCT", 12),
+		// Оценочные цены GigaChat за 1M токенов в рублях (юнит-экономика, ТЗ §27.3).
+		AIInputTokenPriceRub:  getenvFloat("AI_INPUT_TOKEN_PRICE_RUB", 500),
+		AIOutputTokenPriceRub: getenvFloat("AI_OUTPUT_TOKEN_PRICE_RUB", 500),
 	}
+}
+
+func getenvFloat(key string, fallback float64) float64 {
+	if value := os.Getenv(key); value != "" {
+		if parsed, err := strconv.ParseFloat(value, 64); err == nil && parsed >= 0 {
+			return parsed
+		}
+	}
+	return fallback
 }
 
 func getenvInt(key string, fallback int) int {

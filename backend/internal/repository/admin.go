@@ -121,13 +121,17 @@ func (r *AdminRepository) Stats(ctx context.Context) (*model.AdminStats, error) 
 		    (SELECT COUNT(*) FROM pilots WHERE status = 'ACCEPTED'),
 		    (SELECT COUNT(*) FROM matches),
 		    (SELECT COUNT(*) FROM trust_events),
-		    (SELECT COUNT(*) FROM diagnostics)
+		    (SELECT COUNT(*) FROM diagnostics),
+		    (SELECT COUNT(*) FROM diagnostics WHERE status = 'COMPLETED'),
+		    (SELECT COALESCE(SUM(e.commission_amount),0) FROM simulated_escrows e WHERE e.status = 'RELEASED')
 	`).Scan(
 		&stats.UsersTotal, &stats.Customers, &stats.Executors, &stats.Admins,
 		&stats.TasksTotal, &stats.TasksPublished,
 		&stats.PilotsTotal, &stats.PilotsAccepted,
 		&stats.MatchesTotal, &stats.TrustEventsTotal, &stats.DiagnosticsTotal,
+		&stats.DiagnosticsDone, &stats.CommissionRevenue,
 	)
+	stats.CommissionCurrency = "RUB"
 	return stats, err
 }
 

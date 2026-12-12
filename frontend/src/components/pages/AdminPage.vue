@@ -2,6 +2,7 @@
 import { computed, onMounted } from 'vue'
 import { useWorkspaceStore } from '../../stores/workspace'
 import { usePlatformStore } from '../../stores/platform'
+import { money } from '../../utils/labels'
 
 const workspace = useWorkspaceStore()
 const platform = usePlatformStore()
@@ -51,7 +52,12 @@ onMounted(async () => {
 <div class="summary-card">
 <span>События доверия</span>
 <strong>{{ platform.adminStats.trust_events_total }}</strong>
-<small>диагностик: {{ platform.adminStats.diagnostics_total }}</small>
+<small>диагностик: {{ platform.adminStats.diagnostics_total }} · завершено: {{ platform.adminStats.diagnostics_completed }}</small>
+</div>
+<div class="summary-card">
+<span>Выручка платформы</span>
+<strong>{{ money(platform.adminStats.commission_revenue, platform.adminStats.commission_currency) }}</strong>
+<small>комиссия с принятых пилотов · симуляция</small>
 </div>
 </div>
 <div class="filter-pills">
@@ -137,7 +143,40 @@ onMounted(async () => {
 <strong>{{ Math.round(platform.adminAI.stats.total_latency_ms / 1000) }}с</strong>
 <small>суммарно</small>
 </div>
+<div class="summary-card">
+<span>Расход на AI</span>
+<strong>{{ money(platform.adminAI.stats.total_cost_rub || 0, 'RUB') }}</strong>
+<small>оценка по тарифам · за 30 дней</small>
 </div>
+</div>
+<template v-if="platform.adminAI.economics">
+<h3>Юнит-экономика</h3>
+<div class="proposal-index">
+<article class="surface proposal-index-card">
+<p>Диагностика: <strong>{{ platform.adminAI.economics.cost_per_diagnostic != null ? money(platform.adminAI.economics.cost_per_diagnostic, 'RUB') : '—' }}</strong> за завершённую<template v-if="platform.adminAI.economics.diagnostics_completed"> ({{ platform.adminAI.economics.diagnostics_completed }} шт.)</template></p>
+</article>
+<article class="surface proposal-index-card">
+<p>Задача: <strong>{{ platform.adminAI.economics.cost_per_task != null ? money(platform.adminAI.economics.cost_per_task, 'RUB') : '—' }}</strong> за опубликованную<template v-if="platform.adminAI.economics.tasks_published"> ({{ platform.adminAI.economics.tasks_published }} шт.)</template></p>
+</article>
+<article class="surface proposal-index-card">
+<p>Пользователь AI: <strong>{{ platform.adminAI.economics.cost_per_user != null ? money(platform.adminAI.economics.cost_per_user, 'RUB') : '—' }}</strong><template v-if="platform.adminAI.economics.ai_users"> на {{ platform.adminAI.economics.ai_users }} активных</template></p>
+</article>
+</div>
+</template>
+<template v-if="platform.adminAI.stats.by_service?.length">
+<h3>По типам операций</h3>
+<div class="proposal-index">
+<article v-for="s in platform.adminAI.stats.by_service" :key="s.service_type" class="surface proposal-index-card">
+<div class="proposal-person">
+<span class="person-avatar sage">AI</span>
+<div>
+<strong>{{ s.service_type }}</strong>
+</div>
+</div>
+<p>{{ s.calls }} вызовов · {{ s.tokens }} токенов · {{ money(s.cost_rub, 'RUB') }}</p>
+</article>
+</div>
+</template>
 <template v-if="platform.adminAI.stats.by_provider?.length">
 <h3>По провайдерам</h3>
 <div class="proposal-index">
@@ -156,9 +195,9 @@ onMounted(async () => {
 <template v-if="platform.adminAI.stats.daily?.length">
 <h3>По дням</h3>
 <div class="proposal-index">
-<article v-for="d in platform.adminAI.stats.daily" :key="d.date" class="surface proposal-index-card">
+<article v-for="d in platform.adminAI.stats.daily" :key="d.day" class="surface proposal-index-card">
 <div class="proposal-person">
-<span class="person-avatar sage">{{ d.date }}</span>
+<span class="person-avatar sage">{{ d.day }}</span>
 </div>
 <p>{{ d.calls }} вызовов · {{ d.tokens }} токенов</p>
 </article>
@@ -175,7 +214,7 @@ onMounted(async () => {
 <small>{{ new Date(log.created_at).toLocaleString('ru-RU') }}</small>
 </div>
 </div>
-<p>{{ log.calls }} вызовов · {{ log.total_tokens }} токенов · {{ log.latency_ms }} мс</p>
+<p>{{ log.calls }} вызовов · {{ log.total_tokens }} токенов · {{ log.latency_ms }} мс<template v-if="log.estimated_cost != null"> · {{ money(log.estimated_cost, 'RUB') }}</template></p>
 </article>
 </div>
 </template>

@@ -80,7 +80,11 @@ func main() {
 	trustService := service.NewTrustService(userRepo, executorRepo, trustRepo, trustScoring)
 	executorService := service.NewExecutorService(executorRepo, trustService)
 	executorEvidenceService := service.NewExecutorEvidenceService(executorEvidenceRepo, executorRepo, userRepo)
-	diagnosticService := service.NewDiagnosticService(diagnosticRepo, companyRepo, client, aiUsageRepo)
+	aiPricing := service.AIUsagePricing{
+		InputPerMillionRub:  cfg.AIInputTokenPriceRub,
+		OutputPerMillionRub: cfg.AIOutputTokenPriceRub,
+	}
+	diagnosticService := service.NewDiagnosticService(diagnosticRepo, companyRepo, client, aiUsageRepo, aiPricing)
 	taskService := service.NewTaskService(taskRepo, companyRepo, userRepo)
 	notificationService := service.NewNotificationService(notificationRepo)
 	matchScoring := service.MatchScoring{
@@ -96,8 +100,8 @@ func main() {
 		FitBudgetTimelineWeight:  cfg.Scoring.FitBudgetTimelineWeight,
 		TrustHistoryWeight:       cfg.Scoring.TrustHistoryWeight,
 	}
-	matchingService := service.NewMatchingService(taskRepo, matchingRepo, executorEvidenceRepo, userRepo, executorRepo, trustService, notificationService, client, aiUsageRepo, matchScoring)
-	pilotService := service.NewPilotService(pilotRepo, taskRepo, userRepo, executorRepo, notificationService)
+	matchingService := service.NewMatchingService(taskRepo, matchingRepo, executorEvidenceRepo, userRepo, executorRepo, trustService, notificationService, client, aiUsageRepo, matchScoring, aiPricing)
+	pilotService := service.NewPilotService(pilotRepo, taskRepo, userRepo, executorRepo, notificationService, cfg.PlatformCommissionPct)
 	adminService := service.NewAdminService(userRepo, adminRepo, aiUsageRepo)
 	reviewService := service.NewReviewService(reviewRepo, executorRepo, notificationService)
 

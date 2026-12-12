@@ -72,7 +72,33 @@ func (s *AdminService) AIUsage(ctx context.Context, userID string, days, limit i
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"stats": stats, "logs": logs}, nil
+
+	// Юнит-экономика AI (ТЗ 1.1 §27.5): стоимость на диагностику, задачу и пользователя.
+	var diagnosticsCost, matchingCost float64
+	for _, serviceStat := range stats.ByService {
+		switch {
+		case strings.HasPrefix(serviceStat.ServiceType, "diagnostics"):
+			diagnosticsCost += serviceStat.Cost
+		case serviceStat.ServiceType == "match_explain":
+			matchingCost += serviceStat.Cost
+		}
+	}
+	economics := map[string]any{"currency": "RUB", "period_days": days}
+	if platformStats, serr := s.admin.Stats(ctx); serr == nil {
+		economics["diagnostics_completed"] = platformStats.DiagnosticsDone
+		economics["tasks_published"] = platformStats.TasksPublished
+		if platformStats.DiagnosticsDone > 0 {
+			economics["cost_per_diagnostic"] = diagnosticsCost / float64(platformStats.DiagnosticsDone)
+		}
+		if platformStats.TasksPublished > 0 {
+			economics["cost_per_task"] = matchingCost / float64(platformStats.TasksPublished)
+		}
+	}
+	if aiUsers, uerr := s.aiUsage.DistinctUsers(ctx, days); uerr == nil && aiUsers > 0 {
+		economics["ai_users"] = aiUsers
+		economics["cost_per_user"] = stats.TotalCost / float64(aiUsers)
+	}
+	return map[string]any{"stats": stats, "logs": logs, "economics": economics}, nil
 }
 
 func (s *AdminService) Moderate(ctx context.Context, userID, targetID, action string) error {

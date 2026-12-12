@@ -97,6 +97,8 @@ export type ApiPilot = {
     currency: string
     status: string
     simulated: boolean
+    commission_amount?: number | null
+    payout_amount?: number | null
   }
 }
 export type ApiTrustScore = {
@@ -207,6 +209,9 @@ export type ApiAdminStats = {
   matches_total: number
   trust_events_total: number
   diagnostics_total: number
+  diagnostics_completed: number
+  commission_revenue: number
+  commission_currency: string
 }
 export type ApiAdminUser = {
   id: string
@@ -543,7 +548,28 @@ export const platformApi = {
   getCustomerReliability: (userId?: string) =>
     apiRequest<ApiTrustScore>(`/customers/${userId || 'me'}/reliability`),
   adminAIUsage: (days = 30, limit = 50) =>
-    apiRequest<{ stats: { total_calls: number; total_tokens: number; total_latency_ms: number; by_provider: Array<{ provider: string; model?: string; calls: number; tokens: number }>; daily: Array<{ date: string; calls: number; tokens: number }> }; logs: Array<{ id: string; user_id?: string; service_type?: string; provider?: string; model?: string; calls: number; total_tokens: number; latency_ms: number; created_at: string }> }>(`/admin/ai-usage?days=${days}&limit=${limit}`),
+    apiRequest<{
+      stats: {
+        total_calls: number
+        total_tokens: number
+        total_latency_ms: number
+        total_cost_rub?: number
+        by_provider: Array<{ provider: string; model?: string; calls: number; tokens: number }>
+        by_service?: Array<{ service_type: string; calls: number; tokens: number; cost_rub: number }>
+        daily: Array<{ day: string; calls: number; tokens: number }>
+      }
+      economics?: {
+        currency?: string
+        period_days?: number
+        diagnostics_completed?: number
+        tasks_published?: number
+        ai_users?: number
+        cost_per_diagnostic?: number
+        cost_per_task?: number
+        cost_per_user?: number
+      }
+      logs: Array<{ id: string; user_id?: string; service_type?: string; provider?: string; model?: string; calls: number; total_tokens: number; latency_ms: number; estimated_cost?: number; created_at: string }>
+    }>(`/admin/ai-usage?days=${days}&limit=${limit}`),
 }
 
 export type ApiNotification = {

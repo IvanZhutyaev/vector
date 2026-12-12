@@ -67,10 +67,21 @@ type AdminAIUsage = {
     total_calls: number
     total_tokens: number
     total_latency_ms: number
+    total_cost_rub?: number
     by_provider: Array<{ provider: string; model?: string; calls: number; tokens: number }>
-    daily: Array<{ date: string; calls: number; tokens: number }>
+    by_service?: Array<{ service_type: string; calls: number; tokens: number; cost_rub: number }>
+    daily: Array<{ day: string; calls: number; tokens: number }>
   }
-  logs: Array<{ id: string; service_type?: string; provider?: string; model?: string; calls: number; total_tokens: number; latency_ms: number; created_at: string }>
+  economics?: {
+    currency?: string
+    diagnostics_completed?: number
+    tasks_published?: number
+    ai_users?: number
+    cost_per_diagnostic?: number
+    cost_per_task?: number
+    cost_per_user?: number
+  }
+  logs: Array<{ id: string; service_type?: string; provider?: string; model?: string; calls: number; total_tokens: number; latency_ms: number; estimated_cost?: number; created_at: string }>
 }
 
 export const usePlatformStore = defineStore('platform', () => {

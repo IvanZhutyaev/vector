@@ -159,7 +159,7 @@ func (r *PilotRepository) GetByTask(ctx context.Context, userID, taskID string) 
 		SELECT p.id, p.task_id, p.executor_id, p.status, p.kpi_snapshot, p.results,
 		       p.customer_note, p.agreed_amount::float8, p.currency, p.created_at, p.updated_at,
 		       p.submitted_at, p.decided_at, p.deadline_exception_reason, p.nda_accepted, p.nda_required,
-		       e.id, e.amount::float8, e.currency, e.status, e.created_at, e.updated_at
+		       e.id, e.amount::float8, e.currency, e.status, e.commission_amount::float8, e.payout_amount::float8, e.created_at, e.updated_at
 		FROM pilots p
 		JOIN simulated_escrows e ON e.pilot_id = p.id
 		JOIN tasks t ON t.id = p.task_id
@@ -177,7 +177,7 @@ func (r *PilotRepository) GetByID(ctx context.Context, userID, pilotID string) (
 		SELECT p.id, p.task_id, p.executor_id, p.status, p.kpi_snapshot, p.results,
 		       p.customer_note, p.agreed_amount::float8, p.currency, p.created_at, p.updated_at,
 		       p.submitted_at, p.decided_at, p.deadline_exception_reason, p.nda_accepted, p.nda_required,
-		       e.id, e.amount::float8, e.currency, e.status, e.created_at, e.updated_at
+		       e.id, e.amount::float8, e.currency, e.status, e.commission_amount::float8, e.payout_amount::float8, e.created_at, e.updated_at
 		FROM pilots p
 		JOIN simulated_escrows e ON e.pilot_id = p.id
 		JOIN tasks t ON t.id = p.task_id
@@ -254,7 +254,7 @@ func (r *PilotRepository) Submit(ctx context.Context, userID, pilotID string, re
 	return tx.Commit(ctx)
 }
 
-func (r *PilotRepository) Decide(ctx context.Context, customerID, pilotID, decision, note, deadlineExceptionReason string, ndAAccepted bool) error {
+func (r *PilotRepository) Decide(ctx context.Context, customerID, pilotID, decision, note, deadlineExceptionReason string, ndAAccepted bool, commissionPct float64) error {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
 		return err
@@ -313,7 +313,7 @@ func (r *PilotRepository) Decide(ctx context.Context, customerID, pilotID, decis
 		`, pilotID, deadlineExceptionReason, note); err != nil {
 			return err
 		}
-		if err := updateEscrowStatus(ctx, tx, pilotID, model.SimulatedEscrowReleased); err != nil {
+		if err := settleEscrow(ctx, tx, pilotID, commissionPct); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE tasks SET status = 'COMPLETED', updated_at = NOW() WHERE id = $1`, taskID); err != nil {
@@ -396,6 +396,28 @@ func updateEscrowStatus(ctx context.Context, tx pgx.Tx, pilotID string, status m
 	return nil
 }
 
+// settleEscrow помечает эскроу RELEASED и фиксирует расчёт выплаты:
+// комиссия платформы и сумма к перечислению исполнителю (симуляция, ТЗ §27.2).
+func settleEscrow(ctx context.Context, tx pgx.Tx, pilotID string, commissionPct float64) error {
+	if commissionPct < 0 {
+		commissionPct = 0
+	}
+	command, err := tx.Exec(ctx, `
+		UPDATE simulated_escrows
+		SET status = 'RELEASED', updated_at = NOW(),
+		    commission_amount = ROUND(amount * $2 / 100.0, 2),
+		    payout_amount = amount - ROUND(amount * $2 / 100.0, 2)
+		WHERE pilot_id = $1 AND status = 'HELD'
+	`, pilotID, commissionPct)
+	if err != nil {
+		return err
+	}
+	if command.RowsAffected() != 1 {
+		return ErrPilotState
+	}
+	return nil
+}
+
 type pilotScanner interface {
 	Scan(dest ...any) error
 }
@@ -408,7 +430,8 @@ func scanPilot(row pilotScanner) (*model.Pilot, error) {
 		&pilot.CustomerNote, &pilot.AgreedAmount, &pilot.Currency, &pilot.CreatedAt, &pilot.UpdatedAt,
 		&pilot.SubmittedAt, &pilot.DecidedAt, &pilot.DeadlineExceptionReason, &pilot.NDAAccepted, &pilot.NDARequired,
 		&pilot.SimulatedEscrow.ID, &pilot.SimulatedEscrow.Amount, &pilot.SimulatedEscrow.Currency,
-		&pilot.SimulatedEscrow.Status, &pilot.SimulatedEscrow.CreatedAt, &pilot.SimulatedEscrow.UpdatedAt,
+		&pilot.SimulatedEscrow.Status, &pilot.SimulatedEscrow.CommissionAmount, &pilot.SimulatedEscrow.PayoutAmount,
+		&pilot.SimulatedEscrow.CreatedAt, &pilot.SimulatedEscrow.UpdatedAt,
 	)
 	if err != nil {
 		return nil, err

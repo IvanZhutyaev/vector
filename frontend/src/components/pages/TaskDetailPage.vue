@@ -166,6 +166,7 @@ watch(taskId, load)
 <strong>{{ money(currentPilot.agreed_amount, currentPilot.currency) }}</strong>
 </div>
               <p class="demo-note">Демонстрационная эскроу-модель: средства {{ escrowStatusText(currentPilot.simulated_escrow.status) }}. Реальные платежи не проводятся.</p>
+              <p v-if="currentPilot.simulated_escrow.commission_amount != null" class="demo-note">Комиссия платформы: {{ money(currentPilot.simulated_escrow.commission_amount, currentPilot.currency) }} · К выплате исполнителю: {{ money(currentPilot.simulated_escrow.payout_amount ?? undefined, currentPilot.currency) }} · расчёт демонстрационный</p>
               <div v-if="platform.pilotAgreements[currentPilot.id] || currentPilot.nda_required" class="content-block">
 <span>NDA</span>
 <p v-if="platform.pilotAgreements[currentPilot.id]">Статус: {{ ndaStatusText(platform.pilotAgreements[currentPilot.id]) }}</p>
@@ -262,6 +263,7 @@ watch(taskId, load)
 <strong>{{ money(currentPilot.agreed_amount, currentPilot.currency) }}</strong>
 </div>
               <p class="demo-note">Демонстрационная эскроу-модель: средства {{ escrowStatusText(currentPilot.simulated_escrow.status) }}. Реальные платежи не проводятся.</p>
+              <p v-if="currentPilot.simulated_escrow.commission_amount != null" class="demo-note">Комиссия платформы: {{ money(currentPilot.simulated_escrow.commission_amount, currentPilot.currency) }} · К выплате исполнителю: {{ money(currentPilot.simulated_escrow.payout_amount ?? undefined, currentPilot.currency) }} · расчёт демонстрационный</p>
               <div v-if="platform.pilotAgreements[currentPilot.id] || currentPilot.nda_required" class="content-block">
 <span>NDA</span>
 <p v-if="platform.pilotAgreements[currentPilot.id]">Статус: {{ ndaStatusText(platform.pilotAgreements[currentPilot.id]) }}</p>

@@ -27,10 +27,11 @@ type DiagnosticService struct {
 	companies *repository.CompanyRepository
 	ai        *aiclient.Client
 	aiUsage   *repository.AIUsageRepository
+	pricing   AIUsagePricing
 }
 
-func NewDiagnosticService(repo *repository.DiagnosticRepository, companies *repository.CompanyRepository, ai *aiclient.Client, aiUsage *repository.AIUsageRepository) *DiagnosticService {
-	return &DiagnosticService{repo: repo, companies: companies, ai: ai, aiUsage: aiUsage}
+func NewDiagnosticService(repo *repository.DiagnosticRepository, companies *repository.CompanyRepository, ai *aiclient.Client, aiUsage *repository.AIUsageRepository, pricing AIUsagePricing) *DiagnosticService {
+	return &DiagnosticService{repo: repo, companies: companies, ai: ai, aiUsage: aiUsage, pricing: pricing}
 }
 
 func (s *DiagnosticService) recordAIUsage(ctx context.Context, userID, serviceType, source string, usage *aiclient.AIUsage, demo bool) {
@@ -63,6 +64,8 @@ func (s *DiagnosticService) recordAIUsage(ctx context.Context, userID, serviceTy
 		entry.InputTokens = usage.PromptTokens
 		entry.OutputTokens = usage.CompletionTokens
 		entry.TotalTokens = usage.TotalTokens
+		entry.EstimatedCost = s.pricing.Estimate(usage.PromptTokens, usage.CompletionTokens)
+		entry.CostCurrency = "RUB"
 		latency := int(usage.LatencyMs + 0.5)
 		entry.LatencyMs = &latency
 	}

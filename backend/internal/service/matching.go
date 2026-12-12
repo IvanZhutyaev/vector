@@ -92,6 +92,7 @@ type MatchingService struct {
 	ai            *aiclient.Client
 	aiUsage       *repository.AIUsageRepository
 	scoring       MatchScoring
+	pricing       AIUsagePricing
 }
 
 type rankedMatchCandidate struct {
@@ -112,10 +113,11 @@ func NewMatchingService(
 	ai *aiclient.Client,
 	aiUsage *repository.AIUsageRepository,
 	scoring MatchScoring,
+	pricing AIUsagePricing,
 ) *MatchingService {
 	return &MatchingService{
 		tasks: tasks, matches: matches, evidence: evidence, users: users, executors: executors, trust: trust,
-		notifications: notifications, ai: ai, aiUsage: aiUsage, scoring: scoring,
+		notifications: notifications, ai: ai, aiUsage: aiUsage, scoring: scoring, pricing: pricing,
 	}
 }
 
@@ -221,6 +223,8 @@ func (s *MatchingService) ExplainMatch(ctx context.Context, userID, matchID stri
 			entry.InputTokens = resp.Usage.PromptTokens
 			entry.OutputTokens = resp.Usage.CompletionTokens
 			entry.TotalTokens = resp.Usage.TotalTokens
+			entry.EstimatedCost = s.pricing.Estimate(resp.Usage.PromptTokens, resp.Usage.CompletionTokens)
+			entry.CostCurrency = "RUB"
 			latency := int(resp.Usage.LatencyMs + 0.5)
 			entry.LatencyMs = &latency
 		}
