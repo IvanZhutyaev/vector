@@ -156,6 +156,9 @@
 .kpi-list { list-style: none; padding: 0; margin: 0; font-variant-numeric: tabular-nums }
 .kpi-list li { padding: 12px 0; border-bottom: 1px solid var(--line) }
 .demo-note { font-size: .86rem; padding: 12px 16px; background: var(--canvas); border-radius: 12px }
+.match-chat-section { display: block }
+.match-conversation { height: clamp(220px, 46dvh, 460px); border-radius: 20px; margin-bottom: 8px }
+.match-conversation .chat-message-body { display: grid; gap: 6px; min-width: 0 }
 @media (min-width: 1200px) {
   .proposal-index-card { display: grid; grid-template-columns: minmax(235px, .75fr) 1.4fr; align-items: center }
   .proposal-index-card > :not(.proposal-person) { grid-column: 2 }

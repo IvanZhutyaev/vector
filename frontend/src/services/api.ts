@@ -36,6 +36,15 @@ export type ApiTask = {
   created_at: string
   kpi_data: Array<Record<string, unknown>>
 }
+export type ApiMatchMessage = {
+  id: string
+  match_id: string
+  sender_id: string
+  sender_name?: string
+  sender_role?: 'customer' | 'executor' | string
+  content: string
+  created_at: string
+}
 export type ApiMatch = {
   id: string
   task_id: string
@@ -641,6 +650,13 @@ export const platformApi = {
     apiRequest(`/executors/me/matches/${matchId}/respond`, {
       method: 'POST',
       body: json({ decision }),
+    }),
+  listMatchMessages: (matchId: string) =>
+    apiRequest<ApiMatchMessage[]>(`/matches/${matchId}/messages`),
+  sendMatchMessage: (matchId: string, content: string) =>
+    apiRequest<ApiMatchMessage>(`/matches/${matchId}/messages`, {
+      method: 'POST',
+      body: json({ content }),
     }),
   listNotifications: async () => {
     const data = await apiRequest<{ items: ApiNotification[]; unread: number }>('/notifications')

@@ -14,6 +14,7 @@ import {
   type ApiExecutorProfile,
   type ApiKPI,
   type ApiMatch,
+  type ApiMatchMessage,
   type ApiMentorPilot,
   type ApiMySkill,
   type ApiNDAAgreement,
@@ -165,6 +166,10 @@ export const usePlatformStore = defineStore('platform', () => {
   const publishing = ref(false)
   const chatMissing = ref<string[]>([])
   const chatLimit = 15
+  const matchChatMatchId = ref('')
+  const matchMessages = ref<ApiMatchMessage[]>([])
+  const matchChatLoading = ref(false)
+  const matchChatSending = ref(false)
 
   const isDeveloper = computed(() => workspace.profile.role === 'developer')
   const isAdmin = computed(() => workspace.backendRole === 'admin')
@@ -776,6 +781,44 @@ export const usePlatformStore = defineStore('platform', () => {
     }
   }
 
+  async function openMatchChat(matchId: string) {
+    matchChatMatchId.value = matchId
+    await refreshMatchChat()
+  }
+
+  async function refreshMatchChat() {
+    if (!matchChatMatchId.value) return
+    matchChatLoading.value = true
+    try {
+      matchMessages.value = await platformApi.listMatchMessages(matchChatMatchId.value)
+    } catch (err) {
+      error.value = errorMessage(err, 'Не удалось загрузить переписку.')
+      matchMessages.value = []
+    } finally {
+      matchChatLoading.value = false
+    }
+  }
+
+  async function sendMatchChat(content: string) {
+    const text = content.trim()
+    if (!matchChatMatchId.value || !text || matchChatSending.value) return
+    matchChatSending.value = true
+    error.value = ''
+    try {
+      const message = await platformApi.sendMatchMessage(matchChatMatchId.value, text)
+      matchMessages.value = [...matchMessages.value, message]
+    } catch (err) {
+      error.value = errorMessage(err, 'Не удалось отправить сообщение.')
+    } finally {
+      matchChatSending.value = false
+    }
+  }
+
+  async function closeMatchChat() {
+    matchChatMatchId.value = ''
+    matchMessages.value = []
+  }
+
   async function loadPilot(taskId: string) {
     try {
       const pilot = await platformApi.getTaskPilot(taskId)
@@ -1267,6 +1310,14 @@ export const usePlatformStore = defineStore('platform', () => {
     publishing,
     chatMissing,
     chatLimit,
+    matchChatMatchId,
+    matchMessages,
+    matchChatLoading,
+    matchChatSending,
+    openMatchChat,
+    refreshMatchChat,
+    sendMatchChat,
+    closeMatchChat,
     loadWorkspace,
     refreshMe,
     loadSpecialistsDirectory,

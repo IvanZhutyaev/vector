@@ -174,6 +174,8 @@ func main() {
 	mux.Handle("GET /api/v1/executors/me/matches", authMiddleware(http.HandlerFunc(matchingHandler.ListMyInvitations)))
 	mux.Handle("POST /api/v1/executors/me/matches/{matchId}/respond", authMiddleware(http.HandlerFunc(matchingHandler.RespondToInvitation)))
 	mux.Handle("POST /api/v1/matches/{matchId}/explain", authMiddleware(aiLimiter(http.HandlerFunc(matchingHandler.ExplainMatch))))
+	mux.Handle("GET /api/v1/matches/{matchId}/messages", authMiddleware(http.HandlerFunc(matchingHandler.ListMatchMessages)))
+	mux.Handle("POST /api/v1/matches/{matchId}/messages", authMiddleware(http.HandlerFunc(matchingHandler.SendMatchMessage)))
 	mux.Handle("GET /api/v1/executors/me/trust", authMiddleware(http.HandlerFunc(trustHandler.GetMySummary)))
 	mux.Handle("GET /api/v1/customers/me/reliability", authMiddleware(http.HandlerFunc(trustHandler.CustomerReliability)))
 	mux.Handle("GET /api/v1/customers/{userId}/reliability", authMiddleware(http.HandlerFunc(trustHandler.CustomerReliability)))

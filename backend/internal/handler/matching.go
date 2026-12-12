@@ -120,6 +120,40 @@ func (h *MatchingHandler) ListMyInvitations(w http.ResponseWriter, r *http.Reque
 	writeJSON(w, http.StatusOK, map[string]any{"success": true, "data": invitations, "error": nil})
 }
 
+func (h *MatchingHandler) ListMatchMessages(w http.ResponseWriter, r *http.Request) {
+	messages, err := h.service.ListMatchMessages(
+		r.Context(),
+		r.Context().Value(middleware.UserIDKey).(string),
+		r.PathValue("matchId"),
+	)
+	if err != nil {
+		h.writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"success": true, "data": messages, "error": nil})
+}
+
+func (h *MatchingHandler) SendMatchMessage(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Content string `json:"content"`
+	}
+	if err := decodeEvidenceJSON(w, r, &request); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_REQUEST", err.Error(), nil)
+		return
+	}
+	message, err := h.service.SendMatchMessage(
+		r.Context(),
+		r.Context().Value(middleware.UserIDKey).(string),
+		r.PathValue("matchId"),
+		request.Content,
+	)
+	if err != nil {
+		h.writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"success": true, "data": message, "error": nil})
+}
+
 func (h *MatchingHandler) writeError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, repository.ErrTaskNotFound), errors.Is(err, repository.ErrUserNotFound), errors.Is(err, repository.ErrExecutorNotFound):
@@ -132,7 +166,7 @@ func (h *MatchingHandler) writeError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusForbidden, "FORBIDDEN", err.Error(), nil)
 	case errors.Is(err, repository.ErrTaskState), errors.Is(err, repository.ErrMatchState):
 		writeError(w, http.StatusConflict, "INVALID_TASK_STATE", err.Error(), nil)
-	case errors.Is(err, service.ErrMatchingInvalid):
+	case errors.Is(err, service.ErrMatchingInvalid), errors.Is(err, service.ErrMatchChatInvalid):
 		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error(), nil)
 	case strings.Contains(err.Error(), "invalid input syntax"):
 		// Невалидный UUID в path-параметре — ошибка клиента, а не сервера.

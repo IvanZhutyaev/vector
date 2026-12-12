@@ -68,6 +68,16 @@ type Match struct {
 	CreatedAt     time.Time       `json:"created_at"`
 }
 
+type MatchMessage struct {
+	ID         string    `json:"id"`
+	MatchID    string    `json:"match_id"`
+	SenderID   string    `json:"sender_id"`
+	SenderName string    `json:"sender_name,omitempty"`
+	SenderRole string    `json:"sender_role,omitempty"`
+	Content    string    `json:"content"`
+	CreatedAt  time.Time `json:"created_at"`
+}
+
 type MatchStatus string
 
 const (

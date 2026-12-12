@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppIcon from '../AppIcon.vue'
 import { useWorkspaceStore, type Proposal } from '../../stores/workspace'
@@ -41,14 +41,52 @@ function respondToInvitation(decision: 'accept' | 'decline') {
   void platform.respondToInvitation(taskId.value, decision)
 }
 
+// Переписка доступна после отклика/приглашения: у исполнителя — по его
+// отклику на эту задачу, у заказчика — по accepted/selected предложению.
+const chatMatch = computed<Proposal | null>(() => {
+  if (isDeveloper.value) {
+    const invitation = currentInvitation.value
+    return invitation && ['accepted', 'selected'].includes(invitation.status) ? invitation : null
+  }
+  return requestProposals.value.find(p => p.status === 'selected')
+    || requestProposals.value.find(p => p.status === 'accepted')
+    || null
+})
+const ownSenderRole = computed(() => (isDeveloper.value ? 'executor' : 'customer'))
+const chatInput = ref('')
+let chatPoll: number | undefined
+
+async function sendChatMessage() {
+  const text = chatInput.value.trim()
+  if (!text) return
+  await platform.sendMatchChat(text)
+  if (!platform.error) chatInput.value = ''
+}
+
+async function syncChat() {
+  if (chatMatch.value) await platform.openMatchChat(chatMatch.value.matchId)
+  else await platform.closeMatchChat()
+}
+
 async function load() {
   await platform.refreshMe()
   await platform.loadWorkspace()
   await platform.loadPilot(taskId.value)
+  await syncChat()
 }
 
-onMounted(load)
+onMounted(() => {
+  void load()
+  chatPoll = window.setInterval(() => {
+    if (platform.matchChatMatchId) void platform.refreshMatchChat()
+  }, 15000)
+})
 watch(taskId, load)
+watch(chatMatch, syncChat)
+onUnmounted(() => {
+  if (chatPoll) window.clearInterval(chatPoll)
+  void platform.closeMatchChat()
+})
 </script>
 
 <template>
@@ -146,6 +184,33 @@ watch(taskId, load)
 </button>
 </div>
             </template>
+          </section>
+          <section v-if="chatMatch" class="surface content-section match-chat-section">
+            <div class="section-heading">
+<div>
+<span class="eyebrow">ПЕРЕПИСКА</span>
+<h2>{{ isDeveloper ? 'Чат с заказчиком' : 'Чат с исполнителем' }}</h2>
+</div>
+</div>
+            <div class="conversation match-conversation">
+              <p v-if="platform.matchChatLoading && !platform.matchMessages.length" class="demo-note">Загружаем сообщения…</p>
+              <p v-else-if="!platform.matchMessages.length" class="demo-note">Сообщений пока нет — обсудите детали задачи, стоимость и сроки пилота.</p>
+              <div v-for="message in platform.matchMessages" :key="message.id" class="chat-message" :class="{ user: message.sender_role === ownSenderRole }">
+<div class="chat-message-body">
+<div class="chat-message-meta">
+<strong>{{ message.sender_name || 'Участник' }}</strong>
+<time :datetime="message.created_at">{{ new Date(message.created_at).toLocaleString('ru-RU') }}</time>
+</div>
+<div class="chat-bubble"><p>{{ message.content }}</p></div>
+</div>
+</div>
+            </div>
+            <form class="chat-composer" @submit.prevent="sendChatMessage">
+<div class="chat-input-wrap">
+<textarea v-model="chatInput" rows="2" placeholder="Напишите сообщение…" :disabled="platform.matchChatSending"></textarea>
+</div>
+<button class="button primary" type="submit" :disabled="platform.matchChatSending || !chatInput.trim()">Отправить</button>
+</form>
           </section>
           <section v-if="!isDeveloper" class="surface content-section">
             <div class="section-heading">
