@@ -9,6 +9,7 @@ result/task_draft должны соответствовать Go-моделям 
 """
 
 import json
+import re
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
@@ -53,14 +54,96 @@ def _history_text(messages) -> str:
     return "\n".join(parts)
 
 
-def _is_first_reply(messages) -> bool:
-    """Первый ответ ассистента: в истории ещё нет сообщений от ассистента."""
-    return not any(m.sender_type == "assistant" for m in messages)
+# Детерминированная ротация аспектов для ТЗ: модель склонна задавать
+# однотипные вопросы, поэтому номер вопроса жёстко привязан к теме.
+_TOPIC_ROTATION = [
+    "корневая причина и приоритет (что именно болит сильнее всего)",
+    "масштаб и частота процесса (объёмы, каналы, кто участвует)",
+    "как процесс устроен сейчас и где он живёт",
+    "что уже пробовали и почему не сработало",
+    "желаемый результат и как его измерять (KPI)",
+    "ограничения: что должно остаться под контролем человека, есть ли риски",
+]
+MAX_USER_MESSAGES = 15
 
 
-def _estimate_ok(estimate: str) -> bool:
-    """Оценка считается валидной, только если в ней есть конкретные цифры."""
-    return any(ch.isdigit() for ch in estimate)
+def _coverage_hint(messages) -> str:
+    """Подсказывает модели, какой аспект ТЗ закрывать следующим вопросом."""
+    user_count = sum(1 for m in messages if m.sender_type == "user")
+    if user_count <= 0:
+        return ""
+    if user_count - 1 >= len(_TOPIC_ROTATION):
+        # Чек-лист пройден целиком — дальше только завершение, новых тем нет.
+        return (
+            f"\nСЛУЖЕБНО (не показывай пользователю): это {user_count}-й ответ пользователя "
+            f"(максимум {MAX_USER_MESSAGES}), все аспекты чек-листа уже пройдены. "
+            "Если данных достаточно для отчёта — верни ready=true. Новый вопрос задавай "
+            "только если он закрывает критичный пробел, и он должен быть коротким."
+        )
+    idx = user_count - 1
+    covered = ", ".join(_TOPIC_ROTATION[:idx]) or "пока ничего"
+    return (
+        f"\nСЛУЖЕБНО (не показывай пользователю): это {user_count}-й ответ пользователя "
+        f"(максимум {MAX_USER_MESSAGES}). Уже пройдены аспекты: {covered}. "
+        f"Если ready=false — задай короткий вопрос именно про: {_TOPIC_ROTATION[idx]}. "
+        "Если данных уже достаточно для отчёта — верни ready=true вместо вопроса."
+    )
+
+
+# Страховочные вопросы по темам ротации: если модель выдала повтор
+# или пустой вопрос, подставляем вопрос нужного аспекта — так ТЗ
+# гарантированно собирает все поля, а диалог не выглядит анкето́й.
+_FALLBACK_QUESTIONS = [
+    "Что для вас сейчас больнее всего — и почему это проблема, а не просто неудобство?",
+    "Какой масштаб процесса: сколько обращений или операций в день и через какие каналы они поступают?",
+    "Где сейчас ведётся этот процесс — CRM, таблица, телефония, мессенджеры? Кто и как в нём работает?",
+    "Что уже пробовали для решения этой проблемы и почему не сработало?",
+    "По какому показателю вы поймёте, что проект удался — время ответа, доля автоматизации, выручка?",
+    "Что должно остаться под контролем человека и есть ли ограничения по данным или каналам?",
+]
+
+_WORD_RE = re.compile(r"[a-zа-яё0-9]+")
+
+
+def _norm_words(text: str) -> set:
+    return set(_WORD_RE.findall(text.lower()))
+
+
+def _topic_index(messages) -> int:
+    user_count = sum(1 for m in messages if m.sender_type == "user")
+    if user_count <= 0:
+        return 0
+    return min(user_count - 1, len(_TOPIC_ROTATION) - 1)
+
+
+def _previous_questions(messages) -> list:
+    questions = []
+    for m in messages:
+        if m.sender_type != "assistant":
+            continue
+        text = m.content or ""
+        # Убираем строку оценки и служебные фразы завершения.
+        lines = [ln for ln in text.splitlines() if ln.strip() and not ln.strip().startswith("Ориентировочно")]
+        text = " ".join(lines)
+        if "Информации достаточно" in text or "формирую отчёт" in text:
+            continue
+        if text.strip():
+            questions.append(text.strip())
+    return questions
+
+
+def _is_repetitive(question: str, history_questions: list) -> bool:
+    """Jaccard-сходство по словам > 0.55 — вопрос по сути повторяет прошлый."""
+    q = _norm_words(question)
+    if not q:
+        return False
+    for prev in history_questions:
+        p = _norm_words(prev)
+        if not p:
+            continue
+        if len(q & p) / len(q | p) > 0.55:
+            return True
+    return False
 
 
 _COMPLEXITY_MAP = {
@@ -134,45 +217,37 @@ def internal_diagnostic_message(request: InternalDiagnosticRequest):
     if request.message and (not request.messages or request.messages[-1].content != request.message):
         history += f"\nКлиент: {request.message}"
 
+    user_count = sum(1 for m in request.messages if m.sender_type == "user")
+    forced_done = user_count >= MAX_USER_MESSAGES
+
     prompt = INTERNAL_DIALOGUE_PROMPT.format(
         company=_company_text(request.company),
         history=history or "(диалог только начинается)",
-    )
-    first_reply = _is_first_reply(request.messages)
-    raw, source, usage = "", "mock", None
-    payload: dict = {}
-    # На первом ответе требуем estimate с цифрами — до двух попыток.
-    for attempt in range(2 if first_reply else 1):
-        raw, attempt_source, attempt_usage = ask_llm(prompt, "dialogue")
-        source, usage = attempt_source, attempt_usage
-        candidate = _extract_json(raw) or {}
-        estimate_candidate = candidate.get("estimate") or ""
-        if not isinstance(estimate_candidate, str):
-            estimate_candidate = str(estimate_candidate)
-        if not first_reply or _estimate_ok(estimate_candidate):
-            payload = candidate
-            break
-        payload = candidate
+    ) + _coverage_hint(request.messages)
+    raw, source, usage = ask_llm(prompt, "dialogue")
+    payload = _extract_json(raw) or {}
 
     question = payload.get("question") or payload.get("next_question") or ""
-    estimate = payload.get("estimate") or ""
-    if not isinstance(estimate, str):
-        estimate = str(estimate)
-    estimate = estimate.strip()
-    if not _estimate_ok(estimate):
-        estimate = ""
-    ready = bool(payload.get("ready") or payload.get("is_ready_to_complete"))
+    ready = bool(payload.get("ready") or payload.get("is_ready_to_complete")) or forced_done
 
     if ready:
         # Диагностика завершена: не возвращаем пользователю JSON/сырой текст модели.
-        question = question or "Спасибо! Информации достаточно — формирую отчёт диагностики."
-        estimate = ""
-    elif not question:
-        # LLM вернула не JSON — считаем весь текст вопросом.
-        question = raw.strip() if isinstance(raw, str) else ""
-
-    if estimate:
-        question = f"{estimate}\n\n{question}".strip()
+        question = "Спасибо! Информации достаточно — формирую отчёт диагностики."
+    else:
+        prev_questions = _previous_questions(request.messages)
+        if (
+            not question
+            or len(question) > 350
+            or _is_repetitive(question, prev_questions)
+        ):
+            # Модель повторилась, написала простыню или вернула пустоту —
+            # подставляем короткий вопрос по текущей теме ротации.
+            question = _FALLBACK_QUESTIONS[_topic_index(request.messages)]
+        if _is_repetitive(question, prev_questions):
+            # И запасной вопрос уже задавался — новых тем не осталось,
+            # данных достаточно: завершаем диалог принудительно.
+            ready = True
+            question = "Спасибо! Информации достаточно — формирую отчёт диагностики."
 
     missing = payload.get("missing") or payload.get("missing_information") or []
     if not isinstance(missing, list):

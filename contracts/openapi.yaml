@@ -1810,6 +1810,8 @@ components:
           items: { type: string }
         estimated_timeline:
           type: string
+        estimated_budget:
+          type: string
         required_resources:
           type: array
           items: { type: string }

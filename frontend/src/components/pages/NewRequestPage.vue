@@ -192,6 +192,8 @@ onMounted(async () => {
 <strong>Ориентировочная стоимость решения:</strong> {{ money(platform.diagResult.economic_assessment.implementation_cost, 'RUB') }}<template v-if="platform.diagResult.economic_assessment.payback_months != null"> · окупаемость ~{{ platform.diagResult.economic_assessment.payback_months }} мес.</template></p>
 <p v-if="platform.diagResult.task_draft?.estimated_timeline">
 <strong>Ориентировочный срок:</strong> {{ platform.diagResult.task_draft.estimated_timeline }}</p>
+<p v-if="platform.diagResult.task_draft?.estimated_budget">
+<strong>Ориентировочная стоимость:</strong> {{ platform.diagResult.task_draft.estimated_budget }}</p>
 <p v-if="Array.isArray(platform.diagResult.risks) && platform.diagResult.risks.length">
 <strong>Риски:</strong> {{ platform.diagResult.risks.join('; ') }}</p>
 <p v-if="platform.diagResult.economic_assessment && Array.isArray(platform.diagResult.economic_assessment.assumptions)" class="demo-note">{{ platform.diagResult.economic_assessment.assumptions.join(' ') }}</p>

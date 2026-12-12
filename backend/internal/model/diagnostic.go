@@ -90,5 +90,6 @@ type TaskDraft struct {
 	KPIs                   []KPI    `json:"kpis"`
 	Limitations            []string `json:"limitations"`
 	EstimatedTimeline      string   `json:"estimated_timeline"`
+	EstimatedBudget        string   `json:"estimated_budget,omitempty"`
 	RequiredResources      []string `json:"required_resources"`
 }

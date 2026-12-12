@@ -304,6 +304,7 @@ export type ApiDiagnostic = {
     kpis?: Array<Record<string, unknown>>
     limitations?: string[]
     estimated_timeline?: string
+    estimated_budget?: string
     required_resources?: string[]
   }
 }

@@ -136,7 +136,7 @@ export const usePlatformStore = defineStore('platform', () => {
   const draft = reactive({ title: '', category: 'Клиентский сервис', problem: '', process: '', outcome: '', budget: '', timeline: '', isMicrotask: false })
   const chatBusy = ref(false)
   const chatMissing = ref<string[]>([])
-  const chatLimit = 25
+  const chatLimit = 15
 
   const isDeveloper = computed(() => workspace.profile.role === 'developer')
   const isAdmin = computed(() => workspace.backendRole === 'admin')
@@ -290,6 +290,7 @@ export const usePlatformStore = defineStore('platform', () => {
     goal: string
     expected_result?: string
     estimated_timeline?: string
+    estimated_budget?: string
     technology_approach?: string[]
     kpis?: Array<Record<string, unknown>>
   }) {
@@ -306,6 +307,7 @@ export const usePlatformStore = defineStore('platform', () => {
         /бюджет|₽|руб|тыс|млн|миллион/i.test(answer),
       )
       if (budgetAnswer) draft.budget = budgetAnswer
+      else if (taskDraft.estimated_budget) draft.budget = taskDraft.estimated_budget
       const suggestion = inferRequest(`${taskDraft.title} ${taskDraft.problem_description}`)
       draft.category = suggestion.category
       workspace.diagnosticKpis = taskDraft.kpis || workspace.diagnosticKpis
@@ -479,6 +481,7 @@ export const usePlatformStore = defineStore('platform', () => {
             kpis: workspace.diagnosticKpis,
             limitations: [],
             estimated_timeline: draft.timeline,
+            estimated_budget: draft.budget,
             required_resources: [],
           })
         } catch {

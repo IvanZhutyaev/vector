@@ -20,7 +20,12 @@ var (
 	ErrDiagnosticInvalid    = errors.New("invalid diagnostic input")
 )
 
-const MaxDiagnosticMessageLength = 10_000
+const (
+	MaxDiagnosticMessageLength = 10_000
+	// MaxDiagnosticUserMessages — потолок ответов пользователя за одну диагностику.
+	// После него диалог принудительно завершается: дальше вопросы не нужны для ТЗ.
+	MaxDiagnosticUserMessages = 15
+)
 
 type DiagnosticService struct {
 	repo          *repository.DiagnosticRepository
@@ -165,13 +170,33 @@ func (s *DiagnosticService) AddMessage(ctx context.Context, userID, id, content 
 	if err != nil {
 		return nil, err
 	}
+	userMessageCount := 0
 	aiMessages := make([]any, 0, len(messages))
 	for _, message := range messages {
 		aiMessages = append(aiMessages, map[string]any{
 			"sender_type": message.SenderType,
 			"content":     message.Content,
 		})
+		if message.SenderType == "user" {
+			userMessageCount++
+		}
 	}
+
+	// Лимит вопросов исчерпан — не дёргаем LLM, сразу помечаем диалог готовым.
+	// Отчёт соберётся из всей истории на /complete в любом случае.
+	if userMessageCount >= MaxDiagnosticUserMessages {
+		assistantMessage := &model.DiagnosticMessage{
+			DiagnosticID: id,
+			SenderType:   "assistant",
+			Content:      "Спасибо! Достаточно данных — формирую отчёт диагностики.",
+			Metadata:     json.RawMessage(`{"missing":[],"ready":true,"demo":false,"source":"limit"}`),
+		}
+		if err := s.repo.AddMessage(ctx, assistantMessage); err != nil {
+			return nil, err
+		}
+		return assistantMessage, nil
+	}
+
 	company := s.diagnosticCompanyView(ctx, d)
 	assistantResponse, aiErr := s.ai.DiagnosticMessage(ctx, aiclient.DiagnosticMessageRequest{
 		DiagnosticID: id,
