@@ -28,6 +28,7 @@ type PilotService struct {
 	users         *repository.UserRepository
 	executors     *repository.ExecutorRepository
 	notifications *NotificationService
+	commissionPct float64
 }
 
 func NewPilotService(
@@ -36,8 +37,9 @@ func NewPilotService(
 	users *repository.UserRepository,
 	executors *repository.ExecutorRepository,
 	notifications *NotificationService,
+	commissionPct float64,
 ) *PilotService {
-	return &PilotService{pilots: pilots, tasks: tasks, users: users, executors: executors, notifications: notifications}
+	return &PilotService{pilots: pilots, tasks: tasks, users: users, executors: executors, notifications: notifications, commissionPct: commissionPct}
 }
 
 func (s *PilotService) Start(ctx context.Context, userID, taskID string, input model.CreatePilotInput) (*model.Pilot, error) {
@@ -170,7 +172,7 @@ func (s *PilotService) Decide(ctx context.Context, userID, pilotID string, input
 	if len(input.Note) > 2000 {
 		return nil, invalidPilot("note must be at most 2000 characters")
 	}
-	if err := s.pilots.Decide(ctx, userID, pilotID, input.Decision, input.Note, input.DeadlineExceptionReason, input.NDAAccepted); err != nil {
+	if err := s.pilots.Decide(ctx, userID, pilotID, input.Decision, input.Note, input.DeadlineExceptionReason, input.NDAAccepted, s.commissionPct); err != nil {
 		return nil, err
 	}
 	updated, err := s.pilots.GetByID(ctx, userID, pilotID)

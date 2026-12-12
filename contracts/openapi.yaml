@@ -1870,6 +1870,12 @@ components:
           type: boolean
           enum: [true]
           description: Эскроу существует только как тестовая запись; платежей нет.
+        commission_amount:
+          type: number
+          description: Комиссия платформы, фиксируется при RELEASED (симуляция).
+        payout_amount:
+          type: number
+          description: Сумма к выплате исполнителю после вычета комиссии (симуляция).
         created_at:
           type: string
           format: date-time
@@ -2271,6 +2277,17 @@ components:
         total_calls: { type: integer, format: int64 }
         total_tokens: { type: integer, format: int64 }
         total_latency_ms: { type: integer, format: int64 }
+        total_cost_rub: { type: number, description: Оценочная стоимость AI-вызовов за период, RUB }
+        by_service:
+          type: array
+          items:
+            type: object
+            required: [service_type, calls, tokens, cost_rub]
+            properties:
+              service_type: { type: string }
+              calls: { type: integer, format: int64 }
+              tokens: { type: integer, format: int64 }
+              cost_rub: { type: number }
         by_provider:
           type: array
           items:
@@ -2304,6 +2321,8 @@ components:
         output_tokens: { type: integer }
         total_tokens: { type: integer }
         latency_ms: { type: integer }
+        estimated_cost: { type: number, description: Оценочная стоимость вызова, RUB }
+        cost_currency: { type: string }
         status: { type: string }
         created_at: { type: string, format: date-time }
     AIUsageEnvelope:
@@ -2317,6 +2336,18 @@ components:
           properties:
             stats:
               $ref: "#/components/schemas/AIUsageStats"
+            economics:
+              type: object
+              description: Юнит-экономика AI за период (ТЗ §27.5)
+              properties:
+                currency: { type: string }
+                period_days: { type: integer }
+                diagnostics_completed: { type: integer }
+                tasks_published: { type: integer }
+                ai_users: { type: integer, format: int64 }
+                cost_per_diagnostic: { type: number }
+                cost_per_task: { type: number }
+                cost_per_user: { type: number }
             logs:
               type: array
               items:
@@ -2368,7 +2399,7 @@ components:
           maxLength: 100
     AdminStats:
       type: object
-      required: [users_total, customers, executors, admins, tasks_total, tasks_published, pilots_total, pilots_accepted, matches_total, trust_events_total, diagnostics_total]
+      required: [users_total, customers, executors, admins, tasks_total, tasks_published, pilots_total, pilots_accepted, matches_total, trust_events_total, diagnostics_total, diagnostics_completed, commission_revenue, commission_currency]
       properties:
         users_total: { type: integer }
         customers: { type: integer }
@@ -2381,6 +2412,9 @@ components:
         matches_total: { type: integer }
         trust_events_total: { type: integer }
         diagnostics_total: { type: integer }
+        diagnostics_completed: { type: integer, description: Завершённые диагностики (воронка конверсии) }
+        commission_revenue: { type: number, description: Сумма комиссий платформы по RELEASED-эскроу, RUB (симуляция) }
+        commission_currency: { type: string }
     AdminStatsEnvelope:
       type: object
       required: [success, data, error]

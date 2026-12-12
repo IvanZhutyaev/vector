@@ -72,13 +72,15 @@ type NDAAcceptInput struct {
 }
 
 type SimulatedEscrow struct {
-	ID        string                `json:"id"`
-	Amount    float64               `json:"amount"`
-	Currency  string                `json:"currency"`
-	Status    SimulatedEscrowStatus `json:"status"`
-	Simulated bool                  `json:"simulated"`
-	CreatedAt time.Time             `json:"created_at"`
-	UpdatedAt time.Time             `json:"updated_at"`
+	ID               string                `json:"id"`
+	Amount           float64               `json:"amount"`
+	Currency         string                `json:"currency"`
+	Status           SimulatedEscrowStatus `json:"status"`
+	Simulated        bool                  `json:"simulated"`
+	CommissionAmount *float64              `json:"commission_amount,omitempty"`
+	PayoutAmount     *float64              `json:"payout_amount,omitempty"`
+	CreatedAt        time.Time             `json:"created_at"`
+	UpdatedAt        time.Time             `json:"updated_at"`
 }
 
 type CreatePilotInput struct {

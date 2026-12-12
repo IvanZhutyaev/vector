@@ -51,6 +51,9 @@ type AdminStats struct {
 	MatchesTotal      int `json:"matches_total"`
 	TrustEventsTotal  int `json:"trust_events_total"`
 	DiagnosticsTotal  int `json:"diagnostics_total"`
+	DiagnosticsDone   int     `json:"diagnostics_completed"`
+	CommissionRevenue float64 `json:"commission_revenue"`
+	CommissionCurrency string `json:"commission_currency"`
 }
 
 type ModerateUserInput struct {
