@@ -256,7 +256,7 @@ onMounted(async () => {
 </div>
 <div class="form-actions">
 <RouterLink class="button quiet" to="/requests">Вернуться к запросам</RouterLink>
-<button class="button primary" type="submit" :disabled="platform.isLoading">Опубликовать задачу <AppIcon name="arrow" :size="17" />
+<button class="button primary" type="submit" :disabled="platform.isLoading || platform.publishing">{{ platform.publishing ? 'Публикация…' : 'Опубликовать задачу' }} <AppIcon name="arrow" :size="17" />
 </button>
 </div>
 </form>

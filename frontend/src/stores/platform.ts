@@ -162,6 +162,7 @@ export const usePlatformStore = defineStore('platform', () => {
   const diagSource = ref('')
   const draft = reactive({ title: '', category: 'Клиентский сервис', problem: '', process: '', outcome: '', budget: '', timeline: '', isMicrotask: false })
   const chatBusy = ref(false)
+  const publishing = ref(false)
   const chatMissing = ref<string[]>([])
   const chatLimit = 15
 
@@ -255,13 +256,22 @@ export const usePlatformStore = defineStore('platform', () => {
     error.value = ''
     try {
       await hydrateAccountProfile()
-      const { items } = await platformApi.listTasks()
+      // Задачи грузим отдельно: сбой /tasks не должен обнулять весь workspace
+      // (каталог специалистов, приглашения и предложения живут независимо).
+      let rawTasks: ApiTask[] = []
+      try {
+        rawTasks = (await platformApi.listTasks()).items
+      } catch (err) {
+        error.value = err instanceof ApiError
+          ? err.message
+          : errorMessage(err, 'Не удалось загрузить задачи.')
+      }
       let taskList = workspace.profile.role === 'developer'
-        ? items
-        : items.filter(task => task.company_id === workspace.companyId)
+        ? rawTasks
+        : rawTasks.filter(task => task.company_id === workspace.companyId)
       let invitations: Array<{ match: ApiMatch; task: { id: string; title: string; industry: string } }> = []
       if (workspace.profile.role === 'developer') {
-        invitations = await platformApi.listMyMatches()
+        invitations = await platformApi.listMyMatches().catch(() => [])
         const knownIds = new Set(taskList.map(task => task.id))
         const invitedTasks = (await Promise.all(
           invitations.filter(item => !knownIds.has(item.task.id)).map(item =>
@@ -324,24 +334,43 @@ export const usePlatformStore = defineStore('platform', () => {
       const fullName = [me.first_name, me.last_name].filter(Boolean).join(' ')
       if (fullName && !workspace.profile.name) workspace.profile.name = fullName
       if (me.email && !workspace.profile.email) workspace.profile.email = me.email
-      if (me.role === 'customer' && !workspace.companyId) {
-        const company = await platformApi.getMyCompany().catch(() => null)
-        const c = company as Record<string, unknown> | null
-        if (c?.id) {
-          workspace.companyId = String(c.id)
-          if (!workspace.profile.company && c.name) workspace.profile.company = String(c.name)
-          if (!workspace.profile.industry && c.industry) workspace.profile.industry = String(c.industry)
-          if (!workspace.profile.description && c.description) workspace.profile.description = String(c.description)
-          if (!workspace.profile.inn && c.inn) workspace.profile.inn = String(c.inn)
+      if (me.role === 'customer') {
+        // Подтягиваем компанию и business_context, если чего-то не хватает —
+        // поля process/challenge/goal/businessType живут только там.
+        const needsCompany = !workspace.companyId ||
+          !workspace.profile.businessType || !workspace.profile.process ||
+          !workspace.profile.challenge || !workspace.profile.goal
+        if (needsCompany) {
+          const company = await platformApi.getMyCompany().catch(() => null)
+          const c = company as Record<string, any> | null
+          if (c?.id) {
+            workspace.companyId = String(c.id)
+            if (!workspace.profile.company && c.name) workspace.profile.company = String(c.name)
+            if (!workspace.profile.industry && c.industry) workspace.profile.industry = String(c.industry)
+            if (!workspace.profile.description && c.description) workspace.profile.description = String(c.description)
+            if (!workspace.profile.inn && c.inn) workspace.profile.inn = String(c.inn)
+            const ctx = (c.business_context || {}) as Record<string, unknown>
+            if (!workspace.profile.businessType && ctx.business_type) workspace.profile.businessType = String(ctx.business_type)
+            if (!workspace.profile.process && ctx.process) workspace.profile.process = String(ctx.process)
+            if (!workspace.profile.challenge && ctx.challenge) workspace.profile.challenge = String(ctx.challenge)
+            if (!workspace.profile.goal && ctx.goal) workspace.profile.goal = String(ctx.goal)
+          }
         }
       }
-      if (me.role === 'executor' && !workspace.executorProfileId) {
-        const profile = await platformApi.getMyExecutorProfile().catch(() => null)
-        if (profile?.id) {
-          workspace.executorProfileId = String(profile.id)
-          if (!workspace.profile.name && fullName) workspace.profile.name = fullName
-          if (!workspace.profile.specialty && profile.headline) workspace.profile.specialty = String(profile.headline)
-          if (!workspace.profile.expertise && profile.description) workspace.profile.expertise = String(profile.description)
+      if (me.role === 'executor') {
+        const needsProfile = !workspace.executorProfileId ||
+          !workspace.profile.specialty || !workspace.profile.tools || !workspace.profile.experience
+        if (needsProfile) {
+          const profile = await platformApi.getMyExecutorProfile().catch(() => null)
+          if (profile?.id) {
+            if (!workspace.executorProfileId) workspace.executorProfileId = String(profile.id)
+            if (!workspace.profile.specialty) workspace.profile.specialty = String(profile.specialization || profile.headline || '')
+            if (!workspace.profile.expertise) workspace.profile.expertise = String(profile.description || '')
+            if (!workspace.profile.experience && profile.experience_years) workspace.profile.experience = `${profile.experience_years} лет`
+            if (!workspace.profile.tools && profile.skills?.length) {
+              workspace.profile.tools = profile.skills.map(skill => skill.name).join(', ')
+            }
+          }
         }
       }
     } catch {
@@ -518,16 +547,56 @@ export const usePlatformStore = defineStore('platform', () => {
   function parseBudget(value: string) {
     // Отбрасываем числа со сроками ("2-3 месяца"), чтобы они не попали в бюджет.
     const withoutTerms = value.replace(/\d+(?:[.,]\d+)?(?:\s*[-–—]\s*\d+(?:[.,]\d+)?)?\s*(?:месяц\w*|недел\w*|дн\w*|год\w*|час\w*)/gi, ' ')
-    const numbers = withoutTerms.replace(/\s/g, '').match(/\d+(?:[.,]\d+)?/g)?.map(item => Number(item.replace(',', '.'))) || []
-    const multiplier = /млн/i.test(value) ? 1_000_000 : /тыс/i.test(value) ? 1_000 : 1
+      // Склеиваем разряды: "600 000" — это одно число, а не два.
+      .replace(/(\d)\s+(?=\d)/g, '$1')
+    const numbers = [...withoutTerms.matchAll(/\d+(?:[.,]\d+)?/g)]
+    const UNIT_RE = /млрд\.?|млн\.?|тыс\.?|\bк\b|\bk\b/i
+    const multiplierOf = (unit: string) =>
+      unit.toLowerCase().startsWith('млрд') ? 1_000_000_000
+        : unit.toLowerCase().startsWith('млн') ? 1_000_000
+          : unit.toLowerCase().startsWith('тыс') || unit.toLowerCase() === 'к' || unit.toLowerCase() === 'k' ? 1_000
+            : 1
+    // Единица берётся из текста сразу после числа ("500 тыс."), а для чисел
+    // без своей единицы — из ближайшей единицы правее ("300–500 тыс." → обе в тыс.).
+    // Это чинит смешанные диапазоны вида "от 300 тыс. до 1 млн", где старый
+    // код брал один множитель на всю строку и ломал budget_min > budget_max.
+    const parsed = numbers.map((match, index) => {
+      const value = Number(match[0].replace(',', '.'))
+      if (!Number.isFinite(value)) return null
+      const gapEnd = index + 1 < numbers.length ? numbers[index + 1]!.index! : withoutTerms.length
+      const gap = withoutTerms.slice(match.index! + match[0].length, gapEnd)
+      let unit = gap.match(UNIT_RE)?.[0] || ''
+      if (!unit) {
+        const rest = withoutTerms.slice(match.index! + match[0].length)
+        unit = rest.match(UNIT_RE)?.[0] || ''
+      }
+      return { value: value * multiplierOf(unit), scaled: multiplierOf(unit) > 1 }
+    }).filter((item): item is { value: number; scaled: boolean } => item !== null && item.value > 0)
+    // Если в строке есть числа с единицами, «голые» мелкие числа — это
+    // обычно не деньги ("500 тыс. ₽, 2 этапа"), отбрасываем их.
+    const hasScaled = parsed.some(item => item.scaled)
+    const values = parsed
+      .filter(item => !hasScaled || item.scaled || item.value >= 1000)
+      .map(item => item.value)
     return {
-      budget_min: numbers.length ? Math.min(...numbers) * multiplier : undefined,
-      budget_max: numbers.length > 1 ? Math.max(...numbers) * multiplier : numbers.length ? numbers[0]! * multiplier : undefined,
+      budget_min: values.length ? Math.min(...values) : undefined,
+      budget_max: values.length > 1 ? Math.max(...values) : values.length ? values[0]! : undefined,
     }
   }
 
   async function publish() {
-    if (!workspace.diagnosticCompleted || !workspace.companyId) return
+    // Раньше при пустом companyId/diagnosticCompleted функция молча
+    // возвращалась — кнопка «Опубликовать» выглядела сломанной.
+    if (publishing.value) return
+    if (!workspace.diagnosticCompleted) {
+      error.value = 'Сначала завершите ИИ-диагностику — без неё задача не публикуется.'
+      return
+    }
+    if (!workspace.companyId) {
+      error.value = 'Не удалось определить компанию аккаунта. Обновите страницу; если ошибка повторится — заполните профиль компании.'
+      return
+    }
+    publishing.value = true
     error.value = ''
     const kpis = parseKpiRows()
     if (!kpis) {
@@ -597,9 +666,9 @@ export const usePlatformStore = defineStore('platform', () => {
       try {
         await platformApi.matchTask(published.id)
       } catch (matchError) {
-        await loadWorkspace()
-        error.value = `Задача опубликована, но подбор не завершился: ${matchError instanceof Error ? matchError.message : 'ошибка сервера'}`
-        return
+        // Задача уже опубликована — не блокируем переход на её страницу,
+        // иначе повторная публикация создаст дубликат задачи.
+        workspace.notify(`Задача опубликована, но автоподбор исполнителей не завершился: ${matchError instanceof Error ? matchError.message : 'ошибка сервера'}. Исполнители смогут откликнуться сами.`)
       }
       const history: ChatSession = {
         id: workspace.diagnosticId,
@@ -628,6 +697,8 @@ export const usePlatformStore = defineStore('platform', () => {
       error.value = err instanceof ApiError
         ? err.message
         : errorMessage(err, 'Не удалось опубликовать задачу.')
+    } finally {
+      publishing.value = false
     }
   }
 
@@ -1056,7 +1127,7 @@ export const usePlatformStore = defineStore('platform', () => {
     error.value = ''
     try {
       if (workspace.profile.role === 'developer') {
-        await platformApi.updateExecutorProfile(workspace.executorProfileId, {
+        const profilePayload = {
           headline: workspace.profile.specialty,
           description: workspace.profile.expertise,
           specialization: workspace.profile.specialty,
@@ -1065,14 +1136,42 @@ export const usePlatformStore = defineStore('platform', () => {
           legal_form: '',
           level: executorDetail.value?.level || 'specialist',
           mentor_id: executorDetail.value?.mentor_id || '',
-        })
+        }
+        // Профиля может не быть (регистрация оборвалась) — создаём, а не падаем с 404.
+        if (!workspace.executorProfileId) {
+          const created = await platformApi.createExecutorProfile(profilePayload)
+          workspace.executorProfileId = String((created as Record<string, unknown>).id || '')
+        }
+        if (workspace.executorProfileId) {
+          await platformApi.updateExecutorProfile(workspace.executorProfileId, profilePayload)
+        }
       } else {
-        await platformApi.updateCompany(workspace.companyId, {
-          name: workspace.profile.company,
-          industry: workspace.profile.industry,
-          description: workspace.profile.description,
-          inn: workspace.profile.inn || '',
-        })
+        // process/challenge/goal/businessType хранятся в business_context —
+        // без них поля профиля не переживают перезаход на другое устройство.
+        const businessContext = {
+          business_type: workspace.profile.businessType,
+          process: workspace.profile.process,
+          challenge: workspace.profile.challenge,
+          goal: workspace.profile.goal,
+        }
+        if (!workspace.companyId) {
+          const company = await platformApi.createCompany({
+            name: workspace.profile.company,
+            industry: workspace.profile.industry,
+            description: workspace.profile.description,
+            inn: workspace.profile.inn || '',
+            business_context: businessContext,
+          })
+          workspace.companyId = String((company as Record<string, unknown>).id || '')
+        } else {
+          await platformApi.updateCompany(workspace.companyId, {
+            name: workspace.profile.company,
+            industry: workspace.profile.industry,
+            description: workspace.profile.description,
+            inn: workspace.profile.inn || '',
+            business_context: businessContext,
+          })
+        }
         await loadCompanyVerification()
       }
       workspace.notify('Профиль сохранён')
@@ -1132,6 +1231,7 @@ export const usePlatformStore = defineStore('platform', () => {
     diagSource,
     draft,
     chatBusy,
+    publishing,
     chatMissing,
     chatLimit,
     loadWorkspace,
