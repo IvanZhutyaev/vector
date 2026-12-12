@@ -91,6 +91,12 @@ async function finish() {
         industry: profile.industry.trim(),
         description: profile.description.trim(),
         inn: profile.inn.trim(),
+        business_context: {
+          business_type: profile.businessType.trim(),
+          process: profile.process.trim(),
+          challenge: profile.challenge.trim(),
+          goal: profile.goal.trim(),
+        },
       })
       workspace.companyId = String(company.id)
     }

@@ -172,7 +172,7 @@ func (s *DiagnosticService) AddMessage(ctx context.Context, userID, id, content 
 			"content":     message.Content,
 		})
 	}
-	company := s.companyView(ctx, d.CompanyID)
+	company := s.diagnosticCompanyView(ctx, d)
 	assistantResponse, aiErr := s.ai.DiagnosticMessage(ctx, aiclient.DiagnosticMessageRequest{
 		DiagnosticID: id,
 		Company:      company,
@@ -228,7 +228,7 @@ func (s *DiagnosticService) Complete(ctx context.Context, userID, id string) (*m
 			"content":     message.Content,
 		})
 	}
-	company := s.companyView(ctx, d.CompanyID)
+	company := s.diagnosticCompanyView(ctx, d)
 	response, aiErr := s.ai.DiagnosticComplete(ctx, aiclient.DiagnosticCompleteRequest{
 		DiagnosticID: id,
 		Company:      company,
@@ -355,13 +355,36 @@ func (s *DiagnosticService) companyView(ctx context.Context, companyID *string) 
 	if err != nil {
 		return nil
 	}
-	return map[string]any{
+	view := map[string]any{
 		"id":             company.ID,
 		"name":           company.Name,
 		"industry":       company.Industry,
 		"description":    company.Description,
 		"employee_count": company.EmployeeCount,
 	}
+	if len(company.BusinessContext) > 0 {
+		var ctx map[string]any
+		if err := json.Unmarshal(company.BusinessContext, &ctx); err == nil && len(ctx) > 0 {
+			view["business_context"] = ctx
+		}
+	}
+	return view
+}
+
+// diagnosticCompanyView объединяет данные компании с контекстом,
+// который заказчик указал при старте диагностики (из профиля регистрации).
+func (s *DiagnosticService) diagnosticCompanyView(ctx context.Context, d *model.Diagnostic) map[string]any {
+	view := s.companyView(ctx, d.CompanyID)
+	if view == nil {
+		view = map[string]any{}
+	}
+	if len(d.BusinessContext) > 0 {
+		var sessionCtx map[string]any
+		if err := json.Unmarshal(d.BusinessContext, &sessionCtx); err == nil && len(sessionCtx) > 0 {
+			view["session_context"] = sessionCtx
+		}
+	}
+	return view
 }
 
 func fallbackCompleteResponse() aiclient.DiagnosticCompleteResponse {

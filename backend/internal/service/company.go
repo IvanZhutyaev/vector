@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 
 	"github.com/IvanZhutyaev/vector/backend/internal/model"
@@ -18,7 +19,7 @@ func NewCompanyService(repo *repository.CompanyRepository) *CompanyService {
 	return &CompanyService{repo: repo}
 }
 
-func (s *CompanyService) Create(ctx context.Context, ownerID, name, industry, description string, employeeCount int, website, inn string) (*model.Company, error) {
+func (s *CompanyService) Create(ctx context.Context, ownerID, name, industry, description string, employeeCount int, website, inn string, businessContext json.RawMessage) (*model.Company, error) {
 	inn = NormalizeINN(inn)
 	status := "unverified"
 	if inn != "" {
@@ -36,6 +37,7 @@ func (s *CompanyService) Create(ctx context.Context, ownerID, name, industry, de
 		Website:            website,
 		Inn:                inn,
 		VerificationStatus: status,
+		BusinessContext:    businessContext,
 	}
 	if err := s.repo.Create(ctx, c); err != nil {
 		return nil, err

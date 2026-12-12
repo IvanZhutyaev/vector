@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/IvanZhutyaev/vector/backend/internal/middleware"
 	"github.com/IvanZhutyaev/vector/backend/internal/model"
 	"github.com/IvanZhutyaev/vector/backend/internal/service"
-	"github.com/IvanZhutyaev/vector/backend/internal/middleware"
 )
 
 type CompanyHandler struct {
@@ -20,21 +20,23 @@ func NewCompanyHandler(companyService *service.CompanyService) *CompanyHandler {
 }
 
 type createCompanyRequest struct {
-	Name          string `json:"name"`
-	Industry      string `json:"industry"`
-	Description   string `json:"description"`
-	EmployeeCount int    `json:"employee_count"`
-	Website       string `json:"website"`
-	Inn           string `json:"inn"`
+	Name            string          `json:"name"`
+	Industry        string          `json:"industry"`
+	Description     string          `json:"description"`
+	EmployeeCount   int             `json:"employee_count"`
+	Website         string          `json:"website"`
+	Inn             string          `json:"inn"`
+	BusinessContext json.RawMessage `json:"business_context"`
 }
 
 type updateCompanyRequest struct {
-	Name          string `json:"name,omitempty"`
-	Industry      string `json:"industry,omitempty"`
-	Description   string `json:"description,omitempty"`
-	EmployeeCount int    `json:"employee_count,omitempty"`
-	Website       string `json:"website,omitempty"`
-	Inn           string `json:"inn,omitempty"`
+	Name            string          `json:"name,omitempty"`
+	Industry        string          `json:"industry,omitempty"`
+	Description     string          `json:"description,omitempty"`
+	EmployeeCount   int             `json:"employee_count,omitempty"`
+	Website         string          `json:"website,omitempty"`
+	Inn             string          `json:"inn,omitempty"`
+	BusinessContext json.RawMessage `json:"business_context,omitempty"`
 }
 
 func (h *CompanyHandler) Create(w http.ResponseWriter, r *http.Request) {
@@ -50,7 +52,7 @@ func (h *CompanyHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	c, err := h.companyService.Create(r.Context(), userID, req.Name, req.Industry, req.Description, req.EmployeeCount, req.Website, req.Inn)
+	c, err := h.companyService.Create(r.Context(), userID, req.Name, req.Industry, req.Description, req.EmployeeCount, req.Website, req.Inn, req.BusinessContext)
 	if err != nil {
 		if errors.Is(err, service.ErrCompanyInvalid) {
 			writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "invalid INN: expected 10 or 12 digits with valid checksum", nil)
@@ -62,17 +64,17 @@ func (h *CompanyHandler) Create(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"success": true,
 		"data": map[string]any{
-			"id":           c.ID,
-			"owner_id":     c.OwnerID,
-			"name":         c.Name,
-			"industry":     c.Industry,
-			"description":  c.Description,
-			"employee_count": c.EmployeeCount,
-			"website":      c.Website,
-			"inn":          c.Inn,
+			"id":                  c.ID,
+			"owner_id":            c.OwnerID,
+			"name":                c.Name,
+			"industry":            c.Industry,
+			"description":         c.Description,
+			"employee_count":      c.EmployeeCount,
+			"website":             c.Website,
+			"inn":                 c.Inn,
 			"verification_status": c.VerificationStatus,
-			"created_at":   c.CreatedAt,
-			"updated_at":   c.UpdatedAt,
+			"created_at":          c.CreatedAt,
+			"updated_at":          c.UpdatedAt,
 		},
 		"error": nil,
 	})
@@ -91,8 +93,8 @@ func (h *CompanyHandler) GetByID(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success": true,
-		"data": c,
-		"error": nil,
+		"data":    c,
+		"error":   nil,
 	})
 }
 
@@ -109,8 +111,8 @@ func (h *CompanyHandler) GetMy(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success": true,
-		"data": c,
-		"error": nil,
+		"data":    c,
+		"error":   nil,
 	})
 }
 
@@ -143,14 +145,15 @@ func (h *CompanyHandler) Update(w http.ResponseWriter, r *http.Request) {
 		inn = existing.Inn
 	}
 	c := &model.Company{
-		ID:           id,
-		OwnerID:      existing.OwnerID,
-		Name:         req.Name,
-		Industry:     req.Industry,
-		Description:  req.Description,
-		EmployeeCount: req.EmployeeCount,
-		Website:      req.Website,
-		Inn:          inn,
+		ID:              id,
+		OwnerID:         existing.OwnerID,
+		Name:            req.Name,
+		Industry:        req.Industry,
+		Description:     req.Description,
+		EmployeeCount:   req.EmployeeCount,
+		Website:         req.Website,
+		Inn:             inn,
+		BusinessContext: req.BusinessContext,
 	}
 	if err := h.companyService.Update(r.Context(), id, c); err != nil {
 		if errors.Is(err, service.ErrCompanyInvalid) {
@@ -162,8 +165,8 @@ func (h *CompanyHandler) Update(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success": true,
-		"data": c,
-		"error": nil,
+		"data":    c,
+		"error":   nil,
 	})
 }
 
@@ -184,7 +187,7 @@ func (h *CompanyHandler) List(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success": true,
-		"data": list,
-		"error": nil,
+		"data":    list,
+		"error":   nil,
 	})
 }
