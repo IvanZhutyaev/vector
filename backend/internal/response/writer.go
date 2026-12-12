@@ -2,7 +2,9 @@ package response
 
 import (
 	"encoding/json"
+	"log/slog"
 	"net/http"
+	"strings"
 )
 
 // APIError describes a single structured error for the public API.
@@ -33,6 +35,26 @@ func OK(w http.ResponseWriter, data any) {
 	})
 }
 
+// internalMarkers — признаки сырых ошибок БД/сети, которые нельзя отдавать клиенту.
+var internalMarkers = []string{
+	"SQLSTATE", "ERROR:", "pq:", "pgx", "EOF", "connection refused",
+	"connection reset", "i/o timeout", "no rows", "violates",
+}
+
+func sanitizeMessage(status int, message string) string {
+	if status < http.StatusInternalServerError {
+		return message
+	}
+	lower := strings.ToLower(message)
+	for _, marker := range internalMarkers {
+		if strings.Contains(lower, strings.ToLower(marker)) {
+			slog.Warn("internal error details hidden from client", "original", message)
+			return "Внутренняя ошибка сервера"
+		}
+	}
+	return message
+}
+
 // Error writes a failed response with code, message and optional details.
 func Error(w http.ResponseWriter, status int, code, message string, details any) {
 	WriteJSON(w, status, Envelope{
@@ -40,7 +62,7 @@ func Error(w http.ResponseWriter, status int, code, message string, details any)
 		Data:    nil,
 		Error: &APIError{
 			Code:    code,
-			Message: message,
+			Message: sanitizeMessage(status, message),
 			Details: details,
 		},
 	})

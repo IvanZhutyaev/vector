@@ -4,6 +4,7 @@ import (
 	"net"
 	"net/http"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -55,6 +56,13 @@ func RateLimit(maxRequests int, window time.Duration) func(http.Handler) http.Ha
 func rateLimitKey(r *http.Request) string {
 	if userID, ok := r.Context().Value(UserIDKey).(string); ok && userID != "" {
 		return "user:" + userID
+	}
+	// За прокси (vite/nginx) RemoteAddr — адрес прокси, все юзеры попадают
+	// в один IP-бакет и делят лимит. Берём реальный IP из X-Forwarded-For.
+	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+		if ip := strings.TrimSpace(strings.Split(xff, ",")[0]); ip != "" {
+			return "ip:" + ip
+		}
 	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {

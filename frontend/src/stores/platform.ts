@@ -235,9 +235,11 @@ export const usePlatformStore = defineStore('platform', () => {
       if (workspace.profile.role === 'developer') {
         invitations = await platformApi.listMyMatches()
         const knownIds = new Set(taskList.map(task => task.id))
-        const invitedTasks = await Promise.all(
-          invitations.filter(item => !knownIds.has(item.task.id)).map(item => platformApi.getTask(item.task.id)),
-        )
+        const invitedTasks = (await Promise.all(
+          invitations.filter(item => !knownIds.has(item.task.id)).map(item =>
+            platformApi.getTask(item.task.id).catch(() => null),
+          ),
+        )).filter((task): task is ApiTask => task !== null)
         taskList = [...taskList, ...invitedTasks]
       }
 
@@ -245,8 +247,12 @@ export const usePlatformStore = defineStore('platform', () => {
       if (workspace.profile.role !== 'developer' && workspace.companyId) companyNames.set(workspace.companyId, workspace.profile.company)
       const missingCompanies = [...new Set(taskList.map(task => task.company_id))]
         .filter(companyId => !companyNames.has(companyId))
-      const companies = await Promise.all(missingCompanies.map(companyId => platformApi.getCompany(companyId)))
-      for (const company of companies) companyNames.set(String(company.id), String(company.name || 'Компания'))
+      const companies = await Promise.all(missingCompanies.map(companyId =>
+        platformApi.getCompany(companyId).catch(() => null),
+      ))
+      for (const company of companies) {
+        if (company) companyNames.set(String(company.id), String(company.name || 'Компания'))
+      }
 
       workspace.requests = taskList.map(task => mapTask(task, companyNames.get(task.company_id) || 'Компания'))
       workspace.catalog.developers.splice(0)
@@ -255,8 +261,10 @@ export const usePlatformStore = defineStore('platform', () => {
         workspace.proposals = invitations.map(item => mapMatch(item.match, true))
       } else {
         const matchableTasks = taskList.filter(task => ['MATCHING', 'IN_REVIEW', 'ASSIGNED', 'PILOT_ACTIVE', 'COMPLETED'].includes(task.status))
-        const matches = await Promise.all(matchableTasks.map(task => platformApi.getMatches(task.id)))
-        workspace.proposals = matches.flat().map(match => mapMatch(match))
+        const matchesPerTask = await Promise.all(matchableTasks.map(task =>
+          platformApi.getMatches(task.id).catch(() => [] as ApiMatch[]),
+        ))
+        workspace.proposals = matchesPerTask.flat().map(match => mapMatch(match))
       }
     } catch (err) {
       error.value = err instanceof ApiError

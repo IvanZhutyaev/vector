@@ -6,6 +6,7 @@ from app.api.routes import router
 from app.api.internal import internal_router
 from app.core.config import settings
 from app.core.limiter import limiter
+import os
 import uvicorn
 
 app = FastAPI(
@@ -53,4 +54,11 @@ def health_check():
 
 
 if __name__ == "__main__":
-    uvicorn.run("app.main:app", host=settings.AI_HOST, port=settings.AI_PORT, reload=True)
+    # reload=True в Docker даёт лишний процесс-наблюдатель и может подвешивать контейнер.
+    # Локальный hot-reload включается явно: AI_RELOAD=1 python -m app.main
+    uvicorn.run(
+        "app.main:app",
+        host=settings.AI_HOST,
+        port=settings.AI_PORT,
+        reload=os.getenv("AI_RELOAD") == "1",
+    )

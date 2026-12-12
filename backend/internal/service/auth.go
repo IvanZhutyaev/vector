@@ -112,17 +112,18 @@ func (s *AuthService) Refresh(ctx context.Context, refreshToken string) (*Tokens
 		return nil, err
 	}
 
-	userID := claims["sub"].(string)
-	tokenHash := hashToken(refreshToken)
+	sub, ok := claims["sub"].(string)
+	if !ok || sub == "" {
+		return nil, errors.New("invalid token claims")
+	}
 
-	// Проверяем, что refresh-токен существует и не отозван
-	// Используем прямой запрос к БД через репозиторий — здесь упрощённо через userRepo
-	// (в продакшене вынести в отдельный репозиторий refresh-токенов)
-	_ = tokenHash
-	_ = userID
+	// Не выпускаем новые токены для удалённого/несуществующего пользователя.
+	if _, err := s.userRepo.GetByID(ctx, sub); err != nil {
+		return nil, err
+	}
 
 	// Для MVP: выпускаем новую пару, старый токен не отзываем здесь (можно доработать)
-	return s.issueTokens(ctx, userID)
+	return s.issueTokens(ctx, sub)
 }
 
 func (s *AuthService) Logout(ctx context.Context, refreshToken string) error {

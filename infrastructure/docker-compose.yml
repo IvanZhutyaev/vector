@@ -57,7 +57,12 @@ services:
     build:
       context: ../frontend
     environment:
-      VITE_API_BASE_URL: http://localhost:8080
+      # Пустой VITE_API_BASE_URL = same-origin /api через vite-прокси ниже —
+      # работает с любого устройства в LAN, CORS не нужен.
+      VITE_API_BASE_URL: ${VITE_API_BASE_URL:-}
+      # Внутри compose-сети backend доступен по имени сервиса, не localhost.
+      # Значение из .env (localhost:8080) здесь не подходит — задаём явно.
+      VITE_API_PROXY_TARGET: http://backend:8080
     ports:
       - "5173:5173"
     depends_on:

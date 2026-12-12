@@ -314,7 +314,19 @@ type ApiEnvelope<T> = {
   error: null | { code?: string; message?: string }
 }
 
-const apiBase = () => import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080'
+const DEFAULT_TIMEOUT_MS = 30_000
+// AI-эндпоинты (диагностика, matching, explain) могут идти до ~90с на бэке.
+const LONG_TIMEOUT_MS = 120_000
+const RETRY_DELAY_MS = 800
+const RETRYABLE_STATUSES = new Set([502, 503, 504])
+
+// Пустой VITE_API_BASE_URL = same-origin запросы через vite-прокси /api.
+// Это работает с любого устройства в LAN и не требует CORS.
+// Для статического прод-развёртывания без прокси задайте абсолютный URL.
+const apiBase = () => {
+  const value = import.meta.env.VITE_API_BASE_URL
+  return value === undefined || value === '' ? '' : value.replace(/\/+$/, '')
+}
 const tokenStorageKey = 'vector-auth-tokens'
 
 export class ApiError extends Error {
@@ -384,36 +396,80 @@ async function decodeEnvelope<T>(response: Response): Promise<T> {
   return body.data as T
 }
 
-async function request(path: string, options: RequestInit, token?: string): Promise<Response> {
+async function request(path: string, options: RequestInit, token?: string, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<Response> {
   const headers = new Headers(options.headers)
   if (options.body) headers.set('Content-Type', 'application/json')
   if (token) headers.set('Authorization', `Bearer ${token}`)
-  return fetch(`${apiBase()}/api/v1${path}`, { ...options, headers })
-}
-
-async function refreshTokens(tokens: AuthTokens): Promise<AuthTokens> {
-  const response = await request('/auth/refresh', {
-    method: 'POST',
-    body: JSON.stringify({ refresh_token: tokens.refresh_token }),
-  })
-  const refreshed = await decodeEnvelope<AuthTokens>(response)
-  saveAuthTokens(refreshed)
-  return refreshed
-}
-
-export async function apiRequest<T = unknown>(path: string, options: RequestInit = {}): Promise<T> {
-  let tokens = readAuthTokens()
-  let response = await request(path, options, tokens?.access_token)
-  if (response.status === 401 && tokens && path !== '/auth/refresh') {
-    try {
-      tokens = await refreshTokens(tokens)
-      response = await request(path, options, tokens.access_token)
-    } catch (error) {
-      clearAuthTokens()
-      throw error
+  try {
+    return await fetch(`${apiBase()}/api/v1${path}`, {
+      ...options,
+      headers,
+      signal: AbortSignal.timeout(timeoutMs),
+    })
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'TimeoutError') {
+      throw new ApiError('Сервер не ответил вовремя. Попробуйте ещё раз.', 0, 'TIMEOUT')
     }
+    if (error instanceof TypeError) {
+      throw new ApiError('Не удалось связаться с сервером. Проверьте, что backend запущен.', 0, 'NETWORK')
+    }
+    throw error
   }
-  return decodeEnvelope<T>(response)
+}
+
+let refreshInFlight: Promise<AuthTokens> | null = null
+
+function refreshTokens(tokens: AuthTokens): Promise<AuthTokens> {
+  // Single-flight: параллельные 401 не должны плодить конкурентные refresh.
+  if (!refreshInFlight) {
+    refreshInFlight = (async () => {
+      const response = await request('/auth/refresh', {
+        method: 'POST',
+        body: JSON.stringify({ refresh_token: tokens.refresh_token }),
+      })
+      const refreshed = await decodeEnvelope<AuthTokens>(response)
+      saveAuthTokens(refreshed)
+      return refreshed
+    })().finally(() => {
+      refreshInFlight = null
+    })
+  }
+  return refreshInFlight
+}
+
+function isRetryable(error: unknown, method?: string): boolean {
+  if (method && method !== 'GET') return false
+  if (!(error instanceof ApiError)) return false
+  return error.code === 'NETWORK' || error.code === 'TIMEOUT' || RETRYABLE_STATUSES.has(error.status)
+}
+
+export async function apiRequest<T = unknown>(
+  path: string,
+  options: RequestInit = {},
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+): Promise<T> {
+  const attempt = async (): Promise<T> => {
+    let tokens = readAuthTokens()
+    let response = await request(path, options, tokens?.access_token, timeoutMs)
+    if (response.status === 401 && tokens && path !== '/auth/refresh') {
+      try {
+        tokens = await refreshTokens(tokens)
+        response = await request(path, options, tokens.access_token, timeoutMs)
+      } catch (refreshError) {
+        clearAuthTokens()
+        throw refreshError
+      }
+    }
+    return decodeEnvelope<T>(response)
+  }
+  try {
+    return await attempt()
+  } catch (error) {
+    const method = (options.method || 'GET').toUpperCase()
+    if (!isRetryable(error, method)) throw error
+    await new Promise(resolve => setTimeout(resolve, RETRY_DELAY_MS))
+    return attempt()
+  }
 }
 
 const json = (value: unknown) => JSON.stringify(value)
@@ -461,9 +517,9 @@ export const platformApi = {
     }>(`/diagnostics/${id}/messages`, {
       method: 'POST',
       body: json({ content }),
-    }),
+    }, LONG_TIMEOUT_MS),
   completeDiagnostic: (id: string) =>
-    apiRequest<ApiDiagnostic>(`/diagnostics/${id}/complete`, { method: 'POST' }),
+    apiRequest<ApiDiagnostic>(`/diagnostics/${id}/complete`, { method: 'POST' }, LONG_TIMEOUT_MS),
   updateTaskDraft: (id: string, draft: ApiPayload) =>
     apiRequest<ApiDiagnostic>(`/diagnostics/${id}/task-draft`, { method: 'PATCH', body: json(draft) }),
   diagnosticResult: (id: string) =>
@@ -478,7 +534,7 @@ export const platformApi = {
     apiRequest<ApiTask>(`/tasks/${id}/publish`, { method: 'POST' }),
   getTask: (id: string) => apiRequest<ApiTask>(`/tasks/${id}`),
   matchTask: (taskId: string) =>
-    apiRequest<{ matches: ApiMatch[] }>(`/tasks/${taskId}/match`, { method: 'POST' }),
+    apiRequest<{ matches: ApiMatch[] }>(`/tasks/${taskId}/match`, { method: 'POST' }, LONG_TIMEOUT_MS),
   getMatches: (taskId: string) => apiRequest<ApiMatch[]>(`/tasks/${taskId}/matches`),
   startPilot: (taskId: string, agreedAmount: number) =>
     apiRequest<ApiPilot>(`/tasks/${taskId}/pilot`, {
@@ -591,7 +647,7 @@ export const platformApi = {
   markAllNotificationsRead: () =>
     apiRequest('/notifications/read-all', { method: 'POST' }),
   explainMatch: (matchId: string) =>
-    apiRequest<{ explanation: string; source?: string; demo?: boolean }>(`/matches/${matchId}/explain`, { method: 'POST' }),
+    apiRequest<{ explanation: string; source?: string; demo?: boolean }>(`/matches/${matchId}/explain`, { method: 'POST' }, LONG_TIMEOUT_MS),
   getCustomerReliability: (userId?: string) =>
     apiRequest<ApiTrustScore>(`/customers/${userId || 'me'}/reliability`),
   adminAIUsage: (days = 30, limit = 50) =>
