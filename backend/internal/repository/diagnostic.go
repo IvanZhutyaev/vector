@@ -88,7 +88,7 @@ func (r *DiagnosticRepository) ListByUser(ctx context.Context, userID string, li
 	}
 	defer rows.Close()
 
-	var result []*model.Diagnostic
+	result := []*model.Diagnostic{}
 	for rows.Next() {
 		d, err := scanDiagnostic(rows)
 		if err != nil {
@@ -99,20 +99,46 @@ func (r *DiagnosticRepository) ListByUser(ctx context.Context, userID string, li
 	return result, rows.Err()
 }
 
-func (r *DiagnosticRepository) AddMessage(ctx context.Context, m *model.DiagnosticMessage) error {
+// AppendTurn saves the pair together, only if the AI saw the latest history.
+// The row lock is held for the writes, never across an AI call.
+func (r *DiagnosticRepository) AppendTurn(ctx context.Context, user, reply *model.DiagnosticMessage, expected int) error {
 	if r.db == nil {
 		return errors.New("database is unavailable")
 	}
-	meta := m.Metadata
-	if len(meta) == 0 {
-		meta = json.RawMessage(`{}`)
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return err
 	}
-	return r.db.QueryRow(ctx, `
-		INSERT INTO diagnostic_messages (diagnostic_id, sender_type, content, metadata)
-		VALUES ($1, $2, $3, $4::jsonb)
-		RETURNING id, created_at
-	`, m.DiagnosticID, m.SenderType, m.Content, []byte(meta)).
-		Scan(&m.ID, &m.CreatedAt)
+	defer tx.Rollback(ctx)
+	if err := lockHistory(ctx, tx, user.DiagnosticID, expected); err != nil {
+		return err
+	}
+	for _, m := range []*model.DiagnosticMessage{user, reply} {
+		err = tx.QueryRow(ctx, `
+          INSERT INTO diagnostic_messages (diagnostic_id, sender_type, content, metadata, created_at)
+          VALUES ($1, $2, $3, $4::jsonb, clock_timestamp())
+          RETURNING id, created_at
+        `, user.DiagnosticID, m.SenderType, m.Content, []byte(m.Metadata)).Scan(&m.ID, &m.CreatedAt)
+		if err != nil {
+			return err
+		}
+	}
+	return tx.Commit(ctx)
+}
+
+func lockHistory(ctx context.Context, tx pgx.Tx, id string, expected int) error {
+	var status string
+	if err := tx.QueryRow(ctx, `SELECT status FROM diagnostics WHERE id=$1 FOR UPDATE`, id).Scan(&status); err != nil {
+		return err
+	}
+	var count int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM diagnostic_messages WHERE diagnostic_id=$1`, id).Scan(&count); err != nil {
+		return err
+	}
+	if count != expected || status != string(model.DiagnosticInProgress) {
+		return ErrDiagnosticState
+	}
+	return nil
 }
 
 func (r *DiagnosticRepository) ListMessages(ctx context.Context, diagnosticID string) ([]*model.DiagnosticMessage, error) {
@@ -130,7 +156,7 @@ func (r *DiagnosticRepository) ListMessages(ctx context.Context, diagnosticID st
 	}
 	defer rows.Close()
 
-	var result []*model.DiagnosticMessage
+	result := []*model.DiagnosticMessage{}
 	for rows.Next() {
 		m := &model.DiagnosticMessage{}
 		var metadata []byte
@@ -143,7 +169,7 @@ func (r *DiagnosticRepository) ListMessages(ctx context.Context, diagnosticID st
 	return result, rows.Err()
 }
 
-func (r *DiagnosticRepository) Complete(ctx context.Context, id string, resultData, taskDraft json.RawMessage, aiSource string) error {
+func (r *DiagnosticRepository) Complete(ctx context.Context, id string, resultData, taskDraft json.RawMessage, aiSource string, expected int) error {
 	if r.db == nil {
 		return errors.New("database is unavailable")
 	}
@@ -153,7 +179,15 @@ func (r *DiagnosticRepository) Complete(ctx context.Context, id string, resultDa
 	if len(taskDraft) == 0 {
 		taskDraft = json.RawMessage(`{}`)
 	}
-	command, err := r.db.Exec(ctx, `
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if err := lockHistory(ctx, tx, id, expected); err != nil {
+		return err
+	}
+	command, err := tx.Exec(ctx, `
 		UPDATE diagnostics
 		SET status = 'COMPLETED',
 		    result_data = $2::jsonb,
@@ -170,7 +204,7 @@ func (r *DiagnosticRepository) Complete(ctx context.Context, id string, resultDa
 	if command.RowsAffected() == 0 {
 		return ErrDiagnosticState
 	}
-	return nil
+	return tx.Commit(ctx)
 }
 
 func (r *DiagnosticRepository) UpdateTaskDraft(ctx context.Context, id string, taskDraft json.RawMessage) error {

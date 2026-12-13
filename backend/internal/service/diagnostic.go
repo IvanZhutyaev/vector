@@ -13,11 +13,12 @@ import (
 )
 
 var (
-	ErrDiagnosticNotFound   = repository.ErrDiagnosticNotFound
-	ErrDiagnosticForbidden  = errors.New("diagnostic belongs to another user")
-	ErrDiagnosticState      = repository.ErrDiagnosticState
-	ErrDiagnosticIncomplete = errors.New("diagnostic result is incomplete")
-	ErrDiagnosticInvalid    = errors.New("invalid diagnostic input")
+	ErrDiagnosticNotFound    = repository.ErrDiagnosticNotFound
+	ErrDiagnosticForbidden   = errors.New("diagnostic belongs to another user")
+	ErrDiagnosticState       = repository.ErrDiagnosticState
+	ErrDiagnosticIncomplete  = errors.New("diagnostic result is incomplete")
+	ErrDiagnosticUnavailable = errors.New("Сервис диагностики временно недоступен. Ответы сохранены. Повторите формирование отчёта.")
+	ErrDiagnosticInvalid     = errors.New("invalid diagnostic input")
 )
 
 const (
@@ -162,14 +163,12 @@ func (s *DiagnosticService) AddMessage(ctx context.Context, userID, id, content 
 		Content:      content,
 		Metadata:     json.RawMessage(`{"demo":false}`),
 	}
-	if err := s.repo.AddMessage(ctx, userMessage); err != nil {
-		return nil, err
-	}
-
 	messages, err := s.repo.ListMessages(ctx, id)
 	if err != nil {
 		return nil, err
 	}
+	expected := len(messages)
+	messages = append(messages, userMessage)
 	userMessageCount := 0
 	aiMessages := make([]any, 0, len(messages))
 	for _, message := range messages {
@@ -184,14 +183,17 @@ func (s *DiagnosticService) AddMessage(ctx context.Context, userID, id, content 
 
 	// Лимит вопросов исчерпан — не дёргаем LLM, сразу помечаем диалог готовым.
 	// Отчёт соберётся из всей истории на /complete в любом случае.
-	if userMessageCount >= MaxDiagnosticUserMessages {
+	if userMessageCount > MaxDiagnosticUserMessages {
+		return nil, ErrDiagnosticState
+	}
+	if userMessageCount == MaxDiagnosticUserMessages {
 		assistantMessage := &model.DiagnosticMessage{
 			DiagnosticID: id,
 			SenderType:   "assistant",
 			Content:      "Спасибо! Достаточно данных — формирую отчёт диагностики.",
 			Metadata:     json.RawMessage(`{"missing":[],"ready":true,"demo":false,"source":"limit"}`),
 		}
-		if err := s.repo.AddMessage(ctx, assistantMessage); err != nil {
+		if err := s.repo.AppendTurn(ctx, userMessage, assistantMessage, expected); err != nil {
 			return nil, err
 		}
 		return assistantMessage, nil
@@ -204,13 +206,10 @@ func (s *DiagnosticService) AddMessage(ctx context.Context, userID, id, content 
 		Messages:     aiMessages,
 		Message:      content,
 	})
-	if aiErr != nil {
+	if aiErr != nil || strings.TrimSpace(assistantResponse.Message) == "" {
 		assistantResponse = aiclient.DiagnosticMessageResponse{
-			Message: "Демо-режим: опишите количество обращений в день, среднее время обработки и основные каналы поступления сообщений.",
-			Missing: []string{"Количество обращений в день", "Среднее время обработки", "Каналы поступления обращений"},
-			Ready:   false,
-			Source:  "demo",
-			Demo:    true,
+			Message: "Помощник временно недоступен. Опишите процесс, объём работы и желаемый результат. Затем повторите формирование отчёта.",
+			Missing: []string{}, Source: "demo", Demo: true,
 		}
 	}
 
@@ -227,7 +226,7 @@ func (s *DiagnosticService) AddMessage(ctx context.Context, userID, id, content 
 		Content:      assistantResponse.Message,
 		Metadata:     metadata,
 	}
-	if err := s.repo.AddMessage(ctx, assistantMessage); err != nil {
+	if err := s.repo.AppendTurn(ctx, userMessage, assistantMessage, expected); err != nil {
 		return nil, err
 	}
 	assistantMessage.Metadata = metadata
@@ -239,12 +238,18 @@ func (s *DiagnosticService) Complete(ctx context.Context, userID, id string) (*m
 	if err != nil {
 		return nil, err
 	}
+	if d.Status == model.DiagnosticCompleted {
+		return d, nil
+	}
 	if d.Status != model.DiagnosticInProgress {
 		return nil, ErrDiagnosticState
 	}
 	messages, err := s.repo.ListMessages(ctx, id)
 	if err != nil {
 		return nil, err
+	}
+	if len(messages) == 0 {
+		return nil, fmt.Errorf("%w: сначала опишите задачу", ErrDiagnosticInvalid)
 	}
 	aiMessages := make([]any, 0, len(messages))
 	for _, message := range messages {
@@ -259,11 +264,8 @@ func (s *DiagnosticService) Complete(ctx context.Context, userID, id string) (*m
 		Company:      company,
 		Messages:     aiMessages,
 	})
-	if aiErr != nil {
-		response = fallbackCompleteResponse()
-	}
-	if len(response.Result) == 0 {
-		response = fallbackCompleteResponse()
+	if aiErr != nil || len(response.Result) == 0 {
+		return nil, ErrDiagnosticUnavailable
 	}
 
 	result, err := validateDiagnosticResult(response.Result)
@@ -282,12 +284,12 @@ func (s *DiagnosticService) Complete(ctx context.Context, userID, id string) (*m
 		source = "demo"
 	}
 	s.recordAIUsage(ctx, userID, "diagnostics.complete", source, response.Usage, response.Demo || aiErr != nil)
-	if err := s.repo.Complete(ctx, id, mustMarshal(result), taskDraftRaw, source); err != nil {
+	if err := s.repo.Complete(ctx, id, mustMarshal(result), taskDraftRaw, source, len(messages)); err != nil {
 		return nil, err
 	}
 	s.notifications.NotifyBestEffort(ctx, userID, "diagnostic",
 		"Диагностика завершена",
-		"ИИ сформировал отчёт по диагностике и черновик технического задания — откройте раздел «Диагностика».",
+		"Отчёт и черновик технического задания готовы. Откройте раздел «Диагностика».",
 		"/diagnostics")
 	return s.repo.GetByID(ctx, id)
 }
@@ -410,49 +412,6 @@ func (s *DiagnosticService) diagnosticCompanyView(ctx context.Context, d *model.
 		}
 	}
 	return view
-}
-
-func fallbackCompleteResponse() aiclient.DiagnosticCompleteResponse {
-	result := model.DiagnosticResult{
-		CompanySummary:    "Демонстрационная компания.",
-		IdentifiedProblem: "Повторяющаяся ручная обработка обращений клиентов.",
-		CurrentProcess:    "Сотрудники вручную читают обращения, классифицируют их и формируют ответы.",
-		RootCauses:        []string{"Высокая доля однотипных обращений.", "Нет единой автоматической маршрутизации."},
-		ProposedSolution:  "ИИ-ассистент формирует черновики ответов, а сотрудник сохраняет контроль.",
-		AIApplications:    []string{"Классификация", "Черновики ответов", "Маршрутизация"},
-		AIFit:             "ИИ подходит как вспомогательный инструмент.",
-		Complexity:        "medium",
-		ExpectedResults:   []string{"Сокращение времени первичной обработки.", "Единообразие ответов."},
-		PreliminaryKPIs: []model.KPI{
-			{Name: "Среднее время ответа", Description: "Время первичного ответа", Unit: "minutes"},
-			{Name: "Доля автоматизированных ответов", Description: "Доля обращений с ИИ-чeрновиком", Unit: "percent"},
-		},
-		RequiredData:       []string{"Объем обращений.", "Среднее время обработки.", "Стоимость рабочего часа."},
-		Risks:              []string{"Некорректные ответы.", "Передача персональных данных."},
-		Limitations:        []string{"Финансовый эффект нельзя подтвердить без исходных данных."},
-		NextActions:        []string{"Собрать данные.", "Запустить ограниченный пилот.", "Зафиксировать KPI."},
-		MissingData:        []string{"Количество обращений.", "Среднее время обработки.", "Стоимость часа."},
-		Assumptions:        []string{"Демонстрационные показатели являются предположениями."},
-		EconomicAssessment: model.EconomicAssessment{Assumptions: []string{"Точный расчёт невозможен без исходных данных."}},
-		TaskDraft: model.TaskDraft{
-			Title:                  "ИИ-помощник для обработки обращений",
-			ProblemDescription:     "Ручная обработка повторяющихся обращений.",
-			Goal:                   "Сократить время первичной обработки.",
-			FunctionalRequirements: []string{"Классификация обращений", "Черновик ответа", "Передача сложных обращений сотруднику"},
-			ExpectedResult:         "Измеренный пилотный эффект.",
-			AcceptanceCriteria:     []string{"Черновики проверяются человеком", "Сложные обращения передаются сотруднику"},
-			Limitations:            []string{"Демо-режим не подтверждает реальный производственный эффект"},
-		},
-		Demo: true,
-	}
-	raw, _ := json.Marshal(result)
-	draft, _ := json.Marshal(result.TaskDraft)
-	return aiclient.DiagnosticCompleteResponse{
-		Result:    raw,
-		TaskDraft: draft,
-		Source:    "demo",
-		Demo:      true,
-	}
 }
 
 func mustMarshal(value any) json.RawMessage {

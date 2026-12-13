@@ -85,3 +85,18 @@
   .page-intro.narrow h1 { font-size: 1.75rem }
   .chat-top { padding-block: 10px }
 }
+.starter-list { display: flex; padding: 12px 20px 0; flex-wrap: wrap; gap: 8px }
+.starter-list button { display: inline-flex; align-items: center; gap: 6px; padding: 9px 13px; font-size: .82rem; font-weight: 670; background: var(--tint); color: var(--depth); border-radius: 20px }
+.starter-list button:hover { background: var(--light) }
+.request-builder .chat-review { scroll-margin-top: 16px; outline: none }
+.diagnostic-brief { padding: var(--panel); border-radius: 22px; background: linear-gradient(140deg,#e1eaff,#f4f9ff); color: #172f69 }
+.diagnostic-brief .eyebrow { display: flex; gap: 8px; align-items: center; color: var(--primary) }
+.diagnostic-brief h3 { font-size: 1.15rem; letter-spacing: -.025em }
+.diagnostic-brief p { margin-top: 10px; font-size: .94rem }
+.diagnostic-brief summary { font-size: .9rem; margin-top: 14px; font-weight: 690; cursor: pointer }
+.diagnostic-brief ol { padding-left: 20px; font-size: .94rem }
+.diagnostic-brief li { margin-bottom: 8px }
+@media (max-width: 540px) {
+  .starter-list { padding-inline: 12px; gap: 5px }
+  .starter-list button { padding: 8px 10px }
+}

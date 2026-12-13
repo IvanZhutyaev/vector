@@ -12,13 +12,13 @@ import json
 import re
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter
 
 from app.core.estimation import apply_estimate
 from app.core.estimation.prose import filter_estimates
 from app.core.llm import ask_llm
 from app.core.prompts import INTERNAL_DIALOGUE_PROMPT, INTERNAL_REPORT_PROMPT, MATCH_EXPLAIN_PROMPT
-from app.core.mock import mock_report_result
+from app.core.scenarios import SCENARIOS, Scenario, local_question, local_report
 from app.schemas.internal import (
     InternalDiagnosticCompleteResponse,
     InternalDiagnosticMessageResponse,
@@ -248,6 +248,11 @@ def _merge_usage(entries: list) -> dict | None:
     }
 
 
+@internal_router.get("/internal/demo/scenarios")
+def demo_scenarios() -> tuple[Scenario, ...]:
+    return SCENARIOS
+
+
 @internal_router.post("/internal/diagnostics/messages", response_model=InternalDiagnosticMessageResponse)
 def internal_diagnostic_message(request: InternalDiagnosticRequest):
     history = _history_text(request.messages)
@@ -262,10 +267,14 @@ def internal_diagnostic_message(request: InternalDiagnosticRequest):
         history=history or "(диалог только начинается)",
     ) + _coverage_hint(request.messages)
     raw, source, usage = ask_llm(prompt, "dialogue")
-    payload = _extract_json(raw) or {}
+    payload = local_question(request) if source == "mock" else _extract_json(raw)
+    if not isinstance(payload, dict):
+        payload = {}
 
     question = payload.get("question") or payload.get("next_question") or ""
-    ready = bool(payload.get("ready") or payload.get("is_ready_to_complete")) or forced_done
+    if not isinstance(question, str):
+        question = ""
+    ready = payload.get("ready", payload.get("is_ready_to_complete")) is True or forced_done
 
     if ready:
         # Диагностика завершена: не возвращаем пользователю JSON/сырой текст модели.
@@ -293,7 +302,7 @@ def internal_diagnostic_message(request: InternalDiagnosticRequest):
 
     return InternalDiagnosticMessageResponse(
         message=question or "Расскажите подробнее о процессе.",
-        missing=[str(item) for item in missing],
+        missing=[] if ready else [item.strip()[:120] for item in missing[:6] if isinstance(item, str) and item.strip()],
         ready=ready,
         source=source,
         demo=source == "mock",
@@ -329,7 +338,7 @@ def internal_diagnostic_complete(request: InternalDiagnosticRequest):
                     economic.pop("payback_months", None)
                 candidate = InternalDiagnosticResult.model_validate(filter_estimates(payload))
             except Exception as exc:
-                print(f"[Internal report validation error] {exc}")
+                print(f"[Internal report validation error] {type(exc).__name__}")
         if candidate is not None:
             _normalize_complexity(candidate)
             problems = _backend_problems(candidate)
@@ -339,12 +348,7 @@ def internal_diagnostic_complete(request: InternalDiagnosticRequest):
             print(f"[Internal report] попытка {attempt + 1}: {', '.join(problems)}")
 
     if result is None:
-        # Невалидный ответ LLM — отдаём детерминированный демо-результат,
-        # чтобы backend не падал в свой fallback без KPI.
-        try:
-            result = InternalDiagnosticResult.model_validate(mock_report_result())
-        except Exception as exc:
-            raise HTTPException(status_code=500, detail=f"AI вернул некорректный результат: {exc}")
+        result = local_report(request)
         source = "mock"
 
     result.demo = source == "mock"

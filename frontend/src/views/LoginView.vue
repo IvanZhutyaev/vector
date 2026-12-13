@@ -63,7 +63,7 @@ async function submit() {
       <div class="optic" aria-hidden="true">
         <img src="../assets/prism.webp" width="1536" height="1024" alt="" fetchpriority="high" />
       </div>
-      <div><h2>Продолжите с того места, где остановились.</h2><p>Войдите в аккаунт, чтобы увидеть свои задачи, пилоты и подборки исполнителей.</p></div>
+      <div><h2>От задачи до пилота</h2><p>Оцените эффект автоматизации, подберите специалиста и проверьте результат на своих данных.</p></div>
     </aside>
     <main class="registration-main">
       <form class="registration-form" novalidate @submit.prevent="submit">
@@ -73,6 +73,7 @@ async function submit() {
         <p v-if="serverError" class="registration-error" role="alert">{{ serverError }}</p>
         <div class="registration-actions">
           <button class="button primary" type="submit" :disabled="busy">{{ busy ? 'Входим…' : 'Войти' }} <AppIcon name="arrow" :size="17" /></button>
+          <RouterLink class="button quiet" to="/demo"><AppIcon name="spark" :size="18" /> Открыть демо без регистрации</RouterLink>
           <div class="register-link">Нет аккаунта? <RouterLink to="/register">Регистрация</RouterLink></div>
         </div>
       </form>

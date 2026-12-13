@@ -1,0 +1,183 @@
+.showcase {
+  --primary: #2e50ee; --ink: #121b37; --line: #e0e6f4;
+  min-height: 100dvh; background: #f5f7fc; color: var(--ink);
+  --space: clamp(20px, 2.4vw, 36px);
+}
+.showcase-nav, .showcase main { width: min(1192px, 92%); margin: auto }
+.showcase-nav, .showcase-nav nav, .demo-picker, .demo-picker button, .demo-editor nav,
+.demo-editor nav button, .demo-actions, .demo-problem, .impact-top, .impact-top > span,
+.impact-comparison, .showcase footer, .demo-criterion { display: flex; align-items: center }
+.showcase-nav { gap: 24px; padding: 18px 0 }
+.showcase-label { font-size: .85rem; font-weight: 630; color: var(--muted); border-left: 1px solid #cdd6e6; padding-left: 24px }
+.showcase-nav nav, .showcase-nav > .button { margin-left: auto; gap: 26px }
+.showcase .button { border-radius: 14px; padding-inline: 21px }
+.showcase-nav .button { min-height: 44px; padding: 10px 18px }
+.showcase-nav .text-button { color: var(--ink) }
+.demo-banner {
+  isolation: isolate; overflow: hidden; position: relative; border-radius: 28px;
+  padding: clamp(26px, 2.5vw, 42px) 4%; background: radial-gradient(ellipse at 98% 90%,#bac9ff,transparent 58%),
+  linear-gradient(117deg,#e4edff 5%,#edf6ff 46%,#d1ebff 74%,#dadcff);
+}
+.demo-banner h1 { font-size: clamp(40px,4.35vw,64px); letter-spacing: -.057em; line-height: 1.02; font-weight: 790 }
+.demo-banner h1 span { color: var(--primary) }
+.demo-banner p { margin-top: 16px; color: #3e4d6c; max-width: 62% }
+.demo-art { position: absolute; z-index: -1; width: 49%; inset: 0 0 0 auto; display: grid; place-items: center }
+.demo-art::before { content: ''; position: absolute; inset: 15% 6%; background: radial-gradient(ellipse,#8187ff88,transparent 67%); transform: rotate(-24deg) }
+.demo-art svg, .demo-art img { position: absolute; width: 110%; height: 128%; object-fit: contain }
+.demo-art img { height: 91%; filter: drop-shadow(0 13px 15px #3447b433); animation: settle 800ms var(--enter) }
+.demo-picker { gap: 10px; margin: 24px 0 18px; flex-wrap: wrap }
+.demo-picker button {
+  min-height: 46px; gap: 9px; justify-content: center; padding: 8px 20px; font-size: .925rem; font-weight: 700;
+  border-radius: 100px; background: white; border: 1px solid var(--line); transition: .18s ease;
+}
+.demo-picker button:hover { border-color: var(--optical) }
+.demo-picker button[aria-pressed=true] { color: white; background: var(--primary); border-color: var(--primary); box-shadow: 0 4px 12px #244be827 }
+.demo-grid { display: grid; grid-template-columns: minmax(0,1.43fr) minmax(0,1fr); gap: 22px; scroll-margin-top: 14px; outline: none }
+.demo-editor, .demo-impact { border-radius: 26px; box-shadow: 0 5px 25px #0f297209; padding: 0 var(--space) }
+.demo-editor { background: white; border: 1px solid var(--line); display: flex; flex-direction: column }
+.demo-editor nav { gap: clamp(12px, 2.2vw, 34px); border-bottom: 1px solid var(--line) }
+.demo-editor nav button {
+  gap: 8px; padding: 19px 0; color: var(--muted); border-bottom: 2px solid transparent;
+  margin-bottom: -1px; font-weight: 680; font-size: .875rem;
+}
+.demo-editor nav b { border-radius: 50%; width: 24px; line-height: 24px; font-size: .8rem; background: var(--canvas) }
+.demo-editor nav button[aria-current], .demo-editor nav button:hover { border-color: var(--primary); color: var(--primary) }
+.demo-editor nav button[aria-current] b { background: var(--primary); color: white }
+.demo-body { padding: 21px 0; animation: arrive 300ms var(--enter) }
+.demo-body h2, .showcase footer h2 { font-size: clamp(1.3rem,1.65vw,1.6rem); font-weight: 760; line-height: 1.23 }
+.demo-body p, .showcase footer p { margin-top: 6px; font-size: .94rem }
+.demo-problem, .demo-actions, .impact-top, .showcase footer { justify-content: space-between; gap: 10px }
+.demo-problem button { margin: -7px -9px -7px 0 }
+.demo-control { grid-template-columns: 1fr auto; align-items: center; gap: 2px; margin-top: 17px }
+.demo-control strong { padding: 3px 10px; border-radius: 8px; background: #edf2ff; color: var(--depth); font-variant-numeric: tabular-nums }
+.demo-control input[type=range] {
+  grid-column: 1/-1; appearance: none; min-height: 25px; padding: 0; border: none; cursor: pointer;
+  background: linear-gradient(90deg, var(--primary) var(--fill), #e3eaf8 var(--fill)) center / 100% 5px no-repeat;
+}
+.demo-control input::-webkit-slider-thumb { appearance: none; border: 3px solid white; background: var(--primary); width: 19px; height: 19px; border-radius: 50%; box-shadow: 0 1px 5px #142b8577 }
+.demo-control input::-moz-range-thumb { background: var(--primary); border: 3px solid white; box-shadow: var(--shadow) }
+.instant-result { display: none }
+.demo-actions { flex-wrap: wrap; margin-top: auto; padding: 16px 0 21px; border-top: 1px solid var(--line) }
+.demo-plan { counter-reset: item; list-style: none; padding: 0; font-size: .94rem }
+.demo-plan li { display: flex; gap: 12px; margin: 14px 0 }
+.demo-plan li::before { counter-increment: item; content: '0' counter(item); color: var(--primary); font-weight: 780 }
+.demo-note-box { padding: 14px 18px; background: var(--tint); border-radius: 14px; font-size: .88rem; color: var(--depth) }
+.demo-note-box b { display: block; margin-bottom: 4px }
+.demo-body .tag-row { margin: 16px 0 24px }
+.demo-criterion { margin: 12px 0; gap: 10px; color: var(--depth); flex-wrap: wrap }
+.demo-criterion b { margin-left: auto }
+.demo-body p.demo-note-box { margin-top: 18px }
+.demo-impact {
+  background: radial-gradient(ellipse at 75% -18%, #354998, transparent 62%), linear-gradient(130deg,#142453,#0a1435);
+  color: white; padding-block: 26px; display: flex; flex-direction: column; font-variant-numeric: tabular-nums;
+}
+.impact-top > span { gap: 8px; font-size: .94rem; font-weight: 680 }
+.impact-top svg { color: #91e8ff }
+.impact-top b { background: #ffffff15; border: 1px solid #ffffff18; border-radius: 99px; padding: 5px 11px; font-size: .75rem; font-weight: 600 }
+.impact-gauge { width: min(96%, 332px); margin: auto; aspect-ratio: 320 / 168; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; position: relative; isolation: isolate }
+.impact-gauge svg { position: absolute; inset: 0; width: 100%; z-index: -1; fill: none; stroke-linecap: round; stroke-width: 12px }
+.impact-gauge svg path:nth-of-type(2) { transition: stroke-dasharray .22s ease-out }
+.impact-gauge svg circle { transition: transform .22s ease-out; filter: drop-shadow(0 0 4px #adefff) }
+.impact-gauge strong { font-size: clamp(2.2rem,4vw,3.8rem); line-height: 1.1; letter-spacing: -.045em; font-weight: 720 }
+.impact-gauge strong span { font-size: .56em }
+.impact-gauge > span { margin-top: 3px; font-size: .86rem; color: #c5d5ff }
+.impact-comparison { padding: 16px 6%; gap: 14px; justify-content: space-between; background: #ffffff0f; border: 1px solid #ffffff1a; border-radius: 17px }
+.impact-comparison > div { display: grid; gap: 3px }
+.impact-comparison b { font-size: 1.21rem; letter-spacing: -.025em }
+.impact-comparison small, .impact-comparison svg, .demo-impact p { color: #bfcff3 }
+.impact-comparison span { font-weight: 760; background: #78ebd425; color: #9effe9; padding: 4px 9px; border-radius: 9px; font-size: .88rem }
+.demo-impact details { margin: 20px 0 6px; font-size: .86rem; font-weight: 660 }
+.demo-impact summary { cursor: pointer; list-style-position: inside }
+.demo-impact p { font-size: .82rem; line-height: 1.5 }
+.showcase footer { padding: 32px 0 48px; flex-wrap: wrap; gap: 18px }
+@media (max-width: 1000px) {
+  .demo-grid { grid-template-columns: minmax(0, 1.2fr) minmax(0,1fr); gap: 14px }
+  .demo-editor nav { justify-content: space-between }
+  .demo-editor nav button { font-size: .81rem; gap: 4px }
+  .demo-editor nav b { display: none }
+  .impact-top b { display: none }
+  .impact-comparison { padding: 12px; gap: 6px }
+}
+@media (max-width: 800px) {
+  .demo-grid { grid-template-columns: minmax(0,1fr) }
+  .demo-impact { gap: 18px }
+  .demo-editor .instant-result { display: flex; justify-content: space-between; gap: 4px; background: var(--tint); padding: 10px 12px; color: var(--depth); border-radius: 12px; font-size: .85rem; margin-bottom: 12px }
+  .impact-top b { display: block }
+  .demo-impact details { margin: 0 0 -12px }
+  .impact-gauge strong { font-size: 2.8rem }
+  .demo-picker { display: grid; grid-template-columns: repeat(2,1fr); margin: 16px 0; gap: 8px }
+  .demo-picker button { padding: 8px; min-height: 42px; font-size: .85rem }
+  .demo-editor nav b { display: block }
+  .showcase-label { display: none }
+  .demo-banner p { max-width: 54%; font-size: .88rem }
+  .demo-banner h1 { font-size: clamp(26px,5vw,40px) }
+}
+@media (max-width: 540px) {
+  .showcase { --space: 16px }
+  .showcase-nav, .showcase-nav nav { gap: 12px }
+  .showcase-nav .wordmark { font-size: 22px }
+  .showcase-nav .button { padding: 9px 13px; font-size: .81rem; min-height: 40px }
+  .showcase-nav .button svg, .demo-editor nav b, .demo-actions small { display: none }
+  .showcase-nav { padding: 10px 0 }
+  .demo-banner, .demo-editor, .demo-impact { border-radius: 20px }
+  .demo-banner { padding: 20px 16px }
+  .demo-banner p { margin-top: 10px; max-width: 64%; font-size: .8rem }
+  .demo-art { width: 35%; right: 0; top: -17% }
+  .demo-art img { width: 110% }
+  .demo-editor nav { gap: 5px }
+  .demo-editor nav button { font-size: .77rem; padding: 15px 0 }
+  .demo-body { padding: 17px 0 }
+  .demo-body h2 { font-size: 1.15rem }
+  .demo-body p { font-size: .87rem }
+  .demo-control { font-size: .83rem; margin-top: 14px }
+  .demo-actions button.primary { flex: 1; padding-inline: 10px }
+  .impact-top > span { font-size: .84rem }
+  .impact-top b { padding: 4px 8px; font-size: .69rem }
+  .impact-comparison b { font-size: 1rem }
+  .showcase footer .button { width: 100% }
+}
+@media (max-width: 375px) {
+  .demo-banner h1 { font-size: 6.1vw }
+  .demo-editor nav button { font-size: .71rem }
+  .impact-top b { display: none }
+  .impact-gauge strong { font-size: 2rem }
+  .demo-actions .button { font-size: .8rem }
+}
+@media (min-width: 801px) and (max-height: 840px) {
+  .showcase-nav { padding-block: 11px }
+  .demo-banner { padding-block: 20px }
+  .demo-banner h1 { font-size: 44px }
+  .demo-banner p { margin-top: 10px }
+  .demo-picker { margin: 16px 0 }
+  .demo-control { margin-top: 11px }
+  .demo-editor nav button { padding: 14px 0 }
+  .demo-body { padding-block: 15px }
+  .demo-actions { padding: 12px 0 16px }
+  .demo-impact { padding-block: 20px }
+  .impact-gauge { max-width: 295px }
+  .impact-gauge strong { font-size: 2.8rem }
+}
+
+.export-actions { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; justify-content: flex-end }
+.export-actions .button { padding-inline: 12px }
+.print-brief { display: none }
+@media (max-width: 440px) {
+  .export-actions { flex-basis: 100%; justify-content: stretch }
+  .export-actions .button { flex: 1 1 110px; font-size: .79rem; padding: 8px }
+  .export-actions svg { display: none }
+}
+@media print {
+  .showcase { min-height: 0; background: white }
+  .showcase main { width: 100% }
+  .showcase .showcase-nav, .showcase main > :not(.print-brief) { display: none }
+  .print-brief { display: block; font-size: 11pt; padding: 4mm; print-color-adjust: exact }
+  .print-head { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); padding-bottom: 10px; margin-bottom: 18px; color: var(--depth) }
+  .print-brief h1 { font-size: 23pt; margin-bottom: 8px }
+  .print-brief h2 { font-size: 14pt; margin: 15px 0 4px; color: var(--depth) }
+  .print-brief p { color: var(--ink) }
+  .print-brief ol { padding-left: 24px; margin: 0 }
+  .print-numbers { display: grid; grid-template-columns: repeat(3,1fr); gap: 10px; margin: 16px 0 8px }
+  .print-numbers div { padding: 12px 14px; border-radius: 12px; background: var(--tint); font-size: 10pt }
+  .print-numbers strong { display: block; font-size: 18pt; color: var(--primary) }
+  .print-brief small { display: block; margin-top: 20px; border-top: 1px solid var(--line); padding-top: 10px }
+}

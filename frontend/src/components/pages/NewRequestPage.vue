@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import AppIcon from '../AppIcon.vue'
 import { diagnosticComplete, diagnosticQuestions } from '../../services/diagnostic'
@@ -17,11 +17,23 @@ const selectedChatId = ref<string | null>(null)
 const selectedChat = computed(() => workspace.chatHistory.find(session => session.id === selectedChatId.value))
 const chatStage = computed(() => workspace.chatAnswers.length)
 const chatComplete = computed(() => workspace.diagnosticCompleted && !platform.chatBusy)
-const derivedSkillNames = computed(() =>
-  platform.requiredSkills
-    .map(id => platform.availableSkills.find(skill => skill.skill_id === id)?.name)
-    .filter(Boolean) as string[],
-)
+const review = ref<HTMLElement | null>(null)
+const starters = [
+  { icon: 'support', label: 'Поддержка', text: 'Команда тратит много времени на повторяющиеся вопросы клиентов.' },
+  { icon: 'inventory', label: 'Склад', text: 'Мы вручную сверяем остатки на складе и часто находим расхождения.' },
+  { icon: 'documents', label: 'Документы', text: 'Сотрудники вручную переносят данные из документов в учётную систему.' },
+  { icon: 'sales', label: 'Продажи', text: 'Входящие заявки теряются при передаче между менеджерами.' },
+]
+function startWith(text: string) {
+  chatInput.value = text
+  document.getElementById('request-chat-answer')?.focus()
+}
+watch(chatComplete, async ready => {
+  if (!ready) return
+  await nextTick()
+  review.value?.focus({ preventScroll: true })
+  review.value?.scrollIntoView({ block: 'start' })
+})
 const chatMessages = computed(() => {
   const session = selectedChat.value
   const answers = session?.answers || workspace.chatAnswers
@@ -59,8 +71,9 @@ async function scrollChat() {
 async function sendChat() {
   const answer = chatInput.value.trim()
   if (!answer) return
+  const previous = chatStage.value
   await platform.sendChat(answer)
-  if (!platform.error) chatInput.value = ''
+  if (chatStage.value > previous) chatInput.value = ''
   await scrollChat()
 }
 
@@ -69,12 +82,13 @@ onMounted(async () => {
   await platform.refreshMe()
   await platform.loadWorkspace()
   await platform.restoreDiagnosticDraft()
+  await scrollChat()
 })
 </script>
 
 <template>
-  <div class="page-wrap">
-    <div v-if="platform.error" class="surface empty-block" role="alert">
+  <div class="page-wrap request-builder">
+    <div v-if="platform.error && !chatComplete" class="surface empty-block" role="alert">
       <p>{{ platform.error }}</p>
     </div>
     <p v-if="platform.isLoading" role="status">Загружаем данные с сервера…</p>
@@ -102,7 +116,7 @@ onMounted(async () => {
 <strong>{{ selectedChat ? selectedChat.title : 'Помощник VECTOR' }}</strong>
 <small>{{ selectedChat ? `Опубликовано ${chatDate(selectedChat.startedAt)}` : 'Помогает сформулировать задачу' }}</small>
 </div>
-<span v-if="!selectedChat" class="chat-progress">Вопросов: {{ chatStage }}</span>
+<span v-if="!selectedChat" class="chat-progress">Ответы · {{ chatStage }} / {{ platform.chatLimit }}</span>
 <small v-if="!selectedChat && platform.chatMissing.length" class="chat-missing">Уточнить: {{ platform.chatMissing.join(' · ') }}</small>
 </div>
           <div ref="chatLog" class="conversation" aria-live="polite">
@@ -140,10 +154,15 @@ onMounted(async () => {
 </div>
 </div>
 </div>
+          <div v-if="!chatStage && !selectedChat && !chatComplete && !chatInput" class="starter-list">
+            <button type="button" v-for="example in starters" :key="example.icon" @click="startWith(example.text)">
+              <AppIcon :name="example.icon" :size="16" /> {{ example.label }}
+            </button>
+          </div>
           <form v-if="!selectedChat && !chatComplete && chatStage < platform.chatLimit" class="chat-composer" @submit.prevent="sendChat">
 <div class="chat-input-wrap">
 <label class="sr-only" for="request-chat-answer">Ваш ответ</label>
-<textarea id="request-chat-answer" v-model="chatInput" rows="2" :disabled="platform.chatBusy" placeholder="Напишите ответ своими словами" @keydown.enter.exact.prevent="sendChat">
+<textarea id="request-chat-answer" v-model="chatInput" rows="2" maxlength="10000" :disabled="platform.chatBusy" placeholder="Напишите ответ своими словами" @keydown.enter.exact.prevent="sendChat">
 </textarea>
 <small>Enter — отправить · Shift+Enter — новая строка</small>
 </div>
@@ -152,8 +171,8 @@ onMounted(async () => {
 <span>Отправить</span>
 </button>
 </form>
-          <button v-if="!selectedChat && !chatComplete && chatStage < platform.chatLimit" class="text-button chat-finish-link" type="button" :disabled="platform.chatBusy" @click="platform.retryFinishDiagnostic">Достаточно данных — завершить</button>
-          <button v-else-if="!selectedChat && !chatComplete" class="button primary" type="button" :disabled="platform.chatBusy" @click="platform.retryFinishDiagnostic">Завершить диагностику <AppIcon name="arrow" :size="17" />
+          <button v-if="chatStage && !selectedChat && !chatComplete && chatStage < platform.chatLimit" class="text-button chat-finish-link" type="button" :disabled="platform.chatBusy" @click="platform.retryFinishDiagnostic">Сформировать черновик сейчас</button>
+          <button v-else-if="chatStage && !selectedChat && !chatComplete" class="button primary" type="button" :disabled="platform.chatBusy" @click="platform.retryFinishDiagnostic">Завершить диагностику <AppIcon name="arrow" :size="17" />
 </button>
           <div v-else-if="selectedChat" class="chat-finished">
 <AppIcon name="check" :size="18" /> Запрос опубликован. <RouterLink :to="`/request/${selectedChat.requestId}`">Открыть запрос</RouterLink>
@@ -175,36 +194,30 @@ onMounted(async () => {
 <p v-if="!workspace.chatHistory.length" class="chat-history-empty">После публикации запроса его диалог появится здесь.</p>
 </aside>
       </div>
-      <form v-if="chatComplete && !selectedChat" class="surface chat-review" @submit.prevent="platform.publish">
+      <form v-if="chatComplete && !selectedChat" ref="review" tabindex="-1" class="surface chat-review" @submit.prevent="platform.publish">
 <div class="section-heading">
 <div>
 <span class="eyebrow">ПЕРЕД ПУБЛИКАЦИЕЙ</span>
 <h2>Проверьте черновик запроса</h2>
 </div>
 </div>
-<p>Вы можете поправить формулировки. Сроки, бюджет и технологии ИИ рассчитает и подберёт сам — их не нужно заполнять вручную.</p>
-<div v-if="platform.diagResult" class="content-block">
-<span>РЕЗУЛЬТАТ ДИАГНОСТИКИ</span>
-<p v-if="platform.diagResult.identified_problem">
-<strong>Выявленная проблема:</strong> {{ platform.diagResult.identified_problem }}</p>
-<p v-if="platform.diagResult.proposed_solution">
-<strong>Предлагаемое решение:</strong> {{ platform.diagResult.proposed_solution }}</p>
-<p v-if="platform.diagResult.ai_fit">
-<strong>Применимость ИИ:</strong> {{ platform.diagResult.ai_fit }}</p>
-<p v-if="platform.diagResult.complexity">
-<strong>Сложность:</strong> {{ platform.diagResult.complexity }}</p>
-<p v-if="platform.diagResult.economic_assessment?.implementation_cost != null">
-<strong>Ориентировочная стоимость решения:</strong> {{ money(platform.diagResult.economic_assessment.implementation_cost, 'RUB') }}<template v-if="platform.diagResult.economic_assessment.payback_months != null"> · окупаемость ~{{ platform.diagResult.economic_assessment.payback_months }} мес.</template></p>
-<p v-if="platform.diagResult.task_draft?.estimated_timeline">
-<strong>Ориентировочный срок:</strong> {{ platform.diagResult.task_draft.estimated_timeline }}</p>
-<p v-if="platform.diagResult.task_draft?.estimated_budget">
-<strong>Ориентировочная стоимость:</strong> {{ platform.diagResult.task_draft.estimated_budget }}</p>
-<p v-if="platform.diagResult.task_draft?.estimate_rationale" class="demo-note">
-<strong>Как посчитано:</strong> {{ platform.diagResult.task_draft.estimate_rationale }}</p>
-<p v-if="Array.isArray(platform.diagResult.risks) && platform.diagResult.risks.length">
-<strong>Риски:</strong> {{ platform.diagResult.risks.join('; ') }}</p>
-<p v-if="platform.diagResult.economic_assessment && Array.isArray(platform.diagResult.economic_assessment.assumptions)" class="demo-note">{{ platform.diagResult.economic_assessment.assumptions.join(' ') }}</p>
-<p v-if="platform.diagSource === 'demo' || platform.diagResult.demo" class="demo-note">Демонстрационный режим: результат сформирован резервным модулем, а не внешней ИИ-моделью.</p>
+<div v-if="platform.diagResult" class="diagnostic-brief">
+  <span class="eyebrow"><AppIcon name="spark" :size="17" /> {{ platform.diagResult.demo ? 'Демо · локальный анализ' : 'Результаты диагностики' }}</span>
+  <h3>{{ platform.diagResult.proposed_solution }}</h3>
+  <p>{{ platform.diagResult.ai_fit }}</p>
+  <details>
+    <summary>Этапы, риски и оценка</summary>
+    <ol><li v-for="item in platform.diagResult.next_actions" :key="item">{{ item }}</li></ol>
+    <p v-for="risk in platform.diagResult.risks" :key="risk">{{ risk }}</p>
+    <p v-for="note in platform.diagResult.limitations" :key="note">{{ note }}</p>
+    <p>Срок — {{ platform.draft.timeline || 'уточняется' }} · Бюджет — {{ platform.draft.budget || 'уточняется' }}</p>
+    <p v-if="platform.diagResult.economic_assessment?.implementation_cost != null">
+      Стоимость внедрения — {{ money(platform.diagResult.economic_assessment.implementation_cost, 'RUB') }}
+      <template v-if="platform.diagResult.economic_assessment.payback_months != null"> · окупаемость около {{ platform.diagResult.economic_assessment.payback_months }} мес.</template>
+    </p>
+    <p>{{ platform.diagResult.task_draft?.estimate_rationale }}</p>
+    <p v-for="note in platform.diagResult.economic_assessment?.assumptions" :key="note">{{ note }}</p>
+  </details>
 </div>
 <div class="chat-review-fields">
 <label>Название запроса <input v-model="platform.draft.title" required maxlength="100" />
@@ -228,9 +241,13 @@ onMounted(async () => {
 <label class="check-line">
 <input v-model="platform.draft.isMicrotask" type="checkbox" /> Микрозадача для начинающего специалиста (ограниченный объём, возможен наставник)</label>
 <div class="content-block">
-<span>ТЕХНОЛОГИИ (ПОДБЕРЁТ ИИ)</span>
-<p v-if="derivedSkillNames.length">{{ derivedSkillNames.join(', ') }}</p>
-<p v-else class="demo-note">Определятся автоматически при публикации по описанию задачи.</p>
+<span>НАВЫКИ ИСПОЛНИТЕЛЯ</span>
+<small>Оставьте только обязательные навыки. Чем их меньше, тем шире выбор специалистов.</small>
+<div class="tag-row">
+  <label v-for="skill in platform.availableSkills" :key="skill.skill_id" class="check-line">
+    <input v-model="platform.requiredSkills" type="checkbox" :value="skill.skill_id" /> {{ skill.name }}
+  </label>
+</div>
 </div>
 <div class="content-block">
 <span>KPI ДЛЯ БУДУЩЕГО ПИЛОТА</span>
@@ -248,12 +265,14 @@ onMounted(async () => {
 <option value="decrease">Снижение</option>
 </select>
 </label>
+<label>Как измерять <input v-model="kpi.method" placeholder="Например, по журналу CRM" /></label>
 <button class="button quiet" type="button" @click="platform.kpiRows.splice(kpiIndex, 1)">Удалить</button>
 </div>
 <button class="button quiet" type="button" @click="platform.addKpiRow">Добавить KPI</button>
 <small>Для запуска пилота у каждого KPI нужны название, единица измерения и целевое значение.</small>
 </div>
 </div>
+<div v-if="platform.error" class="field-error" role="alert">{{ platform.error }}</div>
 <div class="form-actions">
 <RouterLink class="button quiet" to="/requests">Вернуться к запросам</RouterLink>
 <button class="button primary" type="submit" :disabled="platform.isLoading || platform.publishing">{{ platform.publishing ? 'Публикация…' : 'Опубликовать задачу' }} <AppIcon name="arrow" :size="17" />

@@ -89,3 +89,9 @@
   .topbar { gap: 6px }
   .topbar-start { margin-left: -10px }
 }
+.demo-link { display: inline-flex; gap: 6px; align-items: center; padding: 8px 14px; border-radius: 12px; background: #e5ecff; font-size: .85rem; font-weight: 720; color: var(--depth) }
+.demo-link:hover { background: var(--light) }
+@media (max-width: 430px) { .demo-link { padding: 6px 9px } .demo-link svg { display: none } }
+.account-copy { min-width: 0 }
+.account-copy > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.account-card > svg { display: none }

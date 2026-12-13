@@ -135,7 +135,7 @@ export const usePlatformStore = defineStore('platform', () => {
   const reviewDone = reactive<Record<string, boolean>>({})
   const executorReviews = ref<ApiReviewList | null>(null)
   const kpiInputs = reactive<Record<string, Record<string, string>>>({})
-  const kpiRows = ref<Array<{ name: string; unit: string; baseline: string; target: string; direction: string }>>([])
+  const kpiRows = ref<Array<{ name: string; unit: string; baseline: string | number; target: string | number; direction: string; method: string; description: string }>>([])
   const mySkills = ref<ApiMySkill[]>([])
   const mySkillSelection = reactive<Record<string, boolean>>({})
   const myProjects = ref<ApiPortfolioProject[]>([])
@@ -411,15 +411,11 @@ export const usePlatformStore = defineStore('platform', () => {
       draft.title = taskDraft.title
       draft.problem = taskDraft.problem_description
       // Позиционные answers[] ломаются с реальным ИИ (порядок вопросов плавает) —
-      // берём текст процесса из результата диагностики, бюджет ищем по ключевым словам.
+      // берём текст процесса из результата диагностики, срок и бюджет из расчёта.
       draft.process = (diagResult.value?.current_process as string | undefined) || answers[1] || ''
       draft.outcome = taskDraft.expected_result || taskDraft.goal
-      draft.timeline = taskDraft.estimated_timeline || answers[3] || ''
-      const budgetAnswer = [...workspace.chatAnswers].reverse().find(answer =>
-        /бюджет|₽|руб|тыс|млн|миллион/i.test(answer),
-      )
-      if (budgetAnswer) draft.budget = budgetAnswer
-      else if (taskDraft.estimated_budget) draft.budget = taskDraft.estimated_budget
+      draft.timeline = taskDraft.estimated_timeline || ''
+      draft.budget = taskDraft.estimated_budget || ''
       const suggestion = inferRequest(`${taskDraft.title} ${taskDraft.problem_description}`)
       draft.category = suggestion.category
       workspace.diagnosticKpis = taskDraft.kpis || workspace.diagnosticKpis
@@ -432,7 +428,7 @@ export const usePlatformStore = defineStore('platform', () => {
         ...(taskDraft.technology_approach || []),
       ].filter(Boolean).join(' ')
       const recommended = inferSkillIds(techText, availableSkills.value)
-      if (recommended.length) requiredSkills.value = recommended
+      requiredSkills.value = recommended
       return
     }
     if (answers[0]) {
@@ -460,36 +456,48 @@ export const usePlatformStore = defineStore('platform', () => {
       baseline: kpi.baseline != null ? String(kpi.baseline) : '',
       target: kpi.target != null ? String(kpi.target) : '',
       direction: kpi.direction === 'decrease' ? 'decrease' : 'increase',
+      method: kpi.measurement_method || '', description: kpi.description || '',
     }))
   }
 
   function addKpiRow() {
-    kpiRows.value.push({ name: '', unit: '', baseline: '', target: '', direction: 'increase' })
+    kpiRows.value.push({ name: '', unit: '', baseline: '', target: '', direction: 'increase', method: '', description: '' })
   }
 
-  function parseKpiRows(): ApiKPI[] | null {
-    const rows = kpiRows.value.filter(row => row.name.trim() || row.unit.trim() || row.target.trim())
-    if (!rows.length) return null
-    const kpis = rows.map(row => {
-      const baseline = row.baseline.trim() === '' ? null : Number(row.baseline.replace(',', '.'))
-      const target = row.target.trim() === '' ? null : Number(row.target.replace(',', '.'))
-      return {
-        name: row.name.trim(),
-        unit: row.unit.trim(),
-        baseline: baseline !== null && Number.isFinite(baseline) ? baseline : null,
-        target: target !== null && Number.isFinite(target) ? target : null,
-        direction: row.direction === 'decrease' ? 'decrease' : 'increase',
-        description: '',
+  function parseKpiRows(): ApiKPI[] {
+    const numberOrNull = (value: string | number) => {
+      const text = String(value).trim().replace(',', '.')
+      if (!text) return null
+      const n = Number(text)
+      if (!Number.isFinite(n)) throw new Error('Проверьте числовые значения KPI.')
+      return n
+    }
+    const names = new Set<string>()
+    const length = (text: string) => new TextEncoder().encode(text).length
+    if (!kpiRows.value.length || kpiRows.value.length > 50) throw new Error('Добавьте от 1 до 50 показателей пилота.')
+    return kpiRows.value.map((row, i) => {
+      const name = row.name.trim()
+      const unit = row.unit.trim()
+      const baseline = numberOrNull(row.baseline)
+      const target = numberOrNull(row.target)
+      const method = row.method.trim()
+      if (!name || !unit || target === null) throw new Error(`KPI №${i + 1}. Укажите название, единицу измерения и цель.`)
+      if (length(name) > 200 || length(method) > 500) throw new Error(`KPI №${i + 1}. Сократите название или описание замера.`)
+      if (names.has(name.toLowerCase())) throw new Error('Названия KPI должны отличаться.')
+      names.add(name.toLowerCase())
+      if (baseline !== null && (row.direction === 'decrease' ? target >= baseline : target <= baseline)) {
+        throw new Error(`KPI «${name}». Цель должна быть ${row.direction === 'decrease' ? 'ниже' : 'выше'} исходного значения.`)
       }
+      return { name, unit, baseline, target, direction: row.direction, measurement_method: method, description: row.description }
     })
-    const valid = kpis.every(kpi => kpi.name && kpi.unit && kpi.target !== null)
-    return valid ? kpis : null
   }
 
   async function finishDiagnostic() {
     if (!workspace.diagnosticId) return
+    if (!availableSkills.value.length) availableSkills.value = await platformApi.listSkills()
     if (!workspace.diagnosticCompleted) {
       const completed = await platformApi.completeDiagnostic(workspace.diagnosticId)
+      chatMissing.value = []
       workspace.diagnosticCompleted = true
       diagResult.value = completed.result_data || null
       diagSource.value = completed.ai_source || ''
@@ -497,7 +505,6 @@ export const usePlatformStore = defineStore('platform', () => {
       seedKpisFromResult()
       syncKpiRows()
     }
-    if (!availableSkills.value.length) availableSkills.value = await platformApi.listSkills()
   }
 
   // companyId/diagnosticId живут в sessionStorage и могут принадлежать
@@ -564,16 +571,17 @@ export const usePlatformStore = defineStore('platform', () => {
       const result = await platformApi.diagnosticResult(workspace.diagnosticId)
       diagResult.value = result.result as Record<string, any>
       diagSource.value = result.ai_source || ''
+      availableSkills.value = await platformApi.listSkills()
       syncDraftFromChat(result.task_draft)
       seedKpisFromResult()
       syncKpiRows()
-      availableSkills.value = await platformApi.listSkills()
     } catch (err) {
       error.value = errorMessage(err, 'Не удалось восстановить черновик диагностики.')
     }
   }
 
   async function retryFinishDiagnostic() {
+    if (chatBusy.value || !workspace.chatAnswers.length) return
     chatBusy.value = true
     error.value = ''
     try {
@@ -633,55 +641,31 @@ export const usePlatformStore = defineStore('platform', () => {
       error.value = 'Сначала завершите ИИ-диагностику — без неё задача не публикуется.'
       return
     }
-    // companyId из sessionStorage может принадлежать другому аккаунту —
-    // берём актуальный id своей компании с backend.
-    const mine = await platformApi.getMyCompany().catch(() => null)
-    if (mine?.id) workspace.companyId = String((mine as Record<string, unknown>).id)
-    if (!workspace.companyId) {
-      error.value = 'Не удалось определить компанию аккаунта. Заполните профиль компании и попробуйте снова.'
-      return
-    }
     publishing.value = true
     error.value = ''
-    const kpis = parseKpiRows()
-    if (!kpis) {
-      error.value = 'Укажите хотя бы один KPI с названием, единицей измерения и целевым значением — без них пилот не запустить.'
-      return
-    }
-    workspace.diagnosticKpis = kpis
     try {
-      if (!availableSkills.value.length) availableSkills.value = await platformApi.listSkills()
-      if (!requiredSkills.value.length) {
-        // Запасной вариант: выводим навыки из текста ТЗ, если syncDraftFromChat
-        // отработал до загрузки каталога навыков.
-        const techDraft = diagResult.value?.task_draft as { technology_approach?: string[] } | undefined
-        const text = [
-          draft.title, draft.problem, draft.process, draft.outcome,
-          ...(techDraft?.technology_approach || []),
-        ].filter(Boolean).join(' ')
-        requiredSkills.value = inferSkillIds(text, availableSkills.value)
-      }
-      if (!requiredSkills.value.length) throw new Error('Не удалось определить технологии по описанию задачи — уточните формулировку.')
-      if (workspace.diagnosticId && workspace.diagnosticCompleted) {
-        try {
-          await platformApi.updateTaskDraft(workspace.diagnosticId, {
-            title: draft.title,
-            problem_description: draft.problem,
-            goal: draft.outcome,
-            expected_result: draft.outcome,
-            functional_requirements: [],
-            technology_approach: [],
-            acceptance_criteria: [],
-            kpis: workspace.diagnosticKpis,
-            limitations: [],
-            estimated_timeline: draft.timeline,
-            estimated_budget: draft.budget,
-            estimate_rationale: diagResult.value?.task_draft?.estimate_rationale || '',
-            required_resources: [],
-          })
-        } catch {
-          // Черновик диагностики сохраняется best-effort; публикация задачи не блокируется.
-        }
+      workspace.diagnosticKpis = parseKpiRows()
+      if (!requiredSkills.value.length) throw new Error('Выберите хотя бы один навык для подбора исполнителей.')
+      const mine = await platformApi.getMyCompany()
+      if (!mine?.id) throw new Error('Заполните профиль компании перед публикацией.')
+      workspace.companyId = String(mine.id)
+      const original = diagResult.value?.task_draft
+      if (workspace.diagnosticId) {
+        await platformApi.updateTaskDraft(workspace.diagnosticId, {
+          title: draft.title,
+          problem_description: draft.problem,
+          goal: draft.outcome,
+          expected_result: draft.outcome,
+          functional_requirements: original?.functional_requirements || [],
+          technology_approach: availableSkills.value.filter(skill => requiredSkills.value.includes(skill.skill_id)).map(skill => skill.name),
+          acceptance_criteria: original?.acceptance_criteria || [],
+          kpis: workspace.diagnosticKpis,
+          limitations: original?.limitations || [],
+          estimated_timeline: draft.timeline,
+          estimated_budget: draft.budget,
+          estimate_rationale: diagResult.value?.task_draft?.estimate_rationale || '',
+          required_resources: original?.required_resources || [],
+        })
       }
       const budget = parseBudget(draft.budget)
       // Срок может быть в месяцах/днях/годах — раньше любое число считалось неделями.
@@ -704,7 +688,7 @@ export const usePlatformStore = defineStore('platform', () => {
         budget_max: budget.budget_max,
         currency: 'RUB',
         deadline: weeks > 0 ? new Date(Date.now() + weeks * 7 * 24 * 60 * 60 * 1000).toISOString() : undefined,
-        complexity: 'medium',
+        complexity: diagResult.value?.complexity || 'medium',
         kpi_data: workspace.diagnosticKpis,
       })
       const published = await platformApi.publishTask(task.id)
@@ -732,6 +716,7 @@ export const usePlatformStore = defineStore('platform', () => {
       workspace.diagnosticId = ''
       workspace.diagnosticCompleted = false
       workspace.diagnosticKpis = []
+      draft.isMicrotask = false
       diagResult.value = null
       diagSource.value = ''
       requiredSkills.value = []
@@ -1095,12 +1080,17 @@ export const usePlatformStore = defineStore('platform', () => {
   }
 
   async function resumeDiagnostic(item: ApiDiagnostic) {
-    workspace.diagnosticId = item.id
-    workspace.diagnosticCompleted = item.status === 'COMPLETED'
-    chatMissing.value = []
-    if (item.status === 'IN_PROGRESS') {
+    if (item.status === 'IN_PROGRESS' || item.status === 'COMPLETED') {
       try {
         const detail = await platformApi.getDiagnostic(item.id)
+        workspace.diagnosticId = item.id
+        workspace.diagnosticCompleted = detail.diagnostic.status === 'COMPLETED'
+        workspace.diagnosticKpis = []
+        chatMissing.value = []
+        diagResult.value = null
+        diagSource.value = ''
+        requiredSkills.value = []
+        draft.isMicrotask = false
         const answers: string[] = []
         const times: string[] = []
         const replies: string[] = []
@@ -1116,8 +1106,9 @@ export const usePlatformStore = defineStore('platform', () => {
         workspace.chatAnswerTimes = times
         workspace.chatAssistantMessages = replies
         if (detail.messages[0]?.created_at) workspace.chatStartedAt = detail.messages[0].created_at
-      } catch {
-        // Если историю не удалось загрузить — диалог начнётся с чистого листа.
+      } catch (err) {
+        error.value = errorMessage(err, 'Не удалось открыть историю.')
+        return
       }
     }
     router.push('/new-request')

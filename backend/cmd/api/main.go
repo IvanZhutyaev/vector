@@ -143,6 +143,7 @@ func main() {
 	mux := http.NewServeMux()
 
 	// Публичные health (без изменений)
+	mux.Handle("GET /api/v1/demo/scenarios", middleware.RateLimit(60, time.Minute)(handler.DemoScenarios(client)))
 	mux.HandleFunc("GET /health", health.Backend)
 	mux.HandleFunc("GET /health/dependencies", health.Dependencies)
 	mux.HandleFunc("GET /health/ready", health.Ready)

@@ -1,6 +1,12 @@
 <script setup lang="ts">
 withDefaults(defineProps<{ name: string; size?: number }>(), { size: 20 })
 const paths: Record<string, string> = {
+  support: 'M4 13v-2a8 8 0 0 1 16 0v5a4 4 0 0 1-4 4h-4 M4 11h3v6H4a2 2 0 0 1-2-2v-2a2 2 0 0 1 2-2Z M20 11h-3v6h3a2 2 0 0 0 2-2v-2a2 2 0 0 0-2-2Z',
+  inventory: 'm12 2 9 5v10l-9 5-9-5V7z M3 7l9 5 9-5 M12 12v10 M7.5 4.5l9 5',
+  sales: 'M3 19h18 M5 15l5-6 4 4 7-9 M15 4h6v6',
+  documents: 'M8 16V4a1 1 0 0 1 1-1h7l5 5v8a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1Z M16 3v5h5 M4 8v12a1 1 0 0 0 1 1h11 M12 12h5',
+  download: 'M12 3v12 M6 9l6 6 6-6 M4 15v5h16v-5',
+  reset: 'M4 4v6h6 M4 10a8.5 8.5 0 1 1 1 7',
   mail: 'M5 4h14a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3Z M22 7l-9 5.73a2 2 0 0 1-2 0L2 7',
   lock: 'M6 10h12a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3v-6a3 3 0 0 1 3-3Z M7 10V7a5 5 0 0 1 10 0v3 M12 15v2',
   grid: 'M5 3h3q2 0 2 2v3q0 2-2 2H5q-2 0-2-2V5q0-2 2-2Z M16 3h3q2 0 2 2v3q0 2-2 2h-3q-2 0-2-2V5q0-2 2-2Z M5 14h3q2 0 2 2v3q0 2-2 2H5q-2 0-2-2v-3q0-2 2-2Z M16 14h3q2 0 2 2v3q0 2-2 2h-3q-2 0-2-2v-3q0-2 2-2Z',

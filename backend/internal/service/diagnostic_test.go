@@ -7,9 +7,12 @@ import (
 	"github.com/IvanZhutyaev/vector/backend/internal/model"
 )
 
+func validReport() json.RawMessage {
+	return json.RawMessage(`{"company_summary":"A","identified_problem":"B","current_process":"C","proposed_solution":"D","ai_fit":"E","complexity":"medium","root_causes":["a"],"expected_results":["b"],"preliminary_kpis":[{"name":"KPI"}],"required_data":["d"],"risks":["e"],"next_actions":["f"],"task_draft":{"title":"Title","problem_description":"Problem","goal":"Goal"},"demo":true}`)
+}
+
 func TestValidateDiagnosticResultAcceptsValidFallback(t *testing.T) {
-	response := fallbackCompleteResponse()
-	result, err := validateDiagnosticResult(response.Result)
+	result, err := validateDiagnosticResult(validReport())
 	if err != nil {
 		t.Fatalf("valid diagnostic result rejected: %v", err)
 	}
@@ -35,7 +38,7 @@ func TestValidateDiagnosticResultRejectsInvalidJSON(t *testing.T) {
 }
 
 func TestValidateDiagnosticResultRejectsUnknownComplexity(t *testing.T) {
-	raw := fallbackCompleteResponse().Result
+	raw := validReport()
 	var value map[string]any
 	if err := json.Unmarshal(raw, &value); err != nil {
 		t.Fatal(err)

@@ -2,7 +2,7 @@
 """Полный пользовательский сценарий VECTOR: customer + executor E2E."""
 import json, time, urllib.request, urllib.error, os, sys, datetime
 
-BASE = "http://localhost:5173/api/v1"
+BASE = os.environ.get("VECTOR_API_URL", "http://localhost:5173/api/v1").rstrip("/")
 TS = int(time.time())
 
 def req(method, path, body=None, token=None, timeout=200):
@@ -105,6 +105,10 @@ print("=" * 70)
 kpis = (diag_obj.get("result_data") or {}).get("preliminary_kpis") or task_draft.get("kpis") or [
     {"name": "Среднее время ответа", "unit": "minutes", "baseline": 120, "target": 15,
      "direction": "decrease", "description": "время первого ответа", "measurement_method": "логи"}]
+# В деморежиме цель задаёт заказчик, а не модель.
+if diag_obj.get("ai_source") == "mock":
+    ok(bool(kpis[0].get("measurement_method")), "mock suggests KPI measurement method")
+    kpis[0].update(baseline=12, target=6, direction="decrease")
 task_body = {
     "company_id": company_id,
     "title": task_draft.get("title") or "ИИ-ассистент для отзывов",

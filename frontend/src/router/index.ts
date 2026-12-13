@@ -17,7 +17,8 @@ import { useWorkspaceStore } from '../stores/workspace'
 export const router = createRouter({
   history: createWebHistory(),
   routes: [
-    { path: '/', redirect: '/dashboard' },
+    { path: '/', redirect: () => useWorkspaceStore().registered ? '/dashboard' : '/demo' },
+    { path: '/demo', component: () => import('../views/DemoView.vue') },
     { path: '/welcome', redirect: '/dashboard' },
     { path: '/register', component: RegisterView },
     { path: '/login', component: LoginView },
@@ -42,6 +43,7 @@ export const router = createRouter({
 })
 router.beforeEach(to => {
   const workspace = useWorkspaceStore()
+  if (to.path === '/demo') return
   const guestPages = ['/register', '/login']
   if (!workspace.registered && !guestPages.includes(to.path)) return '/login'
   if (workspace.registered && guestPages.includes(to.path)) return '/dashboard'

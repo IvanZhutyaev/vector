@@ -35,17 +35,26 @@ onMounted(async () => {
 <div class="page-intro">
 <div>
 <span class="eyebrow">РАБОЧЕЕ ПРОСТРАНСТВО</span>
-<h1>Здравствуйте<span v-if="workspace.profile.company">, {{ workspace.profile.company }}</span>
+<h1>{{ workspace.profile.company || 'Обзор проектов' }}
 </h1>
-<p>Здесь собраны ваши задачи, предложения специалистов и следующие шаги.</p>
+<p>Управляйте запросами и сравнивайте предложения специалистов.</p>
 </div>
 <RouterLink class="button primary" :class="{ 'dashboard-primary-action': !relevantProposals.length }" to="/new-request">
 <AppIcon name="plus" :size="18" /> Новый запрос</RouterLink>
 </div>
+      <section class="workspace-banner">
+        <div>
+          <span class="eyebrow">ДИАГНОСТИКА БИЗНЕСА</span>
+          <h2>{{ workspace.diagnosticId ? 'Продолжите работу над запросом' : 'Что стоит автоматизировать?' }}</h2>
+          <p>{{ workspace.diagnosticId ? 'Ваши ответы сохранены. Вернитесь к диагностике и проверьте черновик.' : 'Сравните затраты времени до и после внедрения на примере своего процесса.' }}</p>
+          <RouterLink class="button primary" :to="workspace.diagnosticId ? '/new-request' : '/demo'">{{ workspace.diagnosticId ? 'К запросу' : 'Рассчитать эффект' }} <AppIcon name="arrow" /></RouterLink>
+        </div>
+        <img src="../../assets/prism.webp" alt="" />
+      </section>
       <div class="summary-grid">
 <div class="summary-card">
 <AppIcon name="briefcase" />
-<span>Активные запросы</span>
+<span>Всего запросов</span>
 <strong>{{ requests.length }}</strong>
 <small>Задачи вашего бизнеса</small>
 </div>

@@ -185,6 +185,8 @@ func (h *DiagnosticHandler) Cancel(w http.ResponseWriter, r *http.Request) {
 
 func (h *DiagnosticHandler) writeServiceError(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, service.ErrDiagnosticUnavailable):
+		writeError(w, http.StatusServiceUnavailable, "DIAGNOSTIC_UNAVAILABLE", err.Error(), nil)
 	case errors.Is(err, service.ErrDiagnosticInvalid):
 		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error(), nil)
 	case errors.Is(err, service.ErrDiagnosticNotFound),

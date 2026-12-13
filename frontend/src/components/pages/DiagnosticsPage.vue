@@ -32,7 +32,7 @@ onMounted(async () => {
 <span class="person-avatar sage">Д</span>
 <div>
 <strong>{{ diagnosticTitle(item) }}</strong>
-<small>{{ item.created_at ? new Date(item.created_at).toLocaleDateString('ru-RU') : '' }}<template v-if="item.ai_source === 'demo'"> · демо-режим</template>
+<small>{{ item.created_at ? new Date(item.created_at).toLocaleDateString('ru-RU') : '' }}<template v-if="item.status === 'COMPLETED' && item.result_data?.demo"> · демо-режим</template>
 </small>
 </div>
 </div>
@@ -61,6 +61,11 @@ onMounted(async () => {
 <AppIcon name="close" :size="17" />
 </button>
 </div>
+<section v-if="platform.diagnosticDetail.diagnostic.result_data" class="diagnostic-brief">
+  <h3>{{ platform.diagnosticDetail.diagnostic.result_data.proposed_solution }}</h3>
+  <ol><li v-for="action in platform.diagnosticDetail.diagnostic.result_data.next_actions" :key="action">{{ action }}</li></ol>
+  <button type="button" class="button primary" @click="platform.resumeDiagnostic(platform.diagnosticDetail.diagnostic)">Открыть черновик</button>
+</section>
 <div v-for="message in platform.diagnosticDetail.messages" :key="message.id" class="content-block">
 <span>{{ message.sender_type === 'user' ? 'ВЫ' : 'VECTOR' }}</span>
 <p>{{ message.content }}</p>
