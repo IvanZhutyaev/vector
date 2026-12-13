@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import BusinessMap from '../components/BusinessMap.vue'
 import PilotDemo from '../components/PilotDemo.vue'
+import type { Inputs } from '../services/description'
 import type { Process } from '../services/business'
 import { useWorkspaceStore } from '../stores/workspace'
 import { apiRequest } from '../services/api'
@@ -19,6 +20,7 @@ const active = ref('')
 const selected = computed(() => processes.value.find(item => item.scenario.id === active.value))
 const current = computed(() => selected.value?.scenario)
 const route = useRoute()
+const router = useRouter()
 const tabs = [
   { hash: '', label: 'Карта бизнеса', icon: 'network' },
   { hash: '#estimate', label: 'Расчёт и ТЗ', icon: 'sliders' },
@@ -47,6 +49,13 @@ function choose(id: string) {
     active.value = id
     step.value = 0
   }
+}
+
+function estimate(id?: string, values?: Inputs) {
+  if (id) choose(id)
+  if (current.value && values) Object.assign(current.value, values)
+  step.value = 0
+  void router.push('/demo#estimate')
 }
 
 function reset() {
@@ -130,7 +139,7 @@ onMounted(load)
       </section>
       <template v-else-if="current && result && selected">
         <BusinessMap v-if="!stage" :processes="processes" :active="active"
-                     @select="choose" @next="step = 0; $router.push('/demo#estimate')" />
+                     @select="choose" @next="estimate" />
         <PilotDemo v-else-if="stage === '#pilot'" :scenario="current" :costs="costs" />
         <template v-else>
           <div class="stage-heading">

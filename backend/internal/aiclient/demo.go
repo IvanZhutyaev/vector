@@ -11,6 +11,7 @@ import (
 
 // Only these fields may cross the public demo boundary.
 type Scenario struct {
+	Keywords  []string `json:"keywords,omitempty"`
 	ID        string   `json:"id"`
 	Label     string   `json:"label"`
 	Operation string   `json:"operation"`

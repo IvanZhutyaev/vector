@@ -11,7 +11,7 @@ import (
 )
 
 func TestDemoScenarios(t *testing.T) {
-	const one = `{"id":"sales","label":"A","operation":"B","problem":"C","title":"D","solution":"E","risk":"F","safeguard":"G","metric":"H","steps":["S"],"skills":["Python"],"volume":1200,"minutes":10,"reduction":60,"private":"not for the client"}`
+	const one = `{"id":"sales","keywords":["продаж*"],"label":"A","operation":"B","problem":"C","title":"D","solution":"E","risk":"F","safeguard":"G","metric":"H","steps":["S"],"skills":["Python"],"volume":1200,"minutes":10,"reduction":60,"private":"not for the client"}`
 	cases := []struct {
 		name, body string
 		status     int
@@ -38,7 +38,8 @@ func TestDemoScenarios(t *testing.T) {
 			if w.Code != tc.status || strings.Contains(w.Body.String(), "not for the client") {
 				t.Fatalf("unexpected response %d %s", w.Code, w.Body.String())
 			}
-			if w.Code == 200 && (!strings.Contains(w.Body.String(), `"id":"sales"`) || w.Header().Get("Cache-Control") == "") {
+			if w.Code == 200 && (!strings.Contains(w.Body.String(), `"id":"sales"`) ||
+				!strings.Contains(w.Body.String(), `"keywords":["продаж*"]`) || w.Header().Get("Cache-Control") == "") {
 				t.Fatal("missing catalog or cache policy")
 			}
 		})

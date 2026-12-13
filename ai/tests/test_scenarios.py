@@ -4,6 +4,7 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 
 from app.core.config import settings
+from app.core.scenarios import classify
 from app.main import app
 
 
@@ -18,8 +19,19 @@ class DemoTests(unittest.TestCase):
             provider.assert_not_called()
         self.assertEqual({s["id"] for s in cases}, {"support", "documents", "inventory", "sales"})
         for case in cases:
+            self.assertTrue(case["keywords"])
             self.assertEqual(case["volume"] % 10, 0)
             self.assertTrue(0 <= case["reduction"] <= 100)
+
+    def test_unique_topic_and_ambiguous_descriptions(self):
+        for text, expected in [
+            ("Поступает 800 счетов в месяц", "documents"),
+            ("Много заявок", "sales"),
+            ("Показания счётчика", "process"),
+            ("Склад и продажи", "process"),
+            ("Склад, остатки и продажи", "inventory"),
+        ]:
+            self.assertEqual(classify([text]).id, expected)
 
     def test_user_problem_takes_priority_over_profile_and_assistant(self):
         for text, word in [("Вручную сверяем склад", "склад"), ("Вводим счета", "счетов"),

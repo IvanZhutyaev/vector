@@ -1624,6 +1624,11 @@ components:
       required: [id, label, operation, problem, title, solution, risk, safeguard, metric, skills, steps, volume, minutes, reduction]
       properties:
         id: { type: string, example: inventory }
+        keywords:
+          type: array
+          description: Слова для подбора примера в браузере. Звёздочка в конце означает совпадение по началу слова.
+          items: { type: string }
+          example: ["склад*", "остатк*"]
         label: { type: string, example: Склад }
         operation: { type: string, example: Позиций }
         problem: { type: string }

@@ -22,6 +22,7 @@ class Scenario:
     volume: int
     minutes: int
     reduction: int
+    keywords: tuple[str, ...] = ()
 
 
 SCENARIOS = (
@@ -37,6 +38,7 @@ SCENARIOS = (
          "Подключить поиск по базе знаний и подготовку черновиков.",
          "Сравнить время обработки и долю исправлений на одинаковых типах вопросов."),
         1200, 10, 60,
+        ("обращен*", "поддержк*", "отзыв*", "сообщен*", "вопрос*", "чат*", "отвеча*", "ответ", "ответы", "ответов"),
     ),
     Scenario(
         "documents", "Документы", "Документов",
@@ -50,6 +52,7 @@ SCENARIOS = (
          "Сопоставить поля документа с формой учётной системы и настроить проверку сумм.",
          "Сравнить время ввода и число ошибок на контрольной выборке."),
         600, 12, 50,
+        ("документ*", "счет", "счета", "счетов", "счеты", "счету", "накладн*", "реквизит*", "бухгалтер*", "договор*"),
     ),
     Scenario(
         "inventory", "Склад", "Позиций",
@@ -63,6 +66,7 @@ SCENARIOS = (
          "Сопоставить артикулы и единицы измерения, вывести список расхождений.",
          "Проверить найденные расхождения и сравнить время сверки с ручной проверкой."),
         2400, 4, 65,
+        ("склад*", "остатк*", "артикул*", "инвентар*", "поставк*", "кладовщик*"),
     ),
     Scenario(
         "sales", "Продажи", "Заявок",
@@ -76,14 +80,9 @@ SCENARIOS = (
          "Настроить создание карточки и проверку повторных заявок в CRM.",
          "Сравнить время распределения и долю ошибочных назначений."),
         900, 8, 55,
+        ("продаж*", "лид", "лида", "лиды", "лидов", "заявк*", "заявок", "сделк*"),
     ),
 )
-_PATTERNS = {
-    "inventory": r"склад|остатк|артикул|инвентар|поставк",
-    "documents": r"документ|счет[аоуы]?\b|накладн|реквизит|бухгалтер|договор",
-    "sales": r"продаж|лид(а|ы|ов)?\b|заявк|сделк",
-    "support": r"обращен|поддержк|отзыв|сообщен|вопрос|чат|отвеча",
-}
 _GENERIC = Scenario(
     "process", "Процесс", "Операций", "Нужно уточнить узкое место процесса.",
     "Проверить автоматизацию одного этапа",
@@ -105,11 +104,19 @@ def answers_for(request: InternalDiagnosticRequest) -> list[str]:
 
 
 def classify(answers: list[str]) -> Scenario:
+    # Plain words or prefixes ending in "*". The guest demo uses the same vocabulary offline.
     for answer in answers:
-        text = answer.lower().replace("ё", "е")
-        for key, pattern in _PATTERNS.items():
-            if re.search(r"\b(?:" + pattern + ")", text):
-                return next(item for item in SCENARIOS if item.id == key)
+        words = set(re.findall(r"\w+", answer.lower().replace("ё", "е")))
+        scores = []
+        for case in SCENARIOS:
+            matches = sum(
+                any(word.startswith(term[:-1]) for word in words) if term.endswith("*") else term in words
+                for term in case.keywords
+            )
+            scores.append(matches)
+        best = max(scores)
+        if best and scores.count(best) == 1:
+            return SCENARIOS[scores.index(best)]
     return _GENERIC
 
 

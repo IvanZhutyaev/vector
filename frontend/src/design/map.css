@@ -140,3 +140,12 @@
   .summary-strip > div:not(.summary-insight) svg { display: none }
   .summary-strip span { grid-column: 1/-1 }
 }
+.map-tools { display: flex; align-items: center; gap: 12px; align-self: flex-end; flex-shrink: 0 }
+@media (max-width: 800px) {
+  .stage-heading { align-items: start; flex-direction: column }
+  .map-tools { align-self: start; gap: 8px; flex-wrap: wrap }
+}
+@media (max-width: 395px) {
+  .view-switch button { padding-inline: 9px }
+  .view-switch svg { display: none }
+}

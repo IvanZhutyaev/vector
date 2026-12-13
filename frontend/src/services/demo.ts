@@ -1,5 +1,6 @@
 export type Scenario = {
   id: string
+  keywords?: string[]
   label: string
   operation: string
   problem: string

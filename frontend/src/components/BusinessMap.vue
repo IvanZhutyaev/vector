@@ -3,11 +3,13 @@ import { computed, ref } from 'vue'
 import { format } from '../services/demo'
 import { portfolio, type Process } from '../services/business'
 import { rub, paybackText } from '../services/economics'
+import QuickDiagnosis from './QuickDiagnosis.vue'
+import type { Inputs } from '../services/description'
 import AppIcon from './AppIcon.vue'
 import '../design/map.css'
 
 const props = defineProps<{ processes: Process[]; active: string }>()
-defineEmits<{ select: [id: string]; next: [] }>()
+defineEmits<{ select: [id: string]; next: [id?: string, inputs?: Inputs] }>()
 const list = ref(false)
 const overview = computed(() => portfolio(props.processes))
 const selected = computed(() => overview.value.ranked.find(item => item.scenario.id === props.active)!)
@@ -29,9 +31,13 @@ const nodes = computed(() => list.value ? overview.value.ranked : props.processe
         <h1>Карта бизнеса</h1>
         <p>Выберите процесс и узнайте, сколько времени можно освободить.</p>
       </div>
-      <div class="view-switch" role="group" aria-label="Вид процессов">
-        <button :aria-pressed="!list" @click="list = false"><AppIcon name="network" :size="17" />Карта</button>
-        <button :aria-pressed="list" @click="list = true"><AppIcon name="list" :size="17" />Список</button>
+      <div class="map-tools">
+        <QuickDiagnosis v-if="nodes.some(node => node.scenario.keywords?.length)" :catalog="nodes.map(node => node.scenario)"
+                        @apply="(id, inputs) => $emit('next', id, inputs)" />
+        <div class="view-switch" role="group" aria-label="Вид процессов">
+          <button :aria-pressed="!list" @click="list = false"><AppIcon name="network" :size="17" />Карта</button>
+          <button :aria-pressed="list" @click="list = true"><AppIcon name="list" :size="17" />Список</button>
+        </div>
       </div>
     </div>
 
