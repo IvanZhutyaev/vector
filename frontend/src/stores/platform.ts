@@ -333,7 +333,7 @@ export const usePlatformStore = defineStore('platform', () => {
   }
 
   // Догружает данные аккаунта с backend: при логине с другого устройства
-  // или после очистки localStorage profile/companyId пустые — отсюда
+  // или после очистки sessionStorage profile/companyId пустые — отсюда
   // «пустой» интерфейс. Заполняем только пустые поля, чтобы не затирать
   // несохранённые правки профиля.
   async function hydrateAccountProfile() {
@@ -492,7 +492,7 @@ export const usePlatformStore = defineStore('platform', () => {
     if (!availableSkills.value.length) availableSkills.value = await platformApi.listSkills()
   }
 
-  // companyId/diagnosticId живут в localStorage и могут принадлежать
+  // companyId/diagnosticId живут в sessionStorage и могут принадлежать
   // другому аккаунту — поэтому companyId всегда обновляем с backend,
   // а чужой diagnosticId сбрасываем и создаём диагностику заново.
   async function ensureDiagnostic(): Promise<boolean> {
@@ -529,7 +529,7 @@ export const usePlatformStore = defineStore('platform', () => {
         response = await platformApi.sendDiagnosticMessage(workspace.diagnosticId, answer)
       } catch (err) {
         if (!(err instanceof ApiError && err.status === 403)) throw err
-        // diagnosticId из localStorage принадлежит другому пользователю.
+        // diagnosticId из sessionStorage принадлежит другому пользователю.
         workspace.diagnosticId = ''
         workspace.diagnosticCompleted = false
         if (!(await ensureDiagnostic())) return
@@ -625,7 +625,7 @@ export const usePlatformStore = defineStore('platform', () => {
       error.value = 'Сначала завершите ИИ-диагностику — без неё задача не публикуется.'
       return
     }
-    // companyId из localStorage может принадлежать другому аккаунту —
+    // companyId из sessionStorage может принадлежать другому аккаунту —
     // берём актуальный id своей компании с backend.
     const mine = await platformApi.getMyCompany().catch(() => null)
     if (mine?.id) workspace.companyId = String((mine as Record<string, unknown>).id)

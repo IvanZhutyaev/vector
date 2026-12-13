@@ -31,7 +31,7 @@ async function submit() {
     })
     saveAuthTokens(auth.tokens)
     // Смена аккаунта: сбрасываем companyId/diagnosticId/черновик чата,
-    // сохранённые в localStorage от предыдущего пользователя.
+    // сохранённые от предыдущего пользователя в этой вкладке.
     if (workspace.profile.email && workspace.profile.email !== auth.user.email) {
       workspace.resetSessionState()
     }

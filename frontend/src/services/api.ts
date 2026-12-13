@@ -353,12 +353,15 @@ export class ApiError extends Error {
   }
 }
 
+// Токены и состояние workspace хранятся в sessionStorage, а не localStorage:
+// sessionStorage изолирован по вкладкам, поэтому вход в другой аккаунт в одной
+// вкладке не разлогинивает остальные. Компромисс: закрытие вкладки = выход.
 export function saveAuthTokens(tokens: AuthTokens) {
-  localStorage.setItem(tokenStorageKey, JSON.stringify(tokens))
+  sessionStorage.setItem(tokenStorageKey, JSON.stringify(tokens))
 }
 
 export function clearAuthTokens() {
-  localStorage.removeItem(tokenStorageKey)
+  sessionStorage.removeItem(tokenStorageKey)
 }
 
 export function hasAuthTokens() {
@@ -366,7 +369,7 @@ export function hasAuthTokens() {
 }
 
 function readAuthTokens(): AuthTokens | null {
-  const raw = localStorage.getItem(tokenStorageKey)
+  const raw = sessionStorage.getItem(tokenStorageKey)
   if (!raw) return null
   try {
     const value: unknown = JSON.parse(raw)

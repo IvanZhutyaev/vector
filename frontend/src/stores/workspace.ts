@@ -126,7 +126,7 @@ function restore(): PersistedState {
     chatHistory: [],
   })
   try {
-    const raw = localStorage.getItem('vector-workspace-v2')
+    const raw = sessionStorage.getItem('vector-workspace-v2')
     if (!raw) return empty()
     const data = JSON.parse(raw)
     return {
@@ -202,7 +202,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
         diagnosticKpis: diagnosticKpis.value,
         chatHistory: chatHistory.value,
       }
-      localStorage.setItem('vector-workspace-v2', JSON.stringify(data))
+      sessionStorage.setItem('vector-workspace-v2', JSON.stringify(data))
     },
     { deep: true },
   )
@@ -237,7 +237,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     } catch {
       // Выход локальный: даже если запрос не дошёл, сессию сбрасываем.
     }
-    localStorage.removeItem('vector-workspace-v2')
+    sessionStorage.removeItem('vector-workspace-v2')
     window.location.href = '/login'
   }
 

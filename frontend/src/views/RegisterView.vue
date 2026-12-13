@@ -92,7 +92,7 @@ async function finish() {
     }
 
     // Новый аккаунт: чистим companyId/diagnosticId/черновик чата,
-    // оставшиеся в localStorage от предыдущего пользователя.
+    // оставшиеся от предыдущего пользователя в этой вкладке.
     workspace.resetSessionState()
 
     if (role.value === 'customer' && !workspace.companyId) {
