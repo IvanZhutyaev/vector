@@ -102,7 +102,11 @@ func (h *DiagnosticHandler) AddMessage(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "INVALID_REQUEST", err.Error(), nil)
 		return
 	}
-	message, err := h.service.AddMessage(r.Context(), userID, r.PathValue("id"), req.Content)
+	if r.Header.Get("Accept") == "application/x-ndjson" {
+		h.streamMessage(w, r, userID, req.Content)
+		return
+	}
+	message, err := h.service.AddMessage(r.Context(), userID, r.PathValue("id"), req.Content, nil)
 	if err != nil {
 		h.writeServiceError(w, err)
 		return
@@ -112,6 +116,33 @@ func (h *DiagnosticHandler) AddMessage(w http.ResponseWriter, r *http.Request) {
 		"data":    message,
 		"error":   nil,
 	})
+}
+
+// Keep normal HTTP errors until the first preview. After flushing headers,
+// report failures in-band. "done" is sent only after the transaction commits.
+func (h *DiagnosticHandler) streamMessage(w http.ResponseWriter, r *http.Request, userID, content string) {
+	w.Header().Set("Content-Type", "application/x-ndjson")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Accel-Buffering", "no")
+	encoder := json.NewEncoder(w)
+	started := false
+	preview := func(text string) error {
+		started = true
+		if err := encoder.Encode(map[string]string{"type": "preview", "text": text}); err != nil {
+			return err
+		}
+		return http.NewResponseController(w).Flush()
+	}
+	msg, err := h.service.AddMessage(r.Context(), userID, r.PathValue("id"), content, preview)
+	if err != nil {
+		if !started {
+			h.writeServiceError(w, err)
+			return
+		}
+		_ = encoder.Encode(map[string]string{"type": "error", "message": "Ответ не подтверждён. Проверьте историю диалога перед повторной отправкой."})
+		return
+	}
+	_ = encoder.Encode(map[string]any{"type": "done", "data": msg})
 }
 
 func (h *DiagnosticHandler) Complete(w http.ResponseWriter, r *http.Request) {
@@ -185,6 +216,8 @@ func (h *DiagnosticHandler) Cancel(w http.ResponseWriter, r *http.Request) {
 
 func (h *DiagnosticHandler) writeServiceError(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, service.ErrDiagnosticStream):
+		writeError(w, http.StatusServiceUnavailable, "DIAGNOSTIC_STREAM", err.Error(), nil)
 	case errors.Is(err, service.ErrDiagnosticUnavailable):
 		writeError(w, http.StatusServiceUnavailable, "DIAGNOSTIC_UNAVAILABLE", err.Error(), nil)
 	case errors.Is(err, service.ErrDiagnosticInvalid):

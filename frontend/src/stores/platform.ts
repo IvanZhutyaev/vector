@@ -163,6 +163,9 @@ export const usePlatformStore = defineStore('platform', () => {
   const diagSource = ref('')
   const draft = reactive({ title: '', category: 'Клиентский сервис', problem: '', process: '', outcome: '', budget: '', timeline: '', isMicrotask: false })
   const chatBusy = ref(false)
+  const pendingAnswer = ref('')
+  const chatPreview = ref('')
+  const preparingReport = ref(false)
   const publishing = ref(false)
   const chatMissing = ref<string[]>([])
   const chatLimit = 15
@@ -493,6 +496,7 @@ export const usePlatformStore = defineStore('platform', () => {
   }
 
   async function finishDiagnostic() {
+    preparingReport.value = true
     if (!workspace.diagnosticId) return
     if (!availableSkills.value.length) availableSkills.value = await platformApi.listSkills()
     if (!workspace.diagnosticCompleted) {
@@ -535,21 +539,25 @@ export const usePlatformStore = defineStore('platform', () => {
 
   async function sendChat(answer: string) {
     if (!answer || chatBusy.value || workspace.diagnosticCompleted || workspace.chatAnswers.length >= chatLimit) return
+    pendingAnswer.value = answer
+    const preview = (value: string) => { chatPreview.value = value }
     chatBusy.value = true
     error.value = ''
     try {
       if (!(await ensureDiagnostic())) return
       let response
       try {
-        response = await platformApi.sendDiagnosticMessage(workspace.diagnosticId, answer)
+        response = await platformApi.sendDiagnosticMessage(workspace.diagnosticId, answer, preview)
       } catch (err) {
         if (!(err instanceof ApiError && err.status === 403)) throw err
         // diagnosticId из sessionStorage принадлежит другому пользователю.
         workspace.diagnosticId = ''
         workspace.diagnosticCompleted = false
         if (!(await ensureDiagnostic())) return
-        response = await platformApi.sendDiagnosticMessage(workspace.diagnosticId, answer)
+        response = await platformApi.sendDiagnosticMessage(workspace.diagnosticId, answer, preview)
       }
+      pendingAnswer.value = ''
+      chatPreview.value = ''
       workspace.chatAnswers.push(answer)
       workspace.chatAnswerTimes.push(new Date().toISOString())
       workspace.chatAssistantMessages.push(response.content)
@@ -562,6 +570,9 @@ export const usePlatformStore = defineStore('platform', () => {
         : errorMessage(err, 'Не удалось отправить сообщение в диагностику.')
     } finally {
       chatBusy.value = false
+      preparingReport.value = false
+      pendingAnswer.value = ''
+      chatPreview.value = ''
     }
   }
 
@@ -590,6 +601,9 @@ export const usePlatformStore = defineStore('platform', () => {
       error.value = errorMessage(err, 'Не удалось завершить диагностику.')
     } finally {
       chatBusy.value = false
+      preparingReport.value = false
+      pendingAnswer.value = ''
+      chatPreview.value = ''
     }
   }
 
@@ -1316,6 +1330,9 @@ export const usePlatformStore = defineStore('platform', () => {
     diagSource,
     draft,
     chatBusy,
+    pendingAnswer,
+    chatPreview,
+    preparingReport,
     publishing,
     chatMissing,
     chatLimit,

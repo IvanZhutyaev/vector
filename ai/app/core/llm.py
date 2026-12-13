@@ -2,15 +2,17 @@ import json
 import time
 import uuid
 import base64
-import urllib3
+import ssl
 import requests
 import httpx
 from openai import OpenAI
 from app.core.config import settings
 from app.core.mock import get_mock_response
-from app.core.security import mask_pii, unmask_pii, scrub_error_message
+from app.core.security import mask_pii, unmask_pii
 
-urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+def provider_verify() -> ssl.SSLContext:
+    return ssl.create_default_context(cafile=settings.GIGACHAT_CA_BUNDLE or None)
+
 
 _token_cache = {"token": None, "expires_at": 0}
 
@@ -35,7 +37,7 @@ def get_access_token() -> str:
         "Authorization": f"Basic {auth_b64}",
     }
 
-    response = requests.post(url, headers=headers, data=payload, verify=False, timeout=10)
+    response = requests.post(url, headers=headers, data=payload, verify=settings.GIGACHAT_CA_BUNDLE or True, timeout=10)
     response.raise_for_status()
     data = response.json()
 
@@ -84,7 +86,7 @@ def ask_llm(prompt: str, kind: str = "generic") -> tuple[str, str, dict | None]:
     """
     started = time.monotonic()
 
-    if settings.USE_MOCK == 1:
+    if settings.USE_MOCK == 1 or not settings.GIGACHAT_AUTH_KEY:
         text = get_mock_response(prompt, kind)
         latency = (time.monotonic() - started) * 1000
         log_usage(kind, "mock", latency)
@@ -96,22 +98,19 @@ def ask_llm(prompt: str, kind: str = "generic") -> tuple[str, str, dict | None]:
     try:
         token = get_access_token()
 
-        # httpx с отключённой проверкой SSL (сертификаты Минцифры)
-        http_client = httpx.Client(verify=False)
-
-        client = OpenAI(
+        with OpenAI(
             api_key=token,
             base_url="https://gigachat.devices.sberbank.ru/api/v1",
-            http_client=http_client,
-        )
-
-        response = client.chat.completions.create(
-            model="GigaChat",
-            messages=[{"role": "user", "content": masked_prompt}],
-            temperature=0.2,
-            timeout=60,
-            max_tokens=4000,
-        )
+            http_client=httpx.Client(verify=provider_verify()),
+            max_retries=0,
+        ) as client:
+            response = client.chat.completions.create(
+                model="GigaChat",
+                messages=[{"role": "user", "content": masked_prompt}],
+                temperature=0.2,
+                timeout=60,
+                max_tokens=4000,
+            )
 
         usage = getattr(response, "usage", None)
         latency = (time.monotonic() - started) * 1000
@@ -129,9 +128,7 @@ def ask_llm(prompt: str, kind: str = "generic") -> tuple[str, str, dict | None]:
         )
 
     except Exception as e:
-        # Логируем БЕЗ промпта (только тип + короткое сообщение)
-        safe_msg = scrub_error_message(str(e))
-        print(f"[GigaChat Error] {type(e).__name__}: {safe_msg}", flush=True)
+        print(f"[GigaChat Error] {type(e).__name__}", flush=True)
 
         # Fallback на mock — но восстанавливать PII не нужно:
         # get_mock_response не знает о плейсхолдерах, а промпт уже был замаскирован.
@@ -140,3 +137,32 @@ def ask_llm(prompt: str, kind: str = "generic") -> tuple[str, str, dict | None]:
         latency = (time.monotonic() - started) * 1000
         log_usage(kind, "mock", latency)
         return text, "mock", _usage_entry(kind, "mock", latency)
+
+def stream_dialogue(prompt: str):
+    """Yield provider text, then one usage record. Never expose raw chunks to the browser."""
+    started = time.monotonic()
+    prompt_tokens = completion_tokens = None
+    if not settings.USE_MOCK and settings.GIGACHAT_AUTH_KEY:
+        try:
+            masked, _ = mask_pii(prompt)
+            with OpenAI(api_key=get_access_token(), base_url="https://gigachat.devices.sberbank.ru/api/v1",
+                        http_client=httpx.Client(verify=provider_verify()), max_retries=0) as client:
+                with client.chat.completions.create(
+                    model="GigaChat", messages=[{"role": "user", "content": masked}],
+                    temperature=0.2, timeout=60, max_tokens=600, stream=True,
+                ) as stream:
+                    for part in stream:
+                        if part.usage:
+                            prompt_tokens = part.usage.prompt_tokens
+                            completion_tokens = part.usage.completion_tokens
+                        if part.choices and part.choices[0].delta.content:
+                            yield part.choices[0].delta.content
+            latency = (time.monotonic() - started) * 1000
+            log_usage("dialogue", "gigachat", latency, prompt_tokens, completion_tokens, "GigaChat")
+            yield _usage_entry("dialogue", "gigachat", latency, prompt_tokens, completion_tokens, "GigaChat")
+            return
+        except Exception as exc:
+            print(f"[GigaChat stream] {type(exc).__name__}", flush=True)
+    latency = (time.monotonic() - started) * 1000
+    log_usage("dialogue", "mock", latency)
+    yield _usage_entry("dialogue", "mock", latency)

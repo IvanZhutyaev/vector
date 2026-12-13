@@ -1,3 +1,5 @@
+import { readDialogue, type ChatReply } from './stream'
+
 export type HealthStatus = {
   status: string
   service: string
@@ -458,23 +460,28 @@ function isRetryable(error: unknown, method?: string): boolean {
   return error.code === 'NETWORK' || error.code === 'TIMEOUT' || RETRYABLE_STATUSES.has(error.status)
 }
 
+async function authenticatedRequest(path: string, options: RequestInit, timeoutMs: number) {
+  let tokens = readAuthTokens()
+  let response = await request(path, options, tokens?.access_token, timeoutMs)
+  if (response.status === 401 && tokens && path !== '/auth/refresh') {
+    try {
+      tokens = await refreshTokens(tokens)
+      response = await request(path, options, tokens.access_token, timeoutMs)
+    } catch (refreshError) {
+      clearAuthTokens()
+      throw refreshError
+    }
+  }
+  return response
+}
+
 export async function apiRequest<T = unknown>(
   path: string,
   options: RequestInit = {},
   timeoutMs = DEFAULT_TIMEOUT_MS,
 ): Promise<T> {
   const attempt = async (): Promise<T> => {
-    let tokens = readAuthTokens()
-    let response = await request(path, options, tokens?.access_token, timeoutMs)
-    if (response.status === 401 && tokens && path !== '/auth/refresh') {
-      try {
-        tokens = await refreshTokens(tokens)
-        response = await request(path, options, tokens.access_token, timeoutMs)
-      } catch (refreshError) {
-        clearAuthTokens()
-        throw refreshError
-      }
-    }
+    const response = await authenticatedRequest(path, options, timeoutMs)
     return decodeEnvelope<T>(response)
   }
   try {
@@ -522,18 +529,18 @@ export const platformApi = {
     apiRequest<ApiSkill[]>('/executors/me/skills', { method: 'PUT', body: json({ skills }) }),
   createDiagnostic: (data: ApiPayload) =>
     apiRequest<ApiDiagnostic>('/diagnostics', { method: 'POST', body: json(data) }),
-  sendDiagnosticMessage: (id: string, content: string) =>
-    apiRequest<{
-      id: string
-      diagnostic_id: string
-      sender_type: string
-      content: string
-      metadata?: { missing?: string[]; ready?: boolean; demo?: boolean; source?: string }
-      created_at: string
-    }>(`/diagnostics/${id}/messages`, {
+  sendDiagnosticMessage: async (id: string, content: string, preview: (text: string) => void) => {
+    const response = await authenticatedRequest(`/diagnostics/${id}/messages`, {
       method: 'POST',
+      headers: { Accept: 'application/x-ndjson' },
       body: json({ content }),
-    }, LONG_TIMEOUT_MS),
+    }, LONG_TIMEOUT_MS)
+    if (!response.ok || !response.headers.get('Content-Type')?.includes('application/x-ndjson')) {
+      return decodeEnvelope<ChatReply>(response)
+    }
+    if (!response.body) throw new Error('Сервер не вернул ответ.')
+    return readDialogue(response.body, preview)
+  },
   completeDiagnostic: (id: string) =>
     apiRequest<ApiDiagnostic>(`/diagnostics/${id}/complete`, { method: 'POST' }, LONG_TIMEOUT_MS),
   updateTaskDraft: (id: string, draft: ApiPayload) =>

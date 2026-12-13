@@ -7,6 +7,7 @@ class Settings(BaseSettings):
     AI_HOST: str = "0.0.0.0"
     
     GIGACHAT_AUTH_KEY: str = ""
+    GIGACHAT_CA_BUNDLE: str = ""
     GIGACHAT_SCOPE: str = "GIGACHAT_API_PERS"
     
     USE_MOCK: int = Field(

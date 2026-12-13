@@ -3,6 +3,8 @@ import { computed, onMounted, ref } from 'vue'
 import { useWorkspaceStore } from '../stores/workspace'
 import { apiRequest } from '../services/api'
 import { brief, format, impact, type Scenario } from '../services/demo'
+import EconomicsPanel from '../components/EconomicsPanel.vue'
+import { demoCosts, economicsText } from '../services/economics'
 import AppIcon from '../components/AppIcon.vue'
 import '../design/demo.css'
 
@@ -10,6 +12,8 @@ const workspace = useWorkspaceStore()
 const catalog = ref<Scenario[]>([])
 const current = ref<Scenario>()
 const step = ref(0)
+const costs = ref(demoCosts())
+const projection = computed(() => result.value ? economicsText(result.value.saved, costs.value) : '')
 const titles = ['Расчёт эффекта', 'План пилота', 'Техзадание']
 const failed = ref(false)
 const result = computed(() => current.value && impact(current.value))
@@ -23,6 +27,7 @@ const panel = ref<HTMLElement>()
 function choose(item: Scenario | undefined) {
   if (!item) return
   current.value = { ...item }
+  costs.value = demoCosts()
   step.value = 0
 }
 
@@ -43,13 +48,20 @@ function show(index: number) {
   if ((panel.value?.getBoundingClientRect().top || 0) < 0) panel.value?.scrollIntoView({ block: 'start' })
 }
 
+function showEconomics() {
+  const input = document.querySelector<HTMLInputElement>('.showcase .cost-fields input')
+  input?.focus({ preventScroll: true })
+  input?.scrollIntoView({ block: 'center' })
+}
+
 function printBrief() {
   window.print()
 }
 
 function download() {
   if (!current.value) return
-  const url = URL.createObjectURL(new Blob([brief(current.value)], { type: 'text/markdown;charset=utf-8' }))
+  const extra = projection.value ? `\n## Экономика внедрения (пример)\n\n${projection.value}\n` : ''
+  const url = URL.createObjectURL(new Blob([brief(current.value), extra], { type: 'text/markdown;charset=utf-8' }))
   const link = document.createElement('a')
   link.href = url
   link.download = 'vector-' + current.value.id + '.md'
@@ -191,8 +203,10 @@ onMounted(load)
               <p>{{ format(current.volume) }} операций × {{ current.minutes }} мин ÷ 60 × {{ current.reduction }}% = {{ format(result.saved) }} ч.</p>
             </details>
             <p>Это прогноз для выбранных условий. Фактический эффект покажет пилот.</p>
+            <button type="button" class="to-economics" @click="showEconomics">Рассчитать ROI и окупаемость <AppIcon name="arrow" :size="16" /></button>
           </aside>
         </div>
+        <EconomicsPanel v-model="costs" :hours="result.saved" />
         <article class="print-brief">
           <div class="print-head"><b class="wordmark">вектор<span class="wordmark-period">.</span></b>Демонстрационное ТЗ · {{ current.label }}</div>
           <h1>{{ current.title }}</h1>
@@ -203,6 +217,7 @@ onMounted(load)
             <div>Можно освободить<strong>{{ format(result.saved) }} ч</strong></div>
           </div>
           <p>{{ format(current.volume) }} операций × {{ current.minutes }} мин ÷ 60 × {{ current.reduction }}% = {{ format(result.saved) }} ч в месяц.</p>
+          <template v-if="projection"><h2>Экономика внедрения · пример</h2><p>{{ projection }}</p></template>
           <h2>Предлагаемое решение</h2>
           <p>{{ current.solution }}</p>
           <h2>План пилота</h2>

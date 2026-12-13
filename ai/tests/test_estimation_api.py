@@ -63,6 +63,7 @@ class RouteTests(unittest.TestCase):
         self.assertEqual(data["task_draft"]["estimated_budget"], "50 000–95 200 ₽")
         self.assertEqual(data["task_draft"]["estimated_timeline"], "3–4 календ. дн.")
         self.assertEqual(data["result"]["economic_assessment"]["implementation_cost"], 72600)
+        self.assertIsNone(data["result"]["economic_assessment"]["monthly_savings"])
         self.assertEqual(data["result"]["preliminary_kpis"], report()["preliminary_kpis"])
         self.assertEqual(data["usage"]["kind"], "report")
         self.assertEqual(data["usage"]["calls"], 2)
@@ -108,7 +109,7 @@ class RouteTests(unittest.TestCase):
             planner.assert_not_called()
 
     def test_real_transport_failure_falls_back_to_unpriced_demo(self):
-        with patch.object(settings, "USE_MOCK", 0), patch("app.core.llm.get_access_token", side_effect=TimeoutError):
+        with patch.object(settings, "USE_MOCK", 0), patch.object(settings, "GIGACHAT_AUTH_KEY", "offline"), patch("app.core.llm.get_access_token", side_effect=TimeoutError):
             data = self.complete()
             self.assertTrue(data["demo"])
             self.assert_unknown(data)

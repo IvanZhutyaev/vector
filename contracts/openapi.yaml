@@ -337,6 +337,19 @@ paths:
             schema:
               $ref: "#/components/schemas/DiagnosticMessageRequest"
       responses:
+        "200":
+          description: >
+            При Accept application/x-ndjson сервер передаёт по одному JSON-объекту в строке.
+            preview содержит весь предварительный текст, done содержит сохранённое сообщение.
+            Событие error или разрыв до done означает отсутствие подтверждения.
+          content:
+            application/x-ndjson:
+              schema: { type: string }
+              example: |
+                {"type":"preview","text":"Сколько"}
+                {"type":"done","data":{"id":"b9896637-e389-4a51-b911-da784bc2fe63","content":"Сколько заявок за месяц?"}}
+        "503":
+          description: Поток ответов недоступен
         "201":
           description: Ответ ассистента сохранён
         "409":

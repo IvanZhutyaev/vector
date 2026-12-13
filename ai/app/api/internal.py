@@ -13,10 +13,11 @@ import re
 from typing import Any
 
 from fastapi import APIRouter
+from fastapi.responses import StreamingResponse
 
 from app.core.estimation import apply_estimate
 from app.core.estimation.prose import filter_estimates
-from app.core.llm import ask_llm
+from app.core.llm import ask_llm, stream_dialogue
 from app.core.prompts import INTERNAL_DIALOGUE_PROMPT, INTERNAL_REPORT_PROMPT, MATCH_EXPLAIN_PROMPT
 from app.core.scenarios import SCENARIOS, Scenario, local_question, local_report
 from app.schemas.internal import (
@@ -253,20 +254,19 @@ def demo_scenarios() -> tuple[Scenario, ...]:
     return SCENARIOS
 
 
-@internal_router.post("/internal/diagnostics/messages", response_model=InternalDiagnosticMessageResponse)
-def internal_diagnostic_message(request: InternalDiagnosticRequest):
+def _dialogue_prompt(request: InternalDiagnosticRequest) -> str:
     history = _history_text(request.messages)
     if request.message and (not request.messages or request.messages[-1].content != request.message):
         history += f"\nКлиент: {request.message}"
 
-    user_count = sum(1 for m in request.messages if m.sender_type == "user")
-    forced_done = user_count >= MAX_USER_MESSAGES
-
-    prompt = INTERNAL_DIALOGUE_PROMPT.format(
+    return INTERNAL_DIALOGUE_PROMPT.format(
         company=_company_text(_slim_company(request.company)),
         history=history or "(диалог только начинается)",
     ) + _coverage_hint(request.messages)
-    raw, source, usage = ask_llm(prompt, "dialogue")
+
+
+def _dialogue_result(request: InternalDiagnosticRequest, raw: str, source: str, usage: dict | None):
+    forced_done = sum(m.sender_type == "user" for m in request.messages) >= MAX_USER_MESSAGES
     payload = local_question(request) if source == "mock" else _extract_json(raw)
     if not isinstance(payload, dict):
         payload = {}
@@ -310,6 +310,60 @@ def internal_diagnostic_message(request: InternalDiagnosticRequest):
     )
 
 
+@internal_router.post("/internal/diagnostics/messages", response_model=InternalDiagnosticMessageResponse)
+def internal_diagnostic_message(request: InternalDiagnosticRequest):
+    return _dialogue_result(request, *ask_llm(_dialogue_prompt(request), "dialogue"))
+
+
+# Only the leading question string may be previewed, never raw model JSON.
+_QUESTION = re.compile(r'^\s*(?:```(?:json)?\s*)?\{\s*"question"\s*:\s*(".*)', re.S)
+
+
+def _preview(raw: str) -> str:
+    match = _QUESTION.match(raw)
+    if not match:
+        return ""
+    text = match[1]
+    try:
+        value, _ = json.JSONDecoder().raw_decode(text)
+    except json.JSONDecodeError:
+        # A chunk may end in the middle of a JSON escape.
+        try:
+            value = json.loads(text + '"')
+        except json.JSONDecodeError:
+            return ""
+    # Wait for final validation before showing numbers, placeholders or estimates.
+    if len(value) > 350 or re.search(r'[0-9{}<>\[\]\ud800-\udfff]', value):
+        return ""
+    return value
+
+
+def _dialogue_events(request: InternalDiagnosticRequest):
+    raw = preview = ""
+    for chunk in stream_dialogue(_dialogue_prompt(request)):
+        if isinstance(chunk, str):
+            raw += chunk
+            if len(raw) <= 2048:
+                text = _preview(raw)
+                if text and text != preview:
+                    preview = text
+                    yield {"type": "preview", "text": text}
+        else:
+            result = _dialogue_result(request, raw, chunk["source"], chunk)
+            if result.message != preview:
+                yield {"type": "preview", "text": result.message}
+            yield {"type": "done", "data": result.model_dump()}
+            return
+
+
+@internal_router.post("/internal/diagnostics/messages/stream")
+def stream_message(request: InternalDiagnosticRequest):
+    return StreamingResponse(
+        (json.dumps(event) + "\n" for event in _dialogue_events(request)),
+        media_type="application/x-ndjson",
+    )
+
+
 @internal_router.post("/internal/diagnostics/complete", response_model=InternalDiagnosticCompleteResponse)
 def internal_diagnostic_complete(request: InternalDiagnosticRequest):
     history = _history_text(request.messages)
@@ -334,8 +388,7 @@ def internal_diagnostic_complete(request: InternalDiagnosticRequest):
                 # Ignore even malformed price/payback guesses before schema validation.
                 economic = payload.get("economic_assessment")
                 if isinstance(economic, dict):
-                    economic.pop("implementation_cost", None)
-                    economic.pop("payback_months", None)
+                    payload["economic_assessment"] = {"assumptions": economic.get("assumptions") or []}
                 candidate = InternalDiagnosticResult.model_validate(filter_estimates(payload))
             except Exception as exc:
                 print(f"[Internal report validation error] {type(exc).__name__}")

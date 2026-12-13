@@ -63,3 +63,32 @@ func TestDiagnosticComplete(t *testing.T) {
 		t.Fatal("complete response did not contain result and task draft")
 	}
 }
+
+func TestStreamDiagnosticMessage(t *testing.T) {
+	for _, tc := range []struct {
+		name, end string
+		wantErr   bool
+	}{
+		{"complete", `{"type":"done","data":{"message":"Что улучшить?"}}`, false},
+		{"interrupted", "", true},
+		{"empty", `{"type":"done","data":{}}`, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/internal/diagnostics/messages/stream" {
+					t.Error(r.URL.Path)
+				}
+				w.Header().Set("Content-Type", "application/x-ndjson")
+				_, _ = w.Write([]byte(`{"type":"preview","text":"Что"}` + "\n"))
+				w.(http.Flusher).Flush()
+				_, _ = w.Write([]byte(tc.end))
+			}))
+			defer server.Close()
+			var preview string
+			result, err := New(server.URL).StreamDiagnosticMessage(context.Background(), DiagnosticMessageRequest{}, func(text string) error { preview = text; return nil })
+			if preview != "Что" || (err != nil) != tc.wantErr || (!tc.wantErr && result.Message != "Что улучшить?") {
+				t.Fatalf("preview %q, final %q, error %v", preview, result.Message, err)
+			}
+		})
+	}
+}

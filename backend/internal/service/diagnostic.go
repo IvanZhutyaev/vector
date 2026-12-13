@@ -13,6 +13,7 @@ import (
 )
 
 var (
+	ErrDiagnosticStream      = errors.New("Связь с помощником прервалась. Отправьте сообщение ещё раз.")
 	ErrDiagnosticNotFound    = repository.ErrDiagnosticNotFound
 	ErrDiagnosticForbidden   = errors.New("diagnostic belongs to another user")
 	ErrDiagnosticState       = repository.ErrDiagnosticState
@@ -141,7 +142,7 @@ func (s *DiagnosticService) ListMessages(ctx context.Context, userID, diagnostic
 	return s.repo.ListMessages(ctx, d.ID)
 }
 
-func (s *DiagnosticService) AddMessage(ctx context.Context, userID, id, content string) (*model.DiagnosticMessage, error) {
+func (s *DiagnosticService) AddMessage(ctx context.Context, userID, id, content string, preview func(string) error) (*model.DiagnosticMessage, error) {
 	d, err := s.Get(ctx, userID, id)
 	if err != nil {
 		return nil, err
@@ -200,12 +201,22 @@ func (s *DiagnosticService) AddMessage(ctx context.Context, userID, id, content 
 	}
 
 	company := s.diagnosticCompanyView(ctx, d)
-	assistantResponse, aiErr := s.ai.DiagnosticMessage(ctx, aiclient.DiagnosticMessageRequest{
+	input := aiclient.DiagnosticMessageRequest{
 		DiagnosticID: id,
 		Company:      company,
 		Messages:     aiMessages,
 		Message:      content,
-	})
+	}
+	var assistantResponse aiclient.DiagnosticMessageResponse
+	var aiErr error
+	if preview != nil {
+		assistantResponse, aiErr = s.ai.StreamDiagnosticMessage(ctx, input, preview)
+		if aiErr != nil {
+			return nil, ErrDiagnosticStream
+		}
+	} else {
+		assistantResponse, aiErr = s.ai.DiagnosticMessage(ctx, input)
+	}
 	if aiErr != nil || strings.TrimSpace(assistantResponse.Message) == "" {
 		assistantResponse = aiclient.DiagnosticMessageResponse{
 			Message: "Помощник временно недоступен. Опишите процесс, объём работы и желаемый результат. Затем повторите формирование отчёта.",

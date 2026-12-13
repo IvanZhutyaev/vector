@@ -100,3 +100,4 @@
   .starter-list { padding-inline: 12px; gap: 5px }
   .starter-list button { padding: 8px 10px }
 }
+.private-economics > summary { cursor: pointer; color: var(--primary); font-weight: 720; padding-block: 10px }

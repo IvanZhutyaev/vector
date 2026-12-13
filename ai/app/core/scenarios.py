@@ -113,19 +113,48 @@ def classify(answers: list[str]) -> Scenario:
     return _GENERIC
 
 
+# Only an explicit pair of times with the same unit can prefill a KPI.
+_TIME_GOAL = re.compile(
+    r"\bс\s+(\d{1,4}(?:[.,]\d+)?)\s*(?:мин(?:ут[ыу]?)?\.?\s+)?до\s+"
+    r"(\d{1,4}(?:[.,]\d+)?)\s*мин(?:ут[ыу]?)?\b", re.I
+)
+
+
+def time_goal(answers: list[str]) -> tuple[float, float] | None:
+    pairs = _TIME_GOAL.findall(" ".join(answers))
+    if len(pairs) != 1:
+        return None
+    before, after = (float(n.replace(",", ".")) for n in pairs[0])
+    return (before, after) if before > after > 0 else None
+
+
+_PROCESS = re.compile(r"\b(?:excel|crm|1с|1c|таблиц\w*|почт\w*)\b", re.I)
+_GOAL_QUESTION = "Какого результата вы хотите достичь?"
+
+
 def local_question(request: InternalDiagnosticRequest) -> dict:
     answers = answers_for(request)
     case = classify(answers)
+    text = " ".join(answers).lower()
+    goal = time_goal(answers)
+    monthly = re.search(r"\b\d[\d ]*\s*\w+\s+(?:в|за)\s+месяц\b", text)
+    duration = re.search(r"\d\s*мин", text)
+    process = _PROCESS.search(text)
     questions = [
-        ("Какой процесс отнимает больше всего времени?", "проблема"),
-        ("Кто выполняет эту работу и какими инструментами пользуется сейчас?", "текущий процесс"),
-        (f"Сколько {case.operation.lower()} за месяц проходит через команду и сколько минут уходит на одну операцию?", "объём и время"),
-        (f"Предлагаю измерять «{case.metric.lower()}». Какого результата вы хотите достичь?", "цель пилота"),
+        ("Какой процесс отнимает больше всего времени?", "проблема", bool(answers)),
+        ("Кто выполняет эту работу и какими инструментами пользуется сейчас?", "текущий процесс", process),
+        (f"Сколько {case.operation.lower()} за месяц проходит через команду и сколько минут уходит на одну операцию?",
+         "объём и время", monthly and duration),
+        (f"Предлагаю измерять «{case.metric.lower()}». {_GOAL_QUESTION}",
+         "цель пилота", goal),
     ]
-    if len(answers) >= len(questions):
-        return {"ready": True, "missing": []}
-    question, topic = questions[len(answers)]
-    return {"ready": False, "question": question, "missing": [topic]}
+    asked = {m.content.strip() for m in request.messages if m.sender_type == "assistant"}
+    if len(answers) < 4:
+        for index, (question, topic, known) in enumerate(questions):
+            # Legacy clients may submit just the answers without assistant turns.
+            if not known and question not in asked and (asked or index >= len(answers)):
+                return {"ready": False, "question": question, "missing": [topic]}
+    return {"ready": True, "missing": []}
 
 
 def local_report(request: InternalDiagnosticRequest) -> InternalDiagnosticResult:
@@ -134,10 +163,20 @@ def local_report(request: InternalDiagnosticRequest) -> InternalDiagnosticResult
     # Данные из демо-калькулятора не являются фактами о компании.
     facts = [mask_pii(text)[0] for text in answers]
     problem = facts[0] if facts else "Описание проблемы пока отсутствует."
-    process = "\n".join(facts[1:-1] if len(facts) >= 4 else facts[1:]) or "Текущий процесс нужно уточнить."
-    goal = facts[-1] if len(facts) >= 4 else f"Сократить показатель «{case.metric.lower()}» без потери качества."
+    goal_asked = any(m.sender_type == "assistant" and m.content.endswith(_GOAL_QUESTION)
+                     for m in request.messages)
+    has_goal = len(facts) >= 4 or (goal_asked and len(facts) >= 2)
+    details = facts[1:-1] if has_goal else facts[1:]
+    if _PROCESS.search(problem):
+        details.insert(0, problem)
+    process = "\n".join(details) or "Текущий процесс нужно уточнить."
+    goal = facts[-1] if has_goal else f"Сократить показатель «{case.metric.lower()}» без потери качества."
     kpi = dict(name=case.metric, unit="мин", direction="decrease",
                measurement_method="Сравнить среднее время на сопоставимых выборках до и после пилота.")
+    times = time_goal(facts)
+    if times:
+        kpi.update(baseline=times[0], target=times[1])
+        goal = f"Сократить показатель «{case.metric.lower()}» с {times[0]:g} до {times[1]:g} мин."
     uses_llm = "LLM" in case.skills
     return InternalDiagnosticResult(
         demo=True, company_summary=str((request.company or {}).get("name") or "Компания заказчика"),
@@ -148,7 +187,7 @@ def local_report(request: InternalDiagnosticRequest) -> InternalDiagnosticResult
                 "Для первого пилота стоит проверить обычную автоматизацию по правилам."),
         complexity="medium", expected_results=[goal], preliminary_kpis=[kpi],
         required_data=[case.steps[0]], risks=[case.risk], limitations=[case.safeguard],
-        next_actions=list(case.steps), missing_data=["Согласованные значения KPI до и после пилота"],
+        next_actions=list(case.steps), missing_data=[] if times else ["Согласованные значения KPI до и после пилота"],
         assumptions=["Демо-гипотезу нужно проверить на ваших данных."],
         task_draft=dict(title=case.title, problem_description=problem, goal=goal, expected_result=goal,
                         functional_requirements=[case.solution, case.safeguard],

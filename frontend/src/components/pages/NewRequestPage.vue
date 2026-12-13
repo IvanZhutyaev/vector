@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
+import EconomicsPanel from '../EconomicsPanel.vue'
 import AppIcon from '../AppIcon.vue'
 import { diagnosticComplete, diagnosticQuestions } from '../../services/diagnostic'
 import { money } from '../../utils/labels'
@@ -68,12 +69,17 @@ async function scrollChat() {
   await nextTick()
   chatLog.value?.scrollTo({ top: chatLog.value.scrollHeight, behavior: 'smooth' })
 }
+watch(() => [platform.chatPreview, platform.pendingAnswer, platform.preparingReport], async () => {
+  await nextTick()
+  if (chatLog.value && !selectedChat.value) chatLog.value.scrollTop = chatLog.value.scrollHeight
+})
 async function sendChat() {
   const answer = chatInput.value.trim()
-  if (!answer) return
+  if (!answer || platform.chatBusy) return
+  chatInput.value = ''
   const previous = chatStage.value
   await platform.sendChat(answer)
-  if (chatStage.value > previous) chatInput.value = ''
+  if (chatStage.value === previous) chatInput.value = answer
   await scrollChat()
 }
 
@@ -134,6 +140,11 @@ onMounted(async () => {
 </div>
 </div>
 </div>
+<div v-if="platform.pendingAnswer && !selectedChat" class="chat-message user">
+  <div class="chat-message-body"><div class="chat-message-meta"><strong>Вы</strong></div>
+    <div class="chat-bubble"><p>{{ platform.pendingAnswer }}</p></div>
+  </div>
+</div>
 <div v-if="platform.chatBusy && !selectedChat" class="chat-message assistant">
 <span class="chat-avatar small">
 <AppIcon name="spark" :size="14" />
@@ -141,9 +152,10 @@ onMounted(async () => {
 <div class="chat-message-body">
 <div class="chat-message-meta">
 <strong>VECTOR</strong>
-<span>печатает…</span>
+<span>{{ platform.preparingReport ? 'Составляю отчёт и ТЗ…' : platform.chatPreview ? 'Печатаю…' : 'Анализирую ответ…' }}</span>
 </div>
-<div class="chat-bubble chat-typing" role="status" aria-label="Помощник готовит ответ">
+<div v-if="platform.chatPreview" class="chat-bubble"><p>{{ platform.chatPreview }}</p></div>
+<div v-else class="chat-bubble chat-typing" role="status" aria-label="Помощник готовит ответ">
 <i>
 </i>
 <i>
@@ -154,7 +166,7 @@ onMounted(async () => {
 </div>
 </div>
 </div>
-          <div v-if="!chatStage && !selectedChat && !chatComplete && !chatInput" class="starter-list">
+          <div v-if="!platform.chatBusy && !chatStage && !selectedChat && !chatComplete && !chatInput" class="starter-list">
             <button type="button" v-for="example in starters" :key="example.icon" @click="startWith(example.text)">
               <AppIcon :name="example.icon" :size="16" /> {{ example.label }}
             </button>
@@ -219,6 +231,10 @@ onMounted(async () => {
     <p v-for="note in platform.diagResult.economic_assessment?.assumptions" :key="note">{{ note }}</p>
   </details>
 </div>
+<details class="private-economics">
+  <summary>Рассчитать ROI и окупаемость для своей компании</summary>
+  <EconomicsPanel :key="workspace.diagnosticId" :implementation="platform.diagResult?.economic_assessment?.implementation_cost" />
+</details>
 <div class="chat-review-fields">
 <label>Название запроса <input v-model="platform.draft.title" required maxlength="100" />
 </label>

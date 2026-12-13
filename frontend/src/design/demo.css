@@ -181,3 +181,6 @@
   .print-numbers strong { display: block; font-size: 18pt; color: var(--primary) }
   .print-brief small { display: block; margin-top: 20px; border-top: 1px solid var(--line); padding-top: 10px }
 }
+.to-economics { color: #a9edff; display: flex; align-items: center; gap: 8px; font-weight: 680; font-size: .89rem; margin-top: 10px; padding-block: 4px }
+.to-economics svg { transform: rotate(90deg) }
+.to-economics:hover { text-decoration: underline }
