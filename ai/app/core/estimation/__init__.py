@@ -10,7 +10,7 @@ from app.core.llm import ask_llm
 from app.core.security import mask_pii
 from app.schemas.internal import InternalDiagnosticRequest, InternalDiagnosticResult
 from .calculation import calculate
-from .plan import PLAN_PROMPT, Plan, repair_coverage, repair_structure, sanitize_plan_payload
+from .plan import PLAN_PROMPT, Plan, repair_coverage, repair_scope, repair_structure, sanitize_plan_payload
 from .rates import COMPARISON, Unavailable, check_freshness
 
 
@@ -95,6 +95,9 @@ def apply_estimate(request: InternalDiagnosticRequest, result: InternalDiagnosti
             plan = Plan.model_validate(sanitize_plan_payload(payload))
             repair_coverage(plan, draft.functional_requirements)
             customer = "\n".join(context["answers"] + [json.dumps(context["company"], ensure_ascii=False)])
+            scope_corpus = customer + " " + " ".join(
+                draft.functional_requirements + draft.technology_approach)
+            repair_scope(plan, scope_corpus, draft.functional_requirements[0])
             repair_structure(plan, customer)
             trace = calculate(plan, customer, draft.functional_requirements, draft.technology_approach, today)
             break

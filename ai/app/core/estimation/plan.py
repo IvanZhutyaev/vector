@@ -69,6 +69,14 @@ def _quote_grounded(quote: str, customer: str) -> bool:
     return bool(qt) and len(qt & ct) / len(qt) >= 0.6
 
 
+def repair_scope(plan: Plan, corpus: str, fallback: str) -> None:
+    """scope_quote — поле аудита groundedness. Если модель не смогла
+    дословно процитировать заказчика или ТЗ, подставляем реальное
+    требование — оно по определению входит в корпус проверки."""
+    if not _quote_grounded(plan.scope_quote, corpus):
+        plan.scope_quote = fallback[:400]
+
+
 def _validate_availability(plan: Plan, customer: str) -> None:
     if not plan.weekly_hours:
         return

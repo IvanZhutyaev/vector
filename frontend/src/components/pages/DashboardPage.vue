@@ -35,7 +35,7 @@ onMounted(async () => {
 <div class="page-intro">
 <div>
 <span class="eyebrow">РАБОЧЕЕ ПРОСТРАНСТВО</span>
-<h1>Добрый день<span v-if="workspace.profile.company">, {{ workspace.profile.company }}</span>
+<h1>Здравствуйте<span v-if="workspace.profile.company">, {{ workspace.profile.company }}</span>
 </h1>
 <p>Здесь собраны ваши задачи, предложения специалистов и следующие шаги.</p>
 </div>
