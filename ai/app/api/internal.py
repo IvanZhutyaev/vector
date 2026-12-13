@@ -194,6 +194,39 @@ def _company_text(company) -> str:
     return json.dumps(company, ensure_ascii=False)
 
 
+def _slim_company(company) -> dict | None:
+    """Для генерации вопросов оставляем только нейтральные факты о компании
+    (название, отрасль, размер). business_context/session_context — якоря
+    на «проблему из профиля», а description часто описывает процесс
+    (например, «собираем отзывы в 2ГИС») — модель хватает его как тему
+    вопроса, когда ответ клиента расплывчатый. Источник истины — только чат."""
+    if not company:
+        return company
+    return {k: v for k, v in company.items()
+            if k in ("name", "industry", "employee_count")}
+
+
+_PROFILE_PROBLEM_KEYS = ("pain_points", "goals", "challenge", "process", "goal")
+
+
+def _report_company(company) -> dict | None:
+    """Для отчёта и ТЗ оставляем нейтральный фон: название, отрасль,
+    размер и business_context БЕЗ проблемных ключей (pain_points, goals,
+    challenge, process, goal) — иначе модель якорится на «проблему
+    из профиля» и игнорирует проблему из диалога. description убираем:
+    оно часто описывает процесс («собираем отзывы в 2ГИС») — тот же якорь.
+    session_context дублирует profile-ключи — не нужен."""
+    if not company:
+        return company
+    out = {k: v for k, v in company.items() if k in ("name", "industry", "employee_count")}
+    ctx = company.get("business_context")
+    if isinstance(ctx, dict):
+        neutral = {k: v for k, v in ctx.items() if k not in _PROFILE_PROBLEM_KEYS}
+        if neutral:
+            out["business_context"] = neutral
+    return out
+
+
 def _merge_usage(entries: list) -> dict | None:
     """Сводит usage нескольких LLM-вызовов (ретраи complete) в одну запись."""
     entries = [e for e in entries if e]
@@ -225,7 +258,7 @@ def internal_diagnostic_message(request: InternalDiagnosticRequest):
     forced_done = user_count >= MAX_USER_MESSAGES
 
     prompt = INTERNAL_DIALOGUE_PROMPT.format(
-        company=_company_text(request.company),
+        company=_company_text(_slim_company(request.company)),
         history=history or "(диалог только начинается)",
     ) + _coverage_hint(request.messages)
     raw, source, usage = ask_llm(prompt, "dialogue")
@@ -272,7 +305,7 @@ def internal_diagnostic_message(request: InternalDiagnosticRequest):
 def internal_diagnostic_complete(request: InternalDiagnosticRequest):
     history = _history_text(request.messages)
     prompt = INTERNAL_REPORT_PROMPT.format(
-        company=_company_text(request.company),
+        company=_company_text(_report_company(request.company)),
         history=history or "(диалог только начинается)",
     )
     result: InternalDiagnosticResult | None = None
