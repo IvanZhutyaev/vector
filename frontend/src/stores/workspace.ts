@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { reactive, ref, watch } from 'vue'
-import { hasAuthTokens, platformApi } from '../services/api'
+import { hasAuthTokens, platformApi, type ApiMatchDetails } from '../services/api'
 
 export type Role = 'customer' | 'developer'
 export type ProposalStatus = 'pending' | 'accepted' | 'declined' | 'selected'
@@ -23,6 +23,7 @@ export type Request = {
 export type Proposal = {
   id: string
   matchId: string
+  evidence?: ApiMatchDetails
   requestId: string
   developerId: string
   approach: string

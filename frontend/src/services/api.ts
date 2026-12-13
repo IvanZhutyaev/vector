@@ -47,6 +47,18 @@ export type ApiMatchMessage = {
   content: string
   created_at: string
 }
+export type ApiMatchDetails = {
+  criteria?: Record<string, { score: number | null; evidence: string[] | null; status: string }>
+  verified_required_skills?: number
+  missing_skills?: string[]
+  explanation?: string[]
+  limitations?: string[]
+  task_fit?: number | null
+  task_fit_coverage?: number
+  reliability?: number | null
+  reliability_status?: string
+  repeat_collaboration?: boolean
+}
 export type ApiMatch = {
   id: string
   task_id: string
@@ -54,15 +66,7 @@ export type ApiMatch = {
   match_score: number
   score_coverage: number
   status: string
-  matching_details: {
-    explanation?: string[]
-    limitations?: string[]
-    task_fit?: number | null
-    task_fit_coverage?: number
-    reliability?: number | null
-    reliability_status?: string
-    repeat_collaboration?: boolean
-  } | string
+  matching_details: ApiMatchDetails | string
   executor: {
     profile_id: string
     headline?: string

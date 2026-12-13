@@ -334,7 +334,8 @@ func (r *MatchingRepository) ListForTask(ctx context.Context, taskID string) ([]
 		FROM matches m
 		JOIN executor_profiles ep ON ep.id = m.executor_id
 		WHERE m.task_id = $1
-		ORDER BY m.match_score DESC, m.score_coverage DESC, m.executor_id
+		ORDER BY m.match_score DESC, m.score_coverage DESC,
+                 COALESCE((m.matching_details->>'verified_required_skills')::int, 0) DESC, m.executor_id
 	`, taskID)
 	if err != nil {
 		return nil, err

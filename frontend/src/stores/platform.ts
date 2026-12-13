@@ -14,6 +14,7 @@ import {
   type ApiExecutorProfile,
   type ApiKPI,
   type ApiMatch,
+  type ApiMatchDetails,
   type ApiMatchMessage,
   type ApiMentorPilot,
   type ApiMySkill,
@@ -81,15 +82,14 @@ function parseDescription(description: string) {
   }
 }
 
-function matchDetails(match: ApiMatch) {
-  if (typeof match.matching_details === 'string') {
-    try {
-      return JSON.parse(match.matching_details) as { explanation?: string[]; limitations?: string[]; task_fit?: number | null; task_fit_coverage?: number; reliability?: number | null; reliability_status?: string; repeat_collaboration?: boolean }
-    } catch {
-      return { explanation: [] as string[], limitations: [] as string[] }
-    }
+function matchDetails(match: ApiMatch): ApiMatchDetails {
+  try {
+    const raw = match.matching_details
+    const details = typeof raw === 'string' ? JSON.parse(raw) : raw
+    return details && typeof details === 'object' ? details : {}
+  } catch {
+    return {}
   }
-  return match.matching_details || {}
 }
 
 type AdminAIUsage = {
@@ -226,6 +226,7 @@ export const usePlatformStore = defineStore('platform', () => {
     return {
       id: match.id,
       matchId: match.id,
+      evidence: details,
       requestId: match.task_id,
       developerId,
       approach: ((match.executor.level === 'junior' ? 'Начинающий специалист' + (match.executor.mentor_name ? `, наставник: ${match.executor.mentor_name}` : '') + '. ' : '') + (details.explanation || []).join(' ')) || 'Подбор выполнен по требованиям задачи и данным профиля.',

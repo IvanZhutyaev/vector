@@ -1,6 +1,7 @@
 package service
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -185,5 +186,30 @@ func TestRepeatCollaborationRaisesReliability(t *testing.T) {
 	}
 	if !details.RepeatCollaboration || details.Reliability == nil || *details.Reliability != 65 {
 		t.Fatalf("repeat collaboration details wrong: %+v", details)
+	}
+}
+
+func TestApplicationMissingSkillDoesNotReceiveFullCredit(t *testing.T) {
+	task := &model.Task{RequiredSkills: []string{"Python", "Go"}}
+	candidate := model.MatchCandidate{Skills: []model.ExecutorSkillEvidence{{Name: "Python", Verified: true}}}
+	_, _, details := scoreCandidate(task, candidate, false)
+	score := details.Criteria["skills"].Score
+	if score == nil || *score != 50 || details.VerifiedRequiredSkills != 1 || len(details.MissingSkills) != 1 || details.MissingSkills[0] != "Go" {
+		t.Fatalf("unexpected evidence: %+v", details)
+	}
+	if !strings.Contains(localMatchExplanation(details), "Go (нет в профиле)") {
+		t.Fatal("missing skill omitted from explanation")
+	}
+}
+
+func TestVerifiedSkillBreaksTieBeforeProfileID(t *testing.T) {
+	task := &model.Task{RequiredSkills: []string{"Go"}}
+	candidates := []model.MatchCandidate{
+		{ProfileID: "a", Skills: []model.ExecutorSkillEvidence{{Name: "Go"}}},
+		{ProfileID: "z", Skills: []model.ExecutorSkillEvidence{{Name: "Go", Verified: true}}},
+	}
+	ranked := rankCandidates(task, candidates, nil)
+	if ranked[0].candidate.ProfileID != "z" {
+		t.Fatal("verified evidence ignored")
 	}
 }

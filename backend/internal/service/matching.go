@@ -173,6 +173,9 @@ func (s *MatchingService) ExplainMatch(ctx context.Context, userID, matchID stri
 	if details.RepeatCollaboration {
 		builder.WriteString("Заказчик ранее успешно завершил пилот с этим исполнителем.\n")
 	}
+	if skills := details.Criteria["skills"]; len(skills.Evidence) > 0 {
+		fmt.Fprintf(&builder, "Проверка обязательных навыков: %s\n", strings.Join(skills.Evidence, ", "))
+	}
 	if len(details.Explanation) > 0 {
 		builder.WriteString("Факторы совпадения:\n")
 		for _, item := range details.Explanation {
@@ -233,11 +236,35 @@ func (s *MatchingService) ExplainMatch(ctx context.Context, userID, matchID stri
 		}
 		_ = s.aiUsage.Insert(ctx, entry)
 	}
+	if resp.Demo || resp.Source == "mock" {
+		resp.Explanation = localMatchExplanation(details)
+	}
 	return map[string]any{
 		"explanation": resp.Explanation,
 		"source":      resp.Source,
 		"demo":        resp.Demo,
 	}, nil
+}
+
+func localMatchExplanation(details model.MatchDetails) string {
+	lines := []string{}
+	if skill := details.Criteria["skills"]; len(skill.Evidence) > 0 {
+		lines = append(lines, "По требованиям задачи — "+strings.Join(skill.Evidence, ", ")+".")
+	}
+	if len(details.MissingSkills) > 0 {
+		lines = append(lines, "Запросите примеры работ по навыкам "+strings.Join(details.MissingSkills, ", ")+".")
+	} else if len(lines) > 0 {
+		lines = append(lines, "Проверьте опыт на похожей задаче перед выбором.")
+	} else {
+		lines = append(lines, "В оценке нет разбивки по навыкам. Уточните опыт специалиста.")
+	}
+	if details.RepeatCollaboration {
+		lines = append(lines, "Вы уже успешно завершали совместный пилот.")
+	}
+	if details.ReliabilityStatus == "insufficient_data" {
+		lines = append(lines, "Для оценки надёжности пока мало данных.")
+	}
+	return strings.Join(lines, " ")
 }
 
 func truncate(s string, max int) string {
@@ -591,6 +618,9 @@ func rankCandidates(task *model.Task, candidates []model.MatchCandidate, repeatC
 		if ranked[i].coverage != ranked[j].coverage {
 			return ranked[i].coverage > ranked[j].coverage
 		}
+		if ranked[i].details.VerifiedRequiredSkills != ranked[j].details.VerifiedRequiredSkills {
+			return ranked[i].details.VerifiedRequiredSkills > ranked[j].details.VerifiedRequiredSkills
+		}
 		return ranked[i].candidate.ProfileID < ranked[j].candidate.ProfileID
 	})
 	if len(ranked) > 3 {
@@ -616,15 +646,23 @@ func scoreCandidate(task *model.Task, candidate model.MatchCandidate, repeatColl
 	}
 
 	skillEvidence := make([]string, 0, len(task.RequiredSkills))
-	unverifiedSkills := 0
+	unverifiedSkills, verifiedSkills := 0, 0
+	var missingSkills []string
 	candidateSkills := make(map[string]model.ExecutorSkillEvidence, len(candidate.Skills))
 	for _, skill := range candidate.Skills {
-		candidateSkills[canonicalSkill(skill.Name)] = skill
+		key := canonicalSkill(skill.Name)
+		if !candidateSkills[key].Verified {
+			candidateSkills[key] = skill
+		}
 	}
 	for _, required := range task.RequiredSkills {
-		claim := candidateSkills[canonicalSkill(required)]
+		claim, present := candidateSkills[canonicalSkill(required)]
 		label := required
-		if claim.Verified {
+		if !present {
+			label += " (нет в профиле)"
+			missingSkills = append(missingSkills, required)
+		} else if claim.Verified {
+			verifiedSkills++
 			label += " (подтверждено)"
 		} else {
 			label += " (заявлено, не подтверждено)"
@@ -632,8 +670,13 @@ func scoreCandidate(task *model.Task, candidate model.MatchCandidate, repeatColl
 		}
 		skillEvidence = append(skillEvidence, label)
 	}
-	skillScore := 100.0
-	addFit("skills", sc.FitSkillsWeight, &skillScore, "scored", skillEvidence...)
+	// Direct applications can lack mandatory skills. Invitations already pass candidateEligible.
+	if n := len(task.RequiredSkills); n > 0 {
+		skillScore := 100 * float64(n-len(missingSkills)) / float64(n)
+		addFit("skills", sc.FitSkillsWeight, &skillScore, "scored", skillEvidence...)
+	} else {
+		addFit("skills", sc.FitSkillsWeight, nil, "not_applicable")
+	}
 
 	technologyScore, technologyEvidence, technologyStatus := technologyFit(task, candidate)
 	addFit("technology_stack", sc.FitStackWeight, technologyScore, technologyStatus, technologyEvidence...)
@@ -718,7 +761,12 @@ func scoreCandidate(task *model.Task, candidate model.MatchCandidate, repeatColl
 		limitations = append(limitations, "Юридическая форма указана исполнителем и не подтверждена платформой.")
 	}
 	verifiedProjects := countVerifiedProjects(candidate.Projects)
-	explanation := []string{"Профиль содержит все обязательные навыки; результат является предварительным."}
+	explanation := []string{}
+	if len(missingSkills) > 0 {
+		explanation = append(explanation, "В профиле не указаны обязательные навыки — "+strings.Join(missingSkills, ", ")+".")
+	} else if len(task.RequiredSkills) > 0 {
+		explanation = append(explanation, "В профиле указаны все обязательные навыки.")
+	}
 	if technologyScore != nil {
 		explanation = append(explanation, "Технологический стек сопоставлен по заявленным навыкам и портфолио.")
 	}
@@ -744,7 +792,8 @@ func scoreCandidate(task *model.Task, candidate model.MatchCandidate, repeatColl
 	}
 	return round2(matchScore), round2(fitCoverage), model.MatchDetails{
 		Criteria: criteria, Explanation: explanation, Limitations: limitations,
-		ScoringModel: "match-score-v4; task-fit-1.1 (skills/stack/industry/similar-projects/budget-timeline, weights configurable) + reliability (Trust Score, neutral without data, repeat bonus); weights configurable",
+		VerifiedRequiredSkills: verifiedSkills, MissingSkills: missingSkills,
+		ScoringModel: "match-score-v5; task-fit-1.2 (skills/stack/industry/similar-projects/budget-timeline, weights configurable) + reliability (Trust Score, neutral without data, repeat bonus); weights configurable",
 		TaskFit:      taskFit, TaskFitCoverage: fitCoverage,
 		Reliability: &reliability, ReliabilityStatus: reliabilityStatus,
 		RepeatCollaboration: repeatCollaboration,

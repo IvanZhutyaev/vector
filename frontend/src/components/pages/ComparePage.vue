@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import MatchEvidence from '../MatchEvidence.vue'
 import AppIcon from '../AppIcon.vue'
 import { useWorkspaceStore, type Proposal } from '../../stores/workspace'
 import { usePlatformStore } from '../../stores/platform'
@@ -83,6 +84,7 @@ watch(taskId, () => {
 <span>РЕЗУЛЬТАТ MATCHING</span>
 <p>{{ proposal.outcome }}</p>
 </div>
+          <MatchEvidence :details="proposal.evidence" />
           <div class="compare-field">
 <span>ПРОФИЛЬ</span>
 <strong>{{ proposal.duration }} · {{ proposal.price }}</strong>

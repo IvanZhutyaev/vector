@@ -45,15 +45,17 @@ type MatchCriterion struct {
 }
 
 type MatchDetails struct {
-	Criteria            map[string]MatchCriterion `json:"criteria"`
-	Explanation         []string                  `json:"explanation"`
-	Limitations         []string                  `json:"limitations"`
-	ScoringModel        string                    `json:"scoring_model"`
-	TaskFit             *float64                  `json:"task_fit,omitempty"`
-	TaskFitCoverage     float64                   `json:"task_fit_coverage,omitempty"`
-	Reliability         *float64                  `json:"reliability,omitempty"`
-	ReliabilityStatus   string                    `json:"reliability_status,omitempty"`
-	RepeatCollaboration bool                      `json:"repeat_collaboration,omitempty"`
+	VerifiedRequiredSkills int                       `json:"verified_required_skills"`
+	MissingSkills          []string                  `json:"missing_skills,omitempty"`
+	Criteria               map[string]MatchCriterion `json:"criteria"`
+	Explanation            []string                  `json:"explanation"`
+	Limitations            []string                  `json:"limitations"`
+	ScoringModel           string                    `json:"scoring_model"`
+	TaskFit                *float64                  `json:"task_fit,omitempty"`
+	TaskFitCoverage        float64                   `json:"task_fit_coverage,omitempty"`
+	Reliability            *float64                  `json:"reliability,omitempty"`
+	ReliabilityStatus      string                    `json:"reliability_status,omitempty"`
+	RepeatCollaboration    bool                      `json:"repeat_collaboration,omitempty"`
 }
 
 type Match struct {

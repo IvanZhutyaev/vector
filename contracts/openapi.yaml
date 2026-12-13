@@ -2959,6 +2959,14 @@ components:
       type: object
       required: [criteria, explanation, limitations, scoring_model]
       properties:
+        verified_required_skills:
+          type: integer
+          minimum: 0
+          description: Число подтверждённых обязательных навыков
+        missing_skills:
+          type: array
+          items: { type: string }
+          description: Требования, которые не найдены в профиле откликнувшегося специалиста
         criteria:
           type: object
           additionalProperties:

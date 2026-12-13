@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import MatchEvidence from '../MatchEvidence.vue'
 import AppIcon from '../AppIcon.vue'
 import { useWorkspaceStore, type Proposal } from '../../stores/workspace'
 import { usePlatformStore } from '../../stores/platform'
@@ -146,6 +147,7 @@ onUnmounted(() => {
 </div>
 </div>
                 <p>{{ proposal.approach }}</p>
+                <MatchEvidence :details="proposal.evidence" />
 <p v-if="platform.matchExplanations[proposal.matchId]" class="demo-note">
 <strong>Почему этот исполнитель:</strong> {{ platform.matchExplanations[proposal.matchId].text }}<template v-if="platform.matchExplanations[proposal.matchId].demo"> (демо-режим)</template>
 </p>
