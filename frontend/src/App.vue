@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { RouterLink, RouterView, useRoute } from 'vue-router'
+import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import AppIcon from './components/AppIcon.vue'
 import { useWorkspaceStore } from './stores/workspace'
 import { platformApi, hasAuthTokens, type ApiNotification } from './services/api'
 const workspace = useWorkspaceStore()
 const route = useRoute()
+const router = useRouter()
 const mobileOpen = ref(false)
 const isRegistration = computed(() => route.path === '/register' || route.path === '/login')
 const customerNav = [{ label: 'Обзор', to: '/dashboard', icon: 'grid' }, { label: 'Мои запросы', to: '/requests', icon: 'briefcase' }, { label: 'Предложения', to: '/proposals', icon: 'file' }, { label: 'Специалисты', to: '/specialists', icon: 'users' }, { label: 'Диагностика', to: '/diagnostics', icon: 'spark' }]
@@ -28,16 +29,22 @@ async function openNotification(n: ApiNotification) {
     try { await platformApi.markNotificationRead(n.id); n.is_read = true } catch { /* ignore */ }
   }
   notifOpen.value = false
-  if (n.link) window.location.href = n.link
+  // Внутренние ссылки ведём через router — иначе каждый клик по
+  // уведомлению перезагружает всё SPA и сбрасывает вкладку.
+  if (n.link?.startsWith('/')) void router.push(n.link)
+  else if (n.link) window.location.href = n.link
 }
 async function markAllRead() {
   try { await platformApi.markAllNotificationsRead(); notifications.value.forEach(n => { n.is_read = true }) } catch { /* ignore */ }
 }
 const title = computed(() => ({ dashboard: 'Обзор', requests: 'Мои запросы', proposals: 'Предложения', specialists: 'Специалисты', opportunities: 'Возможности', 'my-proposals': 'Мои предложения', saved: 'Сохранённое', profile: 'Профиль', 'new-request': 'Новый запрос', request: 'Запрос', opportunity: 'Возможность', compare: 'Сравнение предложений', specialist: 'Профиль специалиста', diagnostics: 'Диагностика', admin: 'Администрирование' } as Record<string,string>)[String(route.name)] || 'Рабочее пространство')
-onMounted(() => { window.addEventListener('resize', closeWideMenu); void loadNotifications(); notifTimer = window.setInterval(loadNotifications, 30000) })
+onMounted(() => {
+  window.addEventListener('resize', closeWideMenu)
+  void loadNotifications()
+  notifTimer = window.setInterval(loadNotifications, 30000)
+})
 watch(() => route.fullPath, () => { mobileOpen.value = false })
 function closeWideMenu() { if (window.innerWidth > 900) mobileOpen.value = false }
-onMounted(() => window.addEventListener('resize', closeWideMenu))
 let notifTimer: number | undefined
 onUnmounted(() => { window.removeEventListener('resize', closeWideMenu); if (notifTimer) window.clearInterval(notifTimer) })
 </script>

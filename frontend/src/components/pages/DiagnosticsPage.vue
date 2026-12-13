@@ -38,7 +38,7 @@ onMounted(async () => {
 </div>
 <p>Статус: {{ diagnosticStatusText(item.status) }}</p>
 <div class="proposal-index-foot">
-<span>{{ item.status }}</span>
+<span>{{ item.created_at ? new Date(item.created_at).toLocaleDateString('ru-RU') : '' }}</span>
 <span class="proposal-actions">
 <button class="button quiet" type="button" @click="platform.openDiagnostic(item.id)">Открыть</button>
 <button v-if="item.status === 'IN_PROGRESS'" class="button primary" type="button" @click="platform.resumeDiagnostic(item)">Продолжить</button>
