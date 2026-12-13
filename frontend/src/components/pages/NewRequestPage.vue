@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import EconomicsPanel from '../EconomicsPanel.vue'
+import DocumentImport from '../DocumentImport.vue'
 import MemoryPicker from '../MemoryPicker.vue'
 import AppIcon from '../AppIcon.vue'
 import { diagnosticComplete, diagnosticQuestions } from '../../services/diagnostic'
@@ -176,6 +177,7 @@ onMounted(async () => {
             </button>
           </div>
           <div class="chat-sources" v-if="!selectedChat && !chatComplete && !platform.chatBusy && chatStage < platform.chatLimit">
+            <DocumentImport @insert="appendContext" />
             <MemoryPicker v-if="!chatStage && workspace.companyId" :company="workspace.companyId" @insert="appendContext" />
           </div>
           <form v-if="!selectedChat && !chatComplete && chatStage < platform.chatLimit" class="chat-composer" @submit.prevent="sendChat">
