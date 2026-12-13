@@ -1,6 +1,12 @@
 <script setup lang="ts">
 withDefaults(defineProps<{ name: string; size?: number }>(), { size: 20 })
 const paths: Record<string, string> = {
+  network: 'M12 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z M5 22a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z M19 22a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z M12 8v4H5v4 M12 12h7v4',
+  list: 'M8 5h13M8 12h13M8 19h13M3 5h.5M3 12h.5M3 19h.5',
+  flag: 'M5 22V3m0 1c6-5 8 4 15 0v11c-7 4-9-5-15 0',
+  moon: 'M21 13A9 9 0 1 1 11 3a8 8 0 0 0 10 10Z',
+  sun: 'M12 17a5 5 0 1 1 0-10 5 5 0 0 1 0 10Z M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1',
+  ruble: 'M7 21V4h7a5 5 0 1 1 0 10H4m0 3h12',
   support: 'M4 13v-2a8 8 0 0 1 16 0v5a4 4 0 0 1-4 4h-4 M4 11h3v6H4a2 2 0 0 1-2-2v-2a2 2 0 0 1 2-2Z M20 11h-3v6h3a2 2 0 0 0 2-2v-2a2 2 0 0 0-2-2Z',
   inventory: 'm12 2 9 5v10l-9 5-9-5V7z M3 7l9 5 9-5 M12 12v10 M7.5 4.5l9 5',
   sales: 'M3 19h18 M5 15l5-6 4 4 7-9 M15 4h6v6',
