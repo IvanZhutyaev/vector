@@ -19,7 +19,10 @@ services:
     build:
       context: ../ai
     env_file:
-      - ../.env
+      # .env опционален: без него AI-сервис работает в режиме mock (USE_MOCK=1).
+      # Для реального GigaChat скопируйте .env.example в .env и заполните ключи.
+      - path: ../.env
+        required: false
     # GIGACHAT_*/AI_USE_MOCK приходят из ../.env через env_file;
     # не дублировать их в environment — интерполяция ${VAR} резолвится
     # до пересоздания контейнера и затрёт значения пустыми строками.
