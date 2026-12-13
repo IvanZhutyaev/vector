@@ -1,0 +1,91 @@
+# Отдельный project name: dev-стек (docker-compose.yml) живёт в проекте
+# "infrastructure" — без этого контейнеры prod и dev пересеклись бы по именам.
+name: vector-prod
+
+# Production-стек «Вектор»: Caddy (HTTPS) -> nginx+SPA -> backend -> ai -> postgres.
+# Наружу открыты только 80/443 (Caddy). Остальные сервисы — во внутренней сети.
+#
+# Запуск (из корня репо):
+#   docker compose --env-file .env.prod -f infrastructure/docker-compose.prod.yml up -d --build
+#
+# Обновление кода:
+#   docker compose --env-file .env.prod -f infrastructure/docker-compose.prod.yml up -d --build backend ai frontend
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?Задайте SITE_ADDRESS в .env.prod, например 1.2.3.4.sslip.io}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - frontend
+
+  frontend:
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile.prod
+    restart: unless-stopped
+    depends_on:
+      - backend
+
+  backend:
+    build:
+      context: ../backend
+    restart: unless-stopped
+    environment:
+      BACKEND_PORT: 8080
+      AI_BASE_URL: http://ai:8000
+      # Same-origin: Caddy/nginx проксируют /api, CORS не нужен, но оставляем *.
+      CORS_ORIGIN: ${CORS_ORIGIN:-*}
+      JWT_SECRET: ${JWT_SECRET:?Задайте JWT_SECRET в .env.prod}
+      AI_RATE_LIMIT_RPM: ${AI_RATE_LIMIT_RPM:-20}
+      AUTH_RATE_LIMIT_RPM: ${AUTH_RATE_LIMIT_RPM:-10}
+      SCORING_WEIGHTS_JSON: ${SCORING_WEIGHTS_JSON:-}
+      PILOT_MAX_ACTIVE_PER_EXECUTOR: ${PILOT_MAX_ACTIVE_PER_EXECUTOR:-3}
+      PILOT_MAX_ACTIVE_PER_CUSTOMER: ${PILOT_MAX_ACTIVE_PER_CUSTOMER:-5}
+      PLATFORM_COMMISSION_PCT: ${PLATFORM_COMMISSION_PCT:-12}
+      AI_INPUT_TOKEN_PRICE_RUB: ${AI_INPUT_TOKEN_PRICE_RUB:-500}
+      AI_OUTPUT_TOKEN_PRICE_RUB: ${AI_OUTPUT_TOKEN_PRICE_RUB:-500}
+      DATABASE_URL: postgres://${POSTGRES_USER:-vector}:${POSTGRES_PASSWORD:-vector}@postgres:5432/${POSTGRES_DB:-vector}?sslmode=disable
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ai:
+        condition: service_started
+
+  ai:
+    build:
+      context: ../ai
+    restart: unless-stopped
+    env_file:
+      - path: ../.env.prod
+        required: true
+    environment:
+      AI_PORT: 8000
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-vector}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-vector}
+      POSTGRES_DB: ${POSTGRES_DB:-vector}
+    volumes:
+      - vector_pg_prod:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-vector} -d ${POSTGRES_DB:-vector}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  caddy_data:
+  caddy_config:
+  vector_pg_prod:

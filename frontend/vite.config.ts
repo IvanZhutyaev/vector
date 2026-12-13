@@ -12,6 +12,9 @@ export default defineConfig(({ mode }) => {
     server: {
       host: true,
       port: 5173,
+      // Публичные туннели для демо (localhost.run, cloudflared, localtunnel):
+      // Vite по умолчанию блокирует чужие Host-заголовки (403).
+      allowedHosts: ['.lhr.life', '.trycloudflare.com', '.loca.lt'],
       proxy: {
         // Same-origin API: фронт ходит на /api/v1/*, vite проксирует в backend.
         // Так работает с любого устройства в LAN и без CORS-настроек.
