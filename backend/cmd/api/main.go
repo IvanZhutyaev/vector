@@ -26,9 +26,19 @@ func main() {
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 	slog.SetDefault(logger)
 
-	database, err := db.New(cfg.DatabaseURL)
-	if err != nil {
-		slog.Warn("database setup failed", "err", err)
+	// Postgres может подниматься дольше backend (особенно после рестарта
+	// codespace/VPS, когда контейнеры стартуют одновременно). Ждём до ~90 сек,
+	// иначе репозитории получают nil-пул и каждый запрос падает с panic.
+	var database *db.Pool
+	if cfg.DatabaseURL != "" {
+		for attempt := 1; attempt <= 45; attempt++ {
+			database, _ = db.New(cfg.DatabaseURL)
+			if database != nil {
+				break
+			}
+			slog.Warn("database not ready, retrying", "attempt", attempt)
+			time.Sleep(2 * time.Second)
+		}
 	}
 
 	if database != nil {
