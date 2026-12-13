@@ -359,11 +359,19 @@ export const usePlatformStore = defineStore('platform', () => {
             if (!workspace.profile.industry && c.industry) workspace.profile.industry = String(c.industry)
             if (!workspace.profile.description && c.description) workspace.profile.description = String(c.description)
             if (!workspace.profile.inn && c.inn) workspace.profile.inn = String(c.inn)
-            const ctx = (c.business_context || {}) as Record<string, unknown>
-            if (!workspace.profile.businessType && ctx.business_type) workspace.profile.businessType = String(ctx.business_type)
-            if (!workspace.profile.process && ctx.process) workspace.profile.process = String(ctx.process)
-            if (!workspace.profile.challenge && ctx.challenge) workspace.profile.challenge = String(ctx.challenge)
-            if (!workspace.profile.goal && ctx.goal) workspace.profile.goal = String(ctx.goal)
+            const ctx = (c.business_context || {}) as Record<string, any>
+            const joinList = (value: unknown) =>
+              Array.isArray(value) ? value.filter(item => typeof item === 'string' && item).join('; ') : ''
+            // Демо-сид хранит контекст в другом формате: pain_points/goals —
+            // массивы строк, business_type может лежать в ctx.company.
+            const businessType = ctx.business_type || ctx.company?.business_type || ''
+            const process = ctx.process || ''
+            const challenge = ctx.challenge || joinList(ctx.pain_points)
+            const goal = ctx.goal || joinList(ctx.goals)
+            if (!workspace.profile.businessType && businessType) workspace.profile.businessType = String(businessType)
+            if (!workspace.profile.process && process) workspace.profile.process = String(process)
+            if (!workspace.profile.challenge && challenge) workspace.profile.challenge = String(challenge)
+            if (!workspace.profile.goal && goal) workspace.profile.goal = String(goal)
           }
         }
       }
@@ -1224,7 +1232,17 @@ export const usePlatformStore = defineStore('platform', () => {
       } else {
         // process/challenge/goal/businessType хранятся в business_context —
         // без них поля профиля не переживают перезаход на другое устройство.
+        // При обновлении мержим с существующим контекстом: в нём могут быть
+        // данные диагностики/сида (pain_points, goals, channels, products...),
+        // а backend заменяет jsonb целиком — без merge они бы стёрлись.
+        let existingContext: Record<string, unknown> = {}
+        if (workspace.companyId) {
+          const current = await platformApi.getMyCompany().catch(() => null)
+          const ctx = (current as Record<string, unknown> | null)?.business_context
+          if (ctx && typeof ctx === 'object') existingContext = ctx as Record<string, unknown>
+        }
         const businessContext = {
+          ...existingContext,
           business_type: workspace.profile.businessType,
           process: workspace.profile.process,
           challenge: workspace.profile.challenge,
