@@ -1,5 +1,6 @@
 services:
   postgres:
+    restart: unless-stopped
     image: postgres:16-alpine
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-vector}
@@ -16,6 +17,7 @@ services:
       retries: 10
 
   ai:
+    restart: unless-stopped
     build:
       context: ../ai
     env_file:
@@ -32,6 +34,7 @@ services:
       - "${AI_PORT:-8000}:8000"
 
   backend:
+    restart: unless-stopped
     build:
       context: ../backend
     environment:
@@ -57,6 +60,7 @@ services:
         condition: service_started
 
   frontend:
+    restart: unless-stopped
     build:
       context: ../frontend
     environment:
