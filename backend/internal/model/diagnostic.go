@@ -47,7 +47,21 @@ type EconomicAssessment struct {
 	Assumptions         []string `json:"assumptions"`
 }
 
+// ProcessFacts contains measured inputs from the dialogue. It is not part of the public task draft.
+type ProcessFacts struct {
+	Category   string   `json:"category"`
+	Label      string   `json:"label"`
+	Tools      []string `json:"tools"`
+	Volume     *int     `json:"volume,omitempty"`
+	Minutes    *float64 `json:"minutes,omitempty"`
+	Target     *float64 `json:"target,omitempty"`
+	Hours      *float64 `json:"hours,omitempty"`
+	SavedHours *float64 `json:"saved_hours,omitempty"`
+	Advice     string   `json:"advice"`
+}
+
 type DiagnosticResult struct {
+	ProcessFacts       *ProcessFacts      `json:"process_facts,omitempty"`
 	CompanySummary     string             `json:"company_summary"`
 	IdentifiedProblem  string             `json:"identified_problem"`
 	CurrentProcess     string             `json:"current_process"`

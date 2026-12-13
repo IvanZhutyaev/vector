@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
 import { RouterLink } from 'vue-router'
+import CompanyMap from '../CompanyMap.vue'
 import AppIcon from '../AppIcon.vue'
 import { useWorkspaceStore } from '../../stores/workspace'
 import { usePlatformStore } from '../../stores/platform'
@@ -71,6 +72,7 @@ onMounted(async () => {
 <small>Можно сравнить сейчас</small>
 </div>
 </div>
+      <CompanyMap v-if="workspace.companyId" :company="workspace.companyId" />
       <div class="dashboard-grid">
 <section class="surface main-surface">
 <div class="section-heading">

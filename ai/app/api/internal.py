@@ -18,6 +18,7 @@ from fastapi.responses import StreamingResponse
 from app.core.estimation import apply_estimate
 from app.core.estimation.prose import filter_estimates
 from app.core.llm import ask_llm, stream_dialogue
+from app.core.process_facts import process_facts
 from app.core.prompts import INTERNAL_DIALOGUE_PROMPT, INTERNAL_REPORT_PROMPT, MATCH_EXPLAIN_PROMPT
 from app.core.scenarios import SCENARIOS, Scenario, local_question, local_report
 from app.schemas.internal import (
@@ -410,7 +411,7 @@ def internal_diagnostic_complete(request: InternalDiagnosticRequest):
         # Include the extra call without changing the report's provider or usage kind.
         usages.insert(0, estimate_usage)
     return InternalDiagnosticCompleteResponse(
-        result=result.model_dump(mode="json"),
+        result={**result.model_dump(mode="json"), "process_facts": process_facts(request)},
         task_draft=result.task_draft.model_dump(mode="json"),
         source=source,
         demo=result.demo,

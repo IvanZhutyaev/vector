@@ -368,7 +368,11 @@ paths:
           schema: { type: string, format: uuid }
       responses:
         "200":
-          description: Результат диагностики. Повторный запрос возвращает сохранённый результат.
+          description: |
+            Результат диагностики. Повторный запрос возвращает сохранённый результат.
+            В новых отчётах result_data.process_facts содержит category, label, tools, advice
+            и при наличии исходных данных volume (операций за месяц), minutes, target
+            (минут на операцию), hours и saved_hours (часов в месяц).
         "400":
           description: В диалоге ещё нет ответов
         "503":

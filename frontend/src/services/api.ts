@@ -299,6 +299,7 @@ export type ApiAdminPilot = {
 }
 export type ApiPaged<T> = { items: T[]; total: number; limit: number; offset: number }
 export type ApiDiagnostic = {
+  company_id?: string
   id: string
   status: string
   ai_source?: string

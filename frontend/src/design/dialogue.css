@@ -101,3 +101,12 @@
   .starter-list button { padding: 8px 10px }
 }
 .private-economics > summary { cursor: pointer; color: var(--primary); font-weight: 720; padding-block: 10px }
+.chat-sources { display: flex; padding: 6px 20px 0; gap: 0 18px; flex-wrap: wrap }
+.chat-sources > button { min-height: 36px; font-size: .83rem }
+.context-dialog { width: min(94%, 560px); max-height: 90dvh; overscroll-behavior: contain; border-radius: 24px; padding: var(--panel); border: 1px solid var(--line); color: var(--ink); background: white; box-shadow: var(--float) }
+.context-dialog::backdrop { background: #0c193a7a; backdrop-filter: blur(4px) }
+.context-dialog header { display: flex; align-items: center; justify-content: space-between; gap: 8px }
+.context-dialog h2 { font-size: 1.4rem }
+.context-dialog label, .context-dialog p, .context-dialog .button { margin-top: 16px; font-size: .92rem }
+.context-dialog .button { width: 100% }
+.context-dialog .demo-note-box { border-radius: 14px; background: var(--tint); padding: 16px; color: var(--depth) }

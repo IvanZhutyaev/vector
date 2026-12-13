@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import EconomicsPanel from '../EconomicsPanel.vue'
+import MemoryPicker from '../MemoryPicker.vue'
 import AppIcon from '../AppIcon.vue'
 import { diagnosticComplete, diagnosticQuestions } from '../../services/diagnostic'
 import { money } from '../../utils/labels'
@@ -25,6 +26,9 @@ const starters = [
   { icon: 'documents', label: 'Документы', text: 'Сотрудники вручную переносят данные из документов в учётную систему.' },
   { icon: 'sales', label: 'Продажи', text: 'Входящие заявки теряются при передаче между менеджерами.' },
 ]
+function appendContext(text: string) {
+  startWith([chatInput.value.trim(), text].filter(Boolean).join('\n'))
+}
 function startWith(text: string) {
   chatInput.value = text
   document.getElementById('request-chat-answer')?.focus()
@@ -75,7 +79,7 @@ watch(() => [platform.chatPreview, platform.pendingAnswer, platform.preparingRep
 })
 async function sendChat() {
   const answer = chatInput.value.trim()
-  if (!answer || platform.chatBusy) return
+  if (!answer || answer.length > 10000 || platform.chatBusy) return
   chatInput.value = ''
   const previous = chatStage.value
   await platform.sendChat(answer)
@@ -171,14 +175,18 @@ onMounted(async () => {
               <AppIcon :name="example.icon" :size="16" /> {{ example.label }}
             </button>
           </div>
+          <div class="chat-sources" v-if="!selectedChat && !chatComplete && !platform.chatBusy && chatStage < platform.chatLimit">
+            <MemoryPicker v-if="!chatStage && workspace.companyId" :company="workspace.companyId" @insert="appendContext" />
+          </div>
           <form v-if="!selectedChat && !chatComplete && chatStage < platform.chatLimit" class="chat-composer" @submit.prevent="sendChat">
 <div class="chat-input-wrap">
 <label class="sr-only" for="request-chat-answer">Ваш ответ</label>
 <textarea id="request-chat-answer" v-model="chatInput" rows="2" maxlength="10000" :disabled="platform.chatBusy" placeholder="Напишите ответ своими словами" @keydown.enter.exact.prevent="sendChat">
 </textarea>
-<small>Enter — отправить · Shift+Enter — новая строка</small>
+<small v-if="chatInput.length > 10000" role="alert">Сократите сообщение до 10 000 символов.</small>
+<small v-else>Enter — отправить · Shift+Enter — новая строка</small>
 </div>
-<button class="button primary" type="submit" :disabled="!chatInput.trim() || platform.chatBusy" aria-label="Отправить сообщение">
+<button class="button primary" type="submit" :disabled="!chatInput.trim() || chatInput.length > 10000 || platform.chatBusy" aria-label="Отправить сообщение">
 <AppIcon name="send" :size="17" />
 <span>Отправить</span>
 </button>
