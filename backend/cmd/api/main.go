@@ -193,6 +193,7 @@ func main() {
 	mux.Handle("GET /api/v1/customers/{userId}/reliability", authMiddleware(http.HandlerFunc(trustHandler.CustomerReliability)))
 
 	// AI-диагностика
+	mux.Handle("GET /api/v1/management", authMiddleware(handler.Management(databasePool)))
 	library := &knowledge.Handler{DB: databasePool, Companies: companyRepo, AI: client}
 	mux.Handle("GET /api/v1/knowledge", authMiddleware(http.HandlerFunc(library.List)))
 	mux.Handle("POST /api/v1/knowledge", authMiddleware(aiLimiter(http.HandlerFunc(library.Add))))

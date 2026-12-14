@@ -80,6 +80,12 @@ if __name__ == "__main__":
     assert (best["volume"], best["minutes"], best["target"]) == (1200, 8, 3)
     assert best["location"] == "Страница 2" and "1200" in best["quote"]
     assert other["volume"] is None and other["action"]
+    call("/management", status=401)
+    items = call("/management", owner)["opportunities"]
+    assert len(items) == 2 and items[0]["data"]["volume"] == 1200
+    assert "quote" not in items[0]["data"] and items[0]["id"] == audit_doc["id"]
+    assert not call("/management", stranger)["opportunities"]
     assert call("/knowledge/" + audit_doc["id"], owner, method="DELETE")
     call(path, owner, method="POST", status=404)
+    assert not call("/management", owner)["opportunities"]
     print("Knowledge and audit journey OK")

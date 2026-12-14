@@ -169,6 +169,11 @@ task = unwrap(r); print(f"    task status={task.get('status')}")
 s, r = req("POST", f"/tasks/{task_id}/pilot", {"agreed_amount": 350000, "nda_required": True}, cust)
 ok(s in (200, 201), "start pilot", r if s >= 400 else "")
 pilot = unwrap(r); pilot_id = pilot["id"]
+s, r = req("GET", "/management", token=cust)
+ok(s == 200 and unwrap(r)["portfolio"]["committed"] == 350000, "active pilot budget", r if s != 200 else "")
+ok(unwrap(r)["portfolio"]["budget"] is None, "no double counting of task and pilot")
+s, r = req("GET", "/management", token=exec_tok)
+ok(s == 403, "executor cannot open company analytics")
 print(f"    pilot={pilot_id} status={pilot.get('status')} escrow={pilot.get('simulated_escrow', {}).get('status')}")
 
 print("=" * 70)
@@ -213,6 +218,14 @@ for c in (ts.get("criteria") or [])[:5]:
 
 s, r = req("GET", f"/tasks/{task_id}/pilot", token=cust)
 pilot2 = unwrap(r)
+s, r = req("GET", "/management", token=cust)
+ok(s == 200, "executive dashboard")
+report = unwrap(r)
+ok(len(report["history"]) == 12 and report["portfolio"]["committed"] is None, "monthly series and closed pilot")
+current = report["history"][-1]
+ok(current["requests"] == current["pilots"] == current["accepted"] == 1, "events counted once")
+ok(current["amount"] == 350000 and current["achieved"] == current["measured"], "accepted amount and KPI")
+ok(any(p["id"] == diag_id for p in report["opportunities"]), "diagnostic available for prioritization")
 print(f"    final pilot status={pilot2.get('status')} decided_at={pilot2.get('decided_at')}")
 
 print("=" * 70)

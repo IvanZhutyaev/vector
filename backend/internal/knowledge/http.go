@@ -255,5 +255,24 @@ func (h *Handler) Audit(w http.ResponseWriter, r *http.Request) {
 		}
 		out.Items[i].Location = items[item.Source-1].Location
 	}
+	// Only the fields used for prioritization are retained. The source text stays in the index.
+	summary := make([]map[string]any, 0, len(out.Items))
+	for _, item := range out.Items {
+		summary = append(summary, map[string]any{
+			"label": item.Label, "volume": item.Volume, "minutes": item.Minutes,
+			"target": item.Target, "signal": item.Signal, "action": item.Action,
+			"location": item.Location, "provider": item.Provider,
+		})
+	}
+	tag, err := s.db.Exec(r.Context(), `UPDATE knowledge_documents SET audit_items=$1, audited_at=now()
+		WHERE id=$2 AND owner_id=$3 AND company_id=$4`, summary, id, s.owner, s.company)
+	if err != nil {
+		unavailable(w)
+		return
+	}
+	if tag.RowsAffected() == 0 {
+		response.Error(w, 404, "NOT_FOUND", "Документ удалён.", nil)
+		return
+	}
 	response.OK(w, out)
 }

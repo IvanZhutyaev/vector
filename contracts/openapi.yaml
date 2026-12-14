@@ -9,6 +9,87 @@ info:
 servers:
   - url: http://localhost:8080
 paths:
+  /api/v1/management:
+    get:
+      operationId: managementDashboard
+      summary: Сводка для владельца компании
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Текущее состояние и 12 календарных месяцев UTC, суммы в рублях
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: object
+                    properties:
+                      company: { type: string }
+                      as_of: { type: string, format: date-time }
+                      portfolio:
+                        type: object
+                        properties:
+                          selection: { type: integer }
+                          assigned: { type: integer }
+                          running: { type: integer }
+                          completed: { type: integer }
+                          pending: { type: integer }
+                          overdue: { type: integer }
+                          budget: { type: number, nullable: true }
+                          unpriced: { type: integer }
+                          committed: { type: number, nullable: true }
+                      history:
+                        type: array
+                        minItems: 12
+                        maxItems: 12
+                        items:
+                          type: object
+                          properties:
+                            month: { type: string, example: "2026-03" }
+                            requests: { type: integer }
+                            pilots: { type: integer }
+                            accepted: { type: integer }
+                            amount: { type: number }
+                            other_currency: { type: integer }
+                            measured: { type: integer }
+                            achieved: { type: integer }
+                      attention:
+                        type: array
+                        maxItems: 6
+                        items:
+                          type: object
+                          properties:
+                            id: { type: string, format: uuid }
+                            title: { type: string }
+                            status: { type: string }
+                            deadline: { type: string, format: date-time, nullable: true }
+                            pilot: { type: string, nullable: true }
+                      opportunities:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            origin: { type: string, enum: [diagnostic, audit] }
+                            id: { type: string, format: uuid }
+                            title: { type: string, nullable: true }
+                            measured_at: { type: string, format: date-time }
+                            position: { type: integer }
+                            data:
+                              type: object
+                              properties:
+                                label: { type: string }
+                                signal: { type: string }
+                                volume: { type: integer, nullable: true }
+                                minutes: { type: number, nullable: true }
+                                target: { type: number, nullable: true }
+                                location: { type: string }
+                                provider: { type: string }
+                                action: { type: string, nullable: true }
+        "401": { description: Требуется авторизация }
+        "403": { description: Требуется компания }
+        "503": { description: Сервис недоступен }
   /api/v1/knowledge:
     get:
       operationId: listKnowledge
