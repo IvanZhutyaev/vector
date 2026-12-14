@@ -212,7 +212,7 @@ async function cite(index: number) {
         </section>
 
         <section v-if="busy" class="surface loading" role="status"><i />{{ busy }}</section>
-        <BusinessAudit v-else-if="report" :report="report" />
+        <BusinessAudit v-else-if="report" :report="report" :document-title="current?.title" />
         <article v-else-if="response" class="surface result">
           <div class="badges">
             <span>{{ method[response.search] }}</span><span>{{ engine[response.provider] }}</span>

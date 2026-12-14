@@ -16,10 +16,12 @@ export type Scenario = {
   reduction: number
 }
 
-export function impact({ volume, minutes, reduction }: Scenario) {
+export function impact({ volume, minutes, reduction }: Pick<Scenario, 'volume' | 'minutes' | 'reduction'>) {
   const before = volume * minutes / 60
   const saved = before * reduction / 100
-  return { before, saved, after: before - saved, target: minutes * (100 - reduction) / 100 }
+  // A step total of 2 min out of 6 otherwise round-trips via 66⅔% to just under 2.
+  const target = Math.round(minutes * (100 - reduction) * 1e4) / 1e6
+  return { before, saved, after: before - saved, target }
 }
 
 export const format = (n: number) => n.toLocaleString('ru-RU', { maximumFractionDigits: 2 })
@@ -37,7 +39,7 @@ export function brief(s: Scenario) {
     'Сравнить среднее время на сопоставимых выборках. Доля ошибок не должна вырасти.',
     '## Расчёт за месяц',
     [format(s.volume), 'операций ×', format(s.minutes), 'мин / 60 =', format(before), 'ч.'].join(' '),
-    ['При снижении на', s.reduction + '% останется', format(after), 'ч. Освободится', format(saved), 'ч.'].join(' '),
+    ['При снижении на', format(s.reduction) + '% останется', format(after), 'ч. Освободится', format(saved), 'ч.'].join(' '),
     'Расчётное допущение. Фактический результат нужно проверить в пилоте.',
     '## Риск', s.risk + ' ' + s.safeguard,
     '## Навыки', s.skills.join(', '),

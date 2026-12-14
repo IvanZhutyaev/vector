@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import ProcessFlow from '../components/ProcessFlow.vue'
-import { withMeasurements } from '../services/sever'
+import { documents, measurements, withMeasurements, workload } from '../services/sever'
+import { templates, type Step } from '../services/processTemplates'
+import { fitSteps, modelText, totals } from '../services/processModel'
+import ProcessModel from '../components/ProcessModel.vue'
 import BusinessMap from '../components/BusinessMap.vue'
 import PilotDemo from '../components/PilotDemo.vue'
 import type { Inputs } from '../services/description'
@@ -25,10 +28,22 @@ const route = useRoute()
 const router = useRouter()
 const tabs = [
   { hash: '', label: 'Карта бизнеса', icon: 'network' },
+  { hash: '#process', label: 'Схема', icon: 'grid' },
   { hash: '#estimate', label: 'Расчёт и ТЗ', icon: 'sliders' },
   { hash: '#pilot', label: 'Пилот', icon: 'flag' },
 ]
 const stage = computed(() => tabs.find(tab => tab.hash === route.hash)?.hash ?? '')
+const presenting = ref(false)
+function togglePresentation() {
+  presenting.value = !presenting.value
+  window.scrollTo(0, 0)
+}
+function leavePresentation(event: KeyboardEvent) {
+  if (event.key === 'Escape' && presenting.value && !document.querySelector('dialog[open]')) togglePresentation()
+}
+watch(stage, () => { presenting.value = false })
+onMounted(() => window.addEventListener('keydown', leavePresentation))
+onUnmounted(() => window.removeEventListener('keydown', leavePresentation))
 const night = ref(localStorage.getItem('vector.demo.theme') === 'night')
 watch(night, value => localStorage.setItem('vector.demo.theme', value ? 'night' : 'day'))
 const heading = ref<HTMLElement>()
@@ -41,10 +56,32 @@ const failed = ref(false)
 const result = computed(() => current.value && impact(current.value))
 const fields = [
   { key: 'volume', label: 'за месяц', suffix: '', min: 10, max: 5000, step: 10 },
-  { key: 'minutes', label: 'Время на операцию', suffix: ' мин', min: 1, max: 60, step: 1 },
-  { key: 'reduction', label: 'Цель по сокращению времени', suffix: '%', min: 0, max: 100, step: 0.5 },
+  { key: 'minutes', label: 'Время на операцию', suffix: ' мин', min: 1, max: 60, step: 0.01 },
+  { key: 'reduction', label: 'Цель по сокращению времени', suffix: '%', min: 0, max: 100, step: 0.01 },
 ] as const
 const panel = ref<HTMLElement>()
+const edits = ref<Record<string, Step[]>>({})
+const revision = ref(0)
+const template = computed(() => templates[active.value])
+const breakdown = computed(() => {
+  const steps = edits.value[active.value] ?? template.value?.steps
+  return steps && current.value ? fitSteps(steps, current.value) : []
+})
+const source = computed(() => {
+  const index = measurements.findIndex(m => m.id === active.value)
+  const part = documents.find(doc => doc.title === workload.title)?.parts[index]
+  return part && { ...part, title: workload.title }
+})
+const evidence = computed(() => {
+  const doc = documents.find(doc => doc.title === template.value?.document)
+  return doc?.parts.slice(1).map(part => ({ ...part, title: doc.title }))
+})
+function changeModel(steps: Step[]) {
+  if (!current.value) return
+  const { minutes, reduction } = totals(steps)
+  edits.value[active.value] = steps
+  Object.assign(current.value, { minutes, reduction })
+}
 
 function choose(id: string) {
   if (active.value !== id) {
@@ -63,6 +100,8 @@ function estimate(id?: string, values?: Inputs) {
 function reset() {
   const initial = catalog.value.find(item => item.id === active.value)
   if (initial && selected.value) {
+    delete edits.value[active.value]
+    revision.value++
     selected.value.scenario = { ...initial }
     selected.value.costs = demoCosts()
   }
@@ -99,7 +138,8 @@ function printBrief() {
 function download() {
   if (!current.value) return
   const extra = projection.value ? `\n## Экономика внедрения (пример)\n\n${projection.value}\n` : ''
-  const url = URL.createObjectURL(new Blob([brief(current.value), extra], { type: 'text/markdown;charset=utf-8' }))
+  const flow = breakdown.value.length ? '\n' + modelText(breakdown.value, current.value.volume, costs.value.hourly) + '\n' : ''
+  const url = URL.createObjectURL(new Blob([brief(current.value), flow, extra], { type: 'text/markdown;charset=utf-8' }))
   const link = document.createElement('a')
   link.href = url
   link.download = 'vector-' + current.value.id + '.md'
@@ -111,7 +151,7 @@ onMounted(load)
 </script>
 
 <template>
-  <div class="showcase" :class="{ night }">
+  <div class="showcase" :class="{ night, presenting }">
     <div class="showcase-header">
       <header class="showcase-nav">
         <RouterLink class="wordmark" to="/demo">вектор<span class="wordmark-period">.</span></RouterLink>
@@ -145,7 +185,19 @@ onMounted(load)
         <PilotDemo v-else-if="stage === '#pilot'" :scenario="current" :costs="costs" />
         <template v-else>
           <div class="stage-heading">
-            <div><h1>Расчёт и ТЗ</h1><p>Настройте параметры и подготовьте задание для исполнителя.</p></div>
+            <template v-if="stage === '#process'">
+              <div><h1>{{ template?.title || current.title }}</h1>
+                <p>«Север» · {{ format(current.volume) }} операций в месяц · {{ presenting ? 'Демонстрационные данные' : 'Выберите этап для разбора' }}</p>
+              </div>
+              <div class="model-actions">
+                <button class="text-button" :aria-pressed="presenting" @click="togglePresentation">
+                  <AppIcon :name="presenting ? 'close' : 'present'" /> {{ presenting ? 'Завершить показ' : 'Режим показа' }}
+                </button>
+                <button v-if="!presenting" class="text-button" @click="reset"><AppIcon name="reset" /> Сбросить параметры</button>
+                <button class="button primary" @click="estimate()">Расчёт и ТЗ <AppIcon name="arrow" /></button>
+              </div>
+            </template>
+            <div v-else><h1>Расчёт и ТЗ</h1><p>Настройте параметры и подготовьте задание для исполнителя.</p></div>
           </div>
           <div class="demo-picker" role="group" aria-label="Бизнес-процесс">
             <button v-for="item in catalog" :key="item.id" :aria-pressed="current.id === item.id"
@@ -154,7 +206,12 @@ onMounted(load)
             </button>
           </div>
 
-          <div ref="panel" class="demo-grid" tabindex="-1">
+          <template v-if="stage === '#process'">
+            <ProcessModel v-if="breakdown.length && source" :key="active + revision" :steps="breakdown" :volume="current.volume"
+                          :hourly="costs.hourly" :costs="costs" :source="source" :evidence="evidence" @change="changeModel" />
+            <p v-else>Для этого процесса пока нет поэтапных замеров.</p>
+          </template>
+          <div v-else ref="panel" class="demo-grid" tabindex="-1">
             <section class="demo-editor">
               <nav aria-label="Этапы демо">
                 <button v-for="(title, i) in titles" :key="title" :aria-current="i === step ? 'step' : undefined"
@@ -168,6 +225,7 @@ onMounted(load)
                             @click="reset"><AppIcon name="reset" :size="18" /></button>
                   </div>
                   <p>{{ current.problem }}</p>
+                  <RouterLink v-if="template" class="text-button" to="/demo#process">Изменить этапы на схеме <AppIcon name="arrow" /></RouterLink>
                   <label v-for="field in fields" :key="field.key" class="demo-control">
                     <span>{{ field.key === 'volume' ? current.operation + ' ' : '' }}{{ field.label }}</span>
                     <strong>{{ format(current[field.key]) }}{{ field.suffix }}</strong>
@@ -191,7 +249,7 @@ onMounted(load)
                   <h3>Критерии приёмки</h3>
                   <div class="demo-criterion">
                     <AppIcon name="clock" /> <span>{{ current.metric }}</span>
-                    <b>{{ current.minutes }} → {{ format(result.target) }} мин</b>
+                    <b>{{ format(current.minutes) }} → {{ format(result.target) }} мин</b>
                   </div>
                   <p>Сравните среднее время на сопоставимых выборках до и после пилота. Доля ошибок не должна вырасти.</p>
                   <p class="demo-note-box">В файл войдут этапы внедрения, исходные данные, расчёт, риски и критерии приёмки.</p>
@@ -236,17 +294,17 @@ onMounted(load)
                 <div><small>Сейчас</small><b>{{ format(result.before) }} ч</b></div>
                 <AppIcon name="arrow" />
                 <div><small>Цель</small><b>{{ format(result.after) }} ч</b></div>
-                <span>−{{ current.reduction }}%</span>
+                <span>−{{ format(current.reduction) }}%</span>
               </div>
               <details>
                 <summary>Как посчитано</summary>
-                <p>{{ format(current.volume) }} операций × {{ current.minutes }} мин ÷ 60 × {{ current.reduction }}% = {{ format(result.saved) }} ч.</p>
+                <p>{{ format(current.volume) }} операций × {{ format(current.minutes) }} мин ÷ 60 × {{ format(current.reduction) }}% = {{ format(result.saved) }} ч.</p>
               </details>
               <p>Это прогноз для выбранных условий. Фактический эффект покажет пилот.</p>
               <button type="button" class="to-economics" @click="showEconomics">Рассчитать ROI и окупаемость <AppIcon name="arrow" :size="16" /></button>
             </aside>
           </div>
-          <EconomicsPanel v-model="selected.costs" :hours="result.saved" />
+          <EconomicsPanel v-if="stage === '#estimate'" v-model="selected.costs" :hours="result.saved" />
         </template>
         <article v-if="stage === '#estimate'" class="print-brief">
           <div class="print-head"><b class="wordmark">вектор<span class="wordmark-period">.</span></b>Демонстрационное ТЗ · {{ current.label }}</div>
@@ -257,14 +315,18 @@ onMounted(load)
             <div>Цель за месяц<strong>{{ format(result.after) }} ч</strong></div>
             <div>Можно освободить<strong>{{ format(result.saved) }} ч</strong></div>
           </div>
-          <p>{{ format(current.volume) }} операций × {{ current.minutes }} мин ÷ 60 × {{ current.reduction }}% = {{ format(result.saved) }} ч в месяц.</p>
+          <p>{{ format(current.volume) }} операций × {{ format(current.minutes) }} мин ÷ 60 × {{ format(current.reduction) }}% = {{ format(result.saved) }} ч в месяц.</p>
           <template v-if="projection"><h2>Экономика внедрения · пример</h2><p>{{ projection }}</p></template>
           <h2>Предлагаемое решение</h2>
           <p>{{ current.solution }}</p>
+          <template v-if="breakdown.length">
+            <h2>Модель процесса до и после внедрения</h2>
+            <ol><li v-for="(row, i) in breakdown" :key="i">{{ row.before.title }} ({{ row.before.role }}, {{ format(row.before.minutes) }} мин) → {{ row.after.title }} ({{ row.after.role }}, {{ format(row.after.minutes) }} мин)</li></ol>
+          </template>
           <h2>План пилота</h2>
           <ol><li v-for="action in current.steps" :key="action">{{ action }}</li></ol>
           <h2>Критерии приёмки</h2>
-          <p>{{ current.metric }} — с {{ current.minutes }} до {{ format(result.target) }} мин. Сравнить среднее время на сопоставимых выборках. Доля ошибок не должна вырасти.</p>
+          <p>{{ current.metric }} — с {{ format(current.minutes) }} до {{ format(result.target) }} мин. Сравнить среднее время на сопоставимых выборках. Доля ошибок не должна вырасти.</p>
           <h2>Риск и контроль</h2><p>{{ current.risk }} {{ current.safeguard }}</p>
           <h2>Навыки исполнителя</h2><p>{{ current.skills.join(', ') }}</p>
           <small>Значения рассчитаны по выбранным параметрам. Фактический результат нужно проверить в пилоте.</small>

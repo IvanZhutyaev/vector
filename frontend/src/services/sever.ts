@@ -1,3 +1,4 @@
+import { evidenceText, templates } from './processTemplates.ts'
 import type { Scenario } from './demo'
 
 export const company = 'Сеть магазинов «Север»'
@@ -56,6 +57,11 @@ export const documents = [
   { title: 'Обработка обращений', text: 'Оператор ищет ответ в базе знаний. При расхождении условий в памятке и регламенте оператор передаёт вопрос руководителю поддержки.' },
   { title: 'Планирование доставки', text: 'Логист согласует 300 маршрутов в месяц. Согласование занимает 6 минут. Целевое время определят после замера задержек на погрузке.' },
   { title: 'Правила закупки', text: 'Специалист по закупкам запрашивает предложения у трёх поставщиков. Руководитель утверждает заказ после проверки срока поставки и стоимости партии.' },
-].map(({ title, text }) => ({
-  title, parts: text.split('\n\n').map((text, i) => ({ location: 'Раздел ' + (i + 1), text })),
-}))
+].map(({ title, text }) => {
+  const parts = text.split('\n\n').map((text, i) => ({ location: 'Раздел ' + (i + 1), text }))
+  const template = Object.values(templates).find(t => t.document === title)
+  for (const step of template?.steps ?? []) {
+    parts.push({ location: 'Замер ' + step.source, text: evidenceText(step) })
+  }
+  return { title, parts }
+})

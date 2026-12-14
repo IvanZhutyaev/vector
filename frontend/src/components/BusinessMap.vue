@@ -85,6 +85,7 @@ const nodes = computed(() => list.value ? overview.value.ranked : props.processe
           <div><small>Эффект в месяц</small><strong>{{ selected.money ? rub(selected.money.net) : 'Нет данных' }}</strong></div>
           <div><small>Окупаемость</small><strong>{{ selected.money ? paybackText(selected.money.payback) : 'Нет данных' }}</strong></div>
         </div>
+        <RouterLink to="/demo#process" class="button quiet"><AppIcon name="grid" /> Схема процесса</RouterLink>
         <button class="button primary" @click="$emit('next')">Настроить расчёт <AppIcon name="arrow" /></button>
       </aside>
     </div>

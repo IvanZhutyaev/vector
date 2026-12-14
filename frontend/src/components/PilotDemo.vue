@@ -40,7 +40,7 @@ const money = computed(() => result.value && forecast(result.value.saved, props.
       <h2>{{ person.name }}</h2>
       <div class="tag-row"><span v-for="skill in person.skills" :key="skill">{{ skill }}</span></div>
       <p>{{ person.missing.length ? 'Проверьте владение навыками ' + person.missing.join(', ') + '.' : 'Все навыки из задания подтверждены в демо-профиле.' }}</p>
-      <div class="demo-note-box"><b>Цель за {{ person.days }} дней</b>{{ scenario.metric }} — с {{ scenario.minutes }} до {{ format(plan.target) }} мин. Доля ошибок не должна вырасти.</div>
+      <div class="demo-note-box"><b>Цель за {{ person.days }} дней</b>{{ scenario.metric }} — с {{ format(scenario.minutes) }} до {{ format(plan.target) }} мин. Доля ошибок не должна вырасти.</div>
       <button class="button primary" @click="running = true">Смоделировать пилот <AppIcon name="arrow" /></button>
       <small>Профили и результаты вымышлены. Приглашение не отправляется.</small>
     </aside>
@@ -51,7 +51,7 @@ const money = computed(() => result.value && forecast(result.value.saved, props.
       <p>Исполнитель проекта — {{ person?.name }}. Измените результаты после внедрения и проверьте, выполнены ли оба критерия ТЗ.</p>
       <div class="sample">
         <b>Показатель</b><b>До</b><b>После</b>
-        <label for="elapsed">Минут на операцию</label><span>{{ scenario.minutes }}</span>
+        <label for="elapsed">Минут на операцию</label><span>{{ format(scenario.minutes) }}</span>
         <input id="elapsed" type="number" min="0" max="1440" step="0.01" v-model.number="minutes" />
         <label for="mistakes">Ошибок на 100 операций</label><span>{{ baselineErrors }}</span>
         <input id="mistakes" type="number" min="0" max="100" step="1" v-model.number="errors" />

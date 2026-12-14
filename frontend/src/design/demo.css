@@ -211,3 +211,36 @@
 @media (min-width: 368px) and (max-width: 410px) {
   .showcase-nav .wordmark::before { display: block; margin-right: 5px }
 }
+.model-actions { display:flex; gap:18px; align-items:center; flex-wrap:wrap }
+.process-info .button + .button { margin-top:10px }
+@media (max-width: 1090px) and (min-width:1001px) {
+  .demo-tabs { gap:16px }
+  .demo-tabs svg { display:none }
+}
+@media (max-width: 410px) {
+  .demo-tabs a { font-size:clamp(.69rem,3.3vw,.84rem) }
+  .model-actions { gap:10px }
+  .model-actions .button, .model-actions .text-button { font-size:.8rem; padding-inline:8px }
+}
+
+@media (min-width:1001px) and (max-height:840px) {
+  .showcase main:has(.model-actions) .stage-heading { margin:16px 0 12px }
+  .showcase main:has(.model-actions) .stage-heading h1 { font-size:2rem }
+  .showcase main:has(.model-actions) .demo-picker { margin:12px 0 }
+  .showcase main:has(.model-actions) .demo-picker button { min-height:38px; padding:6px 16px }
+}
+
+@media screen {
+  .presenting .showcase-header, .presenting .demo-picker, .showcase.presenting footer { display:none }
+  .showcase.presenting main { width:min(1350px,96%); padding-bottom:12px }
+  .showcase.presenting .stage-heading { margin:0; padding:14px 0 }
+  .presenting .stage-heading h1 { font-size:clamp(1.45rem,2.4vw,2.2rem) }
+  .presenting .stage-heading p { margin-top:3px }
+  .showcase main:has(.model-actions) .stage-heading { flex-wrap:wrap }
+}
+@media (max-width: 680px) {
+  .model-actions { gap:8px; width:100%; justify-content:space-between }
+  .model-actions button { padding:6px; min-height:38px; font-size:.8rem }
+  .model-actions .button.primary { padding-inline:10px }
+  .model-actions svg { display:none }
+}

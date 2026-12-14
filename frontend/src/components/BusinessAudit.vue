@@ -4,10 +4,14 @@ import { useRouter } from 'vue-router'
 import { useWorkspaceStore } from '../stores/workspace'
 import { auditDraft, estimate, type Audit } from '../services/audit'
 import { rub } from '../services/economics'
+import ProcessModel from './ProcessModel.vue'
+import { templates, type Step } from '../services/processTemplates'
+import { fitSteps } from '../services/processModel'
+import { measurements } from '../services/sever'
 import ModelTiming from './ModelTiming.vue'
 import AppIcon from './AppIcon.vue'
 
-const props = defineProps<{ report: Audit }>()
+const props = defineProps<{ report: Audit; documentTitle?: string }>()
 const router = useRouter()
 const workspace = useWorkspaceStore()
 const rate = ref<number | ''>('')
@@ -18,6 +22,22 @@ const selected = computed(() => rows.value[index.value])
 const longest = computed(() => Math.max(...rows.value.map(row => row?.saved ?? 0), 0))
 const drafts = ref(props.report.items.map(auditDraft))
 const editing = ref(false)
+const modelDialog = ref<HTMLDialogElement>()
+const plans = ref<Record<number, Step[]>>({})
+const template = computed(() => {
+  const measurement = measurements.find(m => m.label === item.value?.label)
+  return measurement && templates[measurement.id]
+})
+function openModel() {
+  const row = item.value
+  if (!row?.minutes || !row.volume || !row.target) return
+  const { minutes, volume, target } = row
+  plans.value[index.value] ??= template.value
+    ? fitSteps(template.value.steps, { minutes, volume, reduction: (minutes - target) * 100 / minutes })
+    : [{ before: { title: row.label, role: 'Сотрудник', minutes },
+         after: { title: row.label, role: 'Сотрудник', minutes: target } }]
+  modelDialog.value?.showModal()
+}
 const activeChat = computed(() => workspace.chatAnswers.length || workspace.diagnosticCompleted)
 const fmt = (n: number) => n.toLocaleString('ru-RU', { maximumFractionDigits: 2 })
 const hours = (n: number) => n > 0 && n < 0.01 ? 'менее 0,01 ч' : fmt(n) + ' ч'
@@ -90,6 +110,16 @@ function download() {
           </div>
           <small v-if="selected.saved">Резерв показывает стоимость времени при достижении цели. Фактическая экономия зависит от загрузки команды и затрат на внедрение.</small>
           <small v-else>В документе нет однозначной цели по времени. Оценена только текущая нагрузка.</small>
+          <button v-if="selected.saved" class="button quiet" @click="openModel"><AppIcon name="grid" /> Смоделировать процесс</button>
+          <dialog ref="modelDialog" aria-labelledby="audit-model">
+            <div class="section-heading">
+              <h2 id="audit-model">{{ item.label }} · Модель процесса</h2>
+              <button type="button" class="icon-button" aria-label="Закрыть модель" @click="modelDialog?.close()"><AppIcon name="close" /></button>
+            </div>
+            <p>Из аудита взяты объём и общее время. {{ template ? 'Разбивка на этапы — пример по шаблону «Севера».' : 'Добавьте этапы и уточните роли.' }} Изменения не влияют на исходный аудит.</p>
+            <ProcessModel v-if="plans[index] && item.volume" :key="index" :steps="plans[index]!" :volume="item.volume" :hourly="rate"
+              :source="{ title: documentTitle || 'Документ аудита', location: item.location, text: item.quote }" @change="plans[index] = $event" />
+          </dialog>
         </template>
         <p v-else>Для расчёта нужны объём за месяц и время на одну операцию. Измерьте их на сопоставимых задачах.</p>
         <div class="section-heading">
@@ -119,6 +149,9 @@ function download() {
 </template>
 
 <style scoped>
+dialog { width:min(1220px,96vw); max-width:100%; max-height:94dvh; padding:clamp(12px,2vw,24px); border:0; border-radius:20px; color:var(--ink); background:var(--canvas) }
+dialog::backdrop { background:#09163188; backdrop-filter:blur(4px) }
+dialog p { margin:6px 0 16px }
 .audit, .details, .ranking { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr) }
 .audit p { font-size: .93rem }
 .ranking { gap: 6px }
