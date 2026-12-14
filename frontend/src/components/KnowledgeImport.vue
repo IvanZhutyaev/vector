@@ -8,6 +8,7 @@ import type { KnowledgeDocument } from '../services/knowledge'
 const emit = defineEmits<{ saved: [doc: KnowledgeDocument] }>()
 const dialog = ref<HTMLDialogElement>()
 const title = ref('')
+const previous = ref<KnowledgeDocument>()
 const draft = ref('')
 const pages = ref<DocumentPart[]>([])
 const error = ref('')
@@ -21,6 +22,7 @@ const size = computed(() => parts.value.reduce((sum, p) => sum + p.text.length, 
 
 function reset() {
   reader?.abort()
+  reader = undefined
   title.value = draft.value = error.value = ''
   pages.value = []
   reading.value = false
@@ -29,13 +31,19 @@ function reset() {
 onUnmounted(reset)
 function open(sample?: { title: string; text: string }) {
   reset()
+  previous.value = undefined
   if (sample) {
     title.value = sample.title
     draft.value = sample.text
   }
   dialog.value?.showModal()
 }
-defineExpose({ open })
+function replace(doc: KnowledgeDocument) {
+  open()
+  previous.value = doc
+  title.value = doc.title
+}
+defineExpose({ open, replace })
 async function loadFile() {
   const input = file.value?.files?.[0]
   if (!input) return
@@ -43,19 +51,21 @@ async function loadFile() {
   reader = controller
   error.value = ''
   reading.value = true
-  const timeout = setTimeout(() => controller.abort(), 25000)
+  const timeout = setTimeout(() => controller.abort(), 120000)
   try {
     const data = await readKnowledgeFile(input, controller.signal)
     controller.signal.throwIfAborted()
     pages.value = data
-    title.value = input.name.slice(0, 160)
+    title.value = previous.value?.title ?? input.name.slice(0, 160)
   } catch (e) {
     const messages: Record<string, string> = {
-      scan: 'В PDF нет текстового слоя. Вставьте распознанный текст вручную.',
+      scan: 'Не удалось распознать текст. Проверьте качество скана.',
+      scans: 'За один раз можно распознать до 5 страниц без текста.',
+      csv: 'Проверьте заголовки и разделители CSV.', timeout: 'Распознавание заняло больше двух минут.',
       size: 'Выберите непустой файл размером до 5 МБ.', pages: 'В PDF должно быть до 30 страниц.',
       empty: 'Текст не найден. Проверьте содержимое файла.', limit: 'Разделите файл на части до 100 000 символов и 160 фрагментов.',
     }
-    if (reader === controller) error.value = messages[(e as Error).message] || 'Не удалось прочитать файл. Проверьте формат и кодировку.'
+    if (reader === controller) error.value = messages[controller.signal.aborted ? 'timeout' : (e as Error).message] || 'Не удалось прочитать файл. Проверьте формат и кодировку.'
   } finally {
     clearTimeout(timeout)
     if (reader === controller) {
@@ -68,8 +78,9 @@ async function save() {
   busy.value = true
   error.value = ''
   try {
-    const doc = await apiRequest<KnowledgeDocument>('/knowledge', {
-      method: 'POST', body: JSON.stringify({ title: title.value, parts: parts.value }),
+    const old = previous.value
+    const doc = await apiRequest<KnowledgeDocument>(old ? '/knowledge/' + old.id + '/replace' : '/knowledge', {
+      method: 'POST', body: JSON.stringify({ version: old?.version, title: title.value, parts: parts.value }),
     }, 120000)
     emit('saved', doc)
     dialog.value?.close()
@@ -83,25 +94,27 @@ async function save() {
   <dialog ref="dialog" aria-labelledby="import-title" @close="reset" @cancel="busy && $event.preventDefault()">
     <form @submit.prevent="save">
       <div class="section-heading">
-        <h2 id="import-title">Добавить документ</h2>
+        <h2 id="import-title">{{ previous ? 'Новая версия документа' : 'Добавить документ' }}</h2>
         <button type="button" class="icon-button" aria-label="Закрыть" :disabled="busy" @click="dialog?.close()"><AppIcon name="close" /></button>
       </div>
-      <input ref="file" type="file" hidden accept=".txt,.md,.pdf,.xlsx" @change="loadFile" />
+      <p v-if="previous">Текущий текст «{{ previous.title }}» и результаты аудита будут удалены после сохранения. Восстановить версию {{ previous.version }} нельзя.</p>
+      <input ref="file" type="file" hidden accept=".txt,.md,.pdf,.xlsx,.csv,.docx" @change="loadFile" />
       <button type="button" class="upload" :disabled="busy || reading" @click="file?.click()">
         <AppIcon name="documents" :size="26" />
         <b>{{ reading ? 'Читаем файл…' : pages.length ? 'Выбрать другой файл' : 'Выбрать файл' }}</b>
-        <small>До 5 МБ · PDF до 30 страниц, первый лист XLSX, TXT или MD в UTF-8</small>
+        <small>До 5 МБ · PDF до 30 стр. (до 5 сканов на русском), DOCX, первый лист XLSX, CSV, TXT и MD в UTF-8</small>
       </button>
       <label>Название<input v-model.trim="title" maxlength="160" required placeholder="Регламент отдела продаж" :disabled="busy || reading" /></label>
       <template v-if="pages.length">
         <div class="section-heading"><b>Текст для индексации</b><button type="button" class="text-button" :disabled="busy || reading" @click="reset">Убрать файл</button></div>
-        <div class="preview"><section v-for="part in pages" :key="part.location"><b>{{ part.location }}</b><p>{{ part.text }}</p></section></div>
+        <small v-if="pages.some(p => p.location.endsWith('OCR'))">Текст скана распознан в браузере. Перед сохранением проверьте цифры и исправьте ошибки.</small>
+        <div class="preview"><section v-for="part in pages" :key="part.location"><b>{{ part.location }}</b><textarea v-if="part.location.endsWith('OCR')" v-model="part.text" :aria-label="part.location" :disabled="busy || reading" required rows="6" /><p v-else>{{ part.text }}</p></section></div>
       </template>
       <label v-else>Текст документа<textarea v-model="draft" rows="8" maxlength="100000" required :disabled="busy || reading" placeholder="Вставьте текст или выберите файл. Разделы отделите пустой строкой." /></label>
       <small>{{ size.toLocaleString('ru') }} / 100 000 символов</small>
       <p class="notice"><AppIcon name="lock" :size="16" /> Файл остаётся в браузере. Название и извлечённый текст сохраняются на сервере. При анализе вопрос и фрагменты могут передаваться провайдеру ИИ. Уберите конфиденциальные данные.</p>
       <p v-if="error" role="alert">{{ error }}</p>
-      <button type="submit" class="button primary" :disabled="busy || reading || !size || !title">{{ busy ? 'Индексируем документ…' : 'Сохранить в базе' }}</button>
+      <button type="submit" class="button primary" :disabled="busy || reading || !size || size > 100000 || !title">{{ busy ? 'Индексируем документ…' : previous ? 'Заменить и переиндексировать' : 'Сохранить в базе' }}</button>
     </form>
   </dialog>
 </template>

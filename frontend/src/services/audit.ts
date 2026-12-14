@@ -21,14 +21,7 @@ export type Audit = {
   blocked: number
 }
 
-export const auditExample = {
-  title: 'Нагрузка отделов за месяц',
-  text: [
-    'Склад. Кладовщик вручную сверяет остатки в Excel. 1 200 позиций в месяц. Снизить время с 8 до 3 минут.',
-    'Поддержка. Оператор вручную ищет ответы в базе знаний. 600 обращений в месяц. Снизить время с 6 до 3 минут.',
-    'Продажи. Менеджер выполняет повторный ввод заявок в CRM. 300 заявок в месяц. Снизить время с 4 до 2 минут.',
-  ].join('\n\n'),
-}
+export { workload as auditExample } from './sever.ts'
 
 export function estimate(item: AuditItem, rate: number | '') {
   const { volume, minutes, target } = item

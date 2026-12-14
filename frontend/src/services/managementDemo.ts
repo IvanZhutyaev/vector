@@ -1,3 +1,4 @@
+import { company, measurements, workload } from './sever.ts'
 import type { CompanyReport, Opportunity } from './management'
 
 export function managementDemo(now = new Date()): CompanyReport {
@@ -11,19 +12,17 @@ export function managementDemo(now = new Date()): CompanyReport {
     requests, pilots, accepted, amount: amount * 1000, other_currency: 0, measured: accepted*2,
     achieved: accepted*2 - (i%3 === 1 ? 1 : 0),
   }))
-  const cases = [
-    ['Склад', 1200, 8, 3, 'Ручная сверка', 'Сопоставить остатки по артикулам и направлять кладовщику только расхождения.'],
-    ['Поддержка', 900, 7, 3, 'Поиск ответа', 'Предложить оператору черновики ответов со ссылками на регламент.'],
-    ['Документы', 600, 9, 5, 'Повторный ввод', 'Заполнять карточки по сканам счетов. Оставить сверку сумм бухгалтеру.'],
-    ['Продажи', 480, 5, 2, 'Передача заявок', 'Проверять дубли и назначать ответственного при поступлении заявки.'],
-    ['Логистика', 300, 6, null, 'Нет цели', 'Замерить длительность согласования маршрута на типовых заказах.'],
-  ] as const
-  const opportunities = cases.map(([label,volume,minutes,target,signal,action], i): Opportunity => ({
-    id: 'demo'+i, title: 'Пример оценки процесса', origin: i%2 ? 'diagnostic' : 'audit', position: 1,
-    measured_at: ago(i+1), data: { label, volume, minutes, target, signal, action },
+  const opportunities: Opportunity[] = measurements.map(({label, volume, minutes, target, signal, action}, i) => ({
+    id: 'demo-workload', title: workload.title, origin: 'audit', position: i + 1,
+    measured_at: ago(1), data: { label, volume, minutes, target, signal, action, location: 'Раздел ' + (i + 1) },
   }))
+  opportunities.push({
+    id: 'demo-logistics', title: 'Планирование доставки', origin: 'diagnostic', position: 1, measured_at: ago(2),
+    data: { label: 'Логистика', volume: 300, minutes: 6, target: null, signal: 'Нет цели',
+      action: 'Замерить длительность согласования маршрута на типовых заказах.' },
+  })
   return {
-    company: 'Сеть магазинов «Маяк»', as_of: now.toISOString(), history, opportunities,
+    company, as_of: now.toISOString(), history, opportunities,
     portfolio: { selection: 18, assigned: 3, running: 8, completed: 24, pending: 1, overdue: 1, unpriced: 0,
       committed: 950000, budget: 1760000 },
     attention: [

@@ -2,6 +2,7 @@
 import json
 import re
 from contextvars import ContextVar
+from decimal import Decimal
 from functools import lru_cache, wraps
 from pathlib import Path
 from threading import BoundedSemaphore
@@ -37,6 +38,7 @@ class Query(BaseModel):
 class Reading(Query):
     passages: list[str] = Field(min_length=1, max_length=8)
     analysis: bool = False
+    document_ids: list[str] = Field(default_factory=list, max_length=8)
 
 
 @lru_cache(maxsize=1)
@@ -281,6 +283,39 @@ def _excerpt(texts: list[str], analysis: bool) -> dict:
     return {"claims": sentences[:3], "steps": sentences[:6] if analysis and len(sentences) > 1 else []}
 
 
+# Deliberately narrow. Preserve subject, conditions, polarity and calendar qualifiers.
+_MEASURE = re.compile(
+    r"(?<![\w+−-])(?P<value>\d+(?:[.,]\d+)?)\s*"
+    r"(?P<calendar>(?:рабочих|календарных)\s+)?"
+    r"(?P<unit>час(?:а|ов)?|минут(?:а|ы|у)?|день|дня|дней|рубл(?:ь|я|ей)|₽|%)(?!\w)", re.I)
+
+
+def conflicting_claims(question, passages):
+    """Return original, numbered quotes only when two distinct documents disagree."""
+    terms = _terms(question) - {"како", "каки", "поло", "срав", "врем", "доку"}
+    seen = {}
+    for position, doc, text in passages:
+        if not doc:
+            continue
+        for line in re.split(r"\n+|(?<=[.!?])\s+", text):
+            quote = line.strip()
+            if len(quote) > 420 or len(_terms(quote) & terms) < 2:
+                continue
+            sentence = " ".join(quote.lower().replace("ё", "е").split()).rstrip(".!?")
+            match = _MEASURE.search(sentence)
+            if not match or len(re.findall(r"\d+(?:[.,]\d+)?", sentence)) != 1:
+                continue
+            unit = match["unit"][0].replace("₽", "р")
+            key = (sentence[:match.start()], match["calendar"], unit, sentence[match.end():])
+            number = Decimal(match["value"].replace(",", "."))
+            claim = {"source": position, "text": quote}
+            for previous_doc, previous_value, previous in seen.get(key, []):
+                if previous_doc != doc and previous_value != number:
+                    return [previous, claim]
+            seen.setdefault(key, []).append((doc, number, claim))
+    return []
+
+
 def answer(data: Reading) -> dict:
     if any(len(s) > CHUNK for s in data.passages):
         raise ValueError("oversized passage")
@@ -292,6 +327,11 @@ def answer(data: Reading) -> dict:
     empty = {"provider": "none", "claims": [], "steps": []}
     if not clean or detect_prompt_injection(data.question):
         return empty
+    if not data.analysis and len(data.document_ids) == len(data.passages):
+        pair = conflicting_claims(data.question, (
+            (pos, data.document_ids[pos - 1], text) for pos, text in zip(positions, clean)))
+        if pair:
+            return {**empty, "provider": "extract", "conflict": True, "claims": pair}
     try:
         raw, provider = generate(data, clean)
     except Exception as exc:

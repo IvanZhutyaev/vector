@@ -128,14 +128,14 @@ func (h *Handler) consult(ctx context.Context, s scope, in copilotInput) (aiclie
 				break
 			}
 		}
-		hits := retrieve(items, false)
+		hits := retrieve(items, false, query)
 		if in.DocumentID != "" && len(hits) == 0 {
-			hits = retrieve(items, true)
+			hits = retrieve(items, true, "")
 			search = "overview"
 		}
 		for _, p := range hits {
 			data.Evidence = append(data.Evidence, aiclient.CopilotSource{Kind: "document", ID: p.DocumentID, Title: p.Title,
-				Detail: fmt.Sprintf("%s · Фрагмент %d", p.Location, p.Seq), Text: p.Text})
+				Detail: fmt.Sprintf("%s · Версия %d · Фрагмент %d", p.Location, p.Version, p.Seq), Text: p.Text})
 		}
 	}
 	out, err := h.AI.Copilot(ctx, data)

@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import ProcessFlow from '../components/ProcessFlow.vue'
+import { withMeasurements } from '../services/sever'
 import BusinessMap from '../components/BusinessMap.vue'
 import PilotDemo from '../components/PilotDemo.vue'
 import type { Inputs } from '../services/description'
@@ -41,7 +42,7 @@ const result = computed(() => current.value && impact(current.value))
 const fields = [
   { key: 'volume', label: 'за месяц', suffix: '', min: 10, max: 5000, step: 10 },
   { key: 'minutes', label: 'Время на операцию', suffix: ' мин', min: 1, max: 60, step: 1 },
-  { key: 'reduction', label: 'Цель по сокращению времени', suffix: '%', min: 0, max: 100, step: 1 },
+  { key: 'reduction', label: 'Цель по сокращению времени', suffix: '%', min: 0, max: 100, step: 0.5 },
 ] as const
 const panel = ref<HTMLElement>()
 
@@ -70,10 +71,10 @@ function reset() {
 async function load() {
   failed.value = false
   try {
-    catalog.value = await apiRequest<Scenario[]>('/demo/scenarios')
+    catalog.value = (await apiRequest<Scenario[]>('/demo/scenarios')).map(withMeasurements)
     if (!catalog.value[0]) throw new Error('Empty catalog')
     processes.value = catalog.value.map(item => ({ scenario: { ...item }, costs: demoCosts() }))
-    choose(catalog.value[0].id)
+    choose(catalog.value.find(s => s.id === 'inventory')?.id ?? catalog.value[0].id)
   } catch {
     failed.value = true
   }

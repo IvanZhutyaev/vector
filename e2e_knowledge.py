@@ -117,7 +117,45 @@ if __name__ == "__main__":
     assert priority["sources"][0]["id"] == audit_doc["id"]
     assert priority["sources"][0]["hours"] == 100
     assert not call("/copilot", stranger, prompt)["claims"]
+    replacement = {"version": audit_doc["version"], "title": "Изменённая нагрузка",
+                   "parts": [{"location": "Пункт 1", "text": "Замеры пересматриваются."}]}
+    call("/knowledge/" + audit_doc["id"] + "/replace", owner, replacement)
+    assert not call("/management", owner)["opportunities"]
     assert call("/knowledge/" + audit_doc["id"], owner, method="DELETE")
     call(path, owner, method="POST", status=404)
     assert not call("/management", owner)["opportunities"]
     print("Knowledge and audit journey OK")
+
+    # The second workspace has its own request budget and no previous documents.
+    owner, stranger = stranger, owner
+    original = call("/knowledge", owner, content, status=201)
+    revised = {"title": "Памятка", "parts": [
+        {"location": "Пункт 7", "text": "Склад проверяет состояние товара в течение 24 часов."},
+    ]}
+    other = call("/knowledge", owner, revised, status=201)
+    assert original["version"] == other["version"] == 1
+    pair = {**query, "document_ids": [original["id"], other["id"]]}
+    call("/knowledge/query", stranger, pair, status=404)
+    call("/knowledge/query", owner, {**pair, "document_ids": [original["id"]] * 2}, status=400)
+    call("/knowledge/query", owner, {**pair, "document_id": other["id"]}, status=400)
+    call("/knowledge/query", owner, {**pair, "document_ids": [other["id"], doc["id"]]}, status=404)
+    for result in (call("/knowledge/query", owner, pair), call("/copilot", owner, {**query, "scope":"documents"})):
+        assert result["conflict"] and len(result["claims"]) == 2, result
+        assert {c["text"].split()[-2] for c in result["claims"]} == {"24", "48"}
+        assert all(c["text"] in result["sources"][c["source"] - 1]["text"] for c in result["claims"])
+    path = "/knowledge/" + other["id"]
+    update = {"version": 1, "title": "Памятка", "parts": [
+        {"location": "Пункт 8", "text": "Склад проверяет состояние товара в течение 48 часов."},
+    ]}
+    call(path + "/replace", stranger, update, status=409)
+    call(path + "/replace", owner, {**content, "version": 1}, status=409)
+    assert call("/knowledge/query", owner, pair)["conflict"]
+    version = call(path + "/replace", owner, update)
+    assert version["id"] == other["id"] and version["version"] == 2
+    call(path + "/replace", owner, {**revised, "version": 1}, status=409)
+    aligned = call("/knowledge/query", owner, pair)
+    assert not aligned.get("conflict") and "24 часов" not in str(aligned)
+    assert any(p["version"] == 2 and p["location"] == "Пункт 8" for p in aligned["sources"])
+    assert call(path, owner, method="DELETE")
+    call("/knowledge/query", owner, pair, status=404)
+    print("Document comparison and replacement OK")

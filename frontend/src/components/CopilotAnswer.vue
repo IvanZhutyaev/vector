@@ -41,6 +41,7 @@ async function show(n: number) {
       <p v-if="answer.topic === 'blocked'">Защитный фильтр отклонил запрос. Сформулируйте деловой вопрос и начните новую тему.</p>
       <p v-else-if="!answer.claims.length">Не нашёл подтверждённого ответа. Уточните процесс, выберите конкретный отчёт или <RouterLink class="text-button" to="/knowledge">добавьте документ</RouterLink>.</p>
       <small v-if="answer.limited && answer.claims.length">Доступны расчёты и выдержки из источников без генерации ответа моделью.</small>
+      <p v-if="answer.conflict" class="conflict">В документах разные значения. Уточните у владельца процесса, какое правило действует.</p>
       <template v-for="group in results" :key="group.title">
         <h3 v-if="group.title && group.lines.length">{{ group.title }}</h3>
         <p v-for="(line, i) in group.lines" :key="i" class="fact-line">
@@ -85,6 +86,7 @@ async function show(n: number) {
 </template>
 
 <style scoped>
+.conflict { padding:12px; background:#fff3dc; color:#804309; border-radius:12px; font-weight:650 }
 .turn { overflow-wrap: anywhere; display: grid; gap: 12px; grid-template-columns: minmax(0,1fr) }
 .question { justify-self: end; padding: 14px 19px; border-radius: 20px 20px 5px 20px; background: var(--depth); color: white; font-size: .96rem; max-width: 90%; white-space: pre-wrap }
 .response { display: grid; grid-template-columns: minmax(0,1fr); gap: 13px; padding-block-end: 14px }

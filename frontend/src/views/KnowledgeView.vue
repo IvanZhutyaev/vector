@@ -8,6 +8,7 @@ import { auditExample, type Audit } from '../services/audit'
 import KnowledgeImport from '../components/KnowledgeImport.vue'
 import ProcessFlow from '../components/ProcessFlow.vue'
 import { apiRequest, ApiError } from '../services/api'
+import { handbook } from '../services/sever'
 import { example, type KnowledgeDocument, type Reading } from '../services/knowledge'
 
 const route = useRoute()
@@ -15,6 +16,20 @@ const auditMode = ref(route.query.audit === '1')
 const importer = ref<InstanceType<typeof KnowledgeImport>>()
 const docs = ref<KnowledgeDocument[]>([])
 const selected = ref('')
+const subset = ref<string[]>([])
+const regulations = computed(() => [example.title, handbook].map(title => docs.value.find(d => d.title === title)?.id).filter((id): id is string => !!id))
+function compareReturns() {
+  auditMode.value = false
+  select('')
+  subset.value = regulations.value
+  prompt.value = example.question
+  ask(false)
+}
+function changeSubset(ids: string[]) {
+  response.value = undefined
+  error.value = ''
+  subset.value = ids
+}
 const current = computed(() => docs.value.find(d => d.id === selected.value))
 const prompt = ref('')
 const question = ref('')
@@ -44,6 +59,7 @@ async function run(status: string, operation: () => Promise<void>) {
   finally { busy.value = '' }
 }
 function select(id: string) {
+  subset.value = []
   selected.value = id
   citation.value = 0
   response.value = undefined
@@ -63,7 +79,7 @@ function load() {
 }
 onMounted(load)
 function saved(doc: KnowledgeDocument) {
-  docs.value.unshift(doc)
+  docs.value = [doc, ...docs.value.filter(d => d.id !== doc.id)]
   select(doc.id)
 }
 function remove(doc: KnowledgeDocument) {
@@ -75,7 +91,7 @@ function remove(doc: KnowledgeDocument) {
   })
 }
 function ask(analysis: boolean) {
-  if (analysis ? !current.value : !prompt.value.trim()) return
+  if (subset.value.length === 1 || (analysis ? !current.value : !prompt.value.trim())) return
   response.value = undefined
   report.value = undefined
   citation.value = 0
@@ -83,7 +99,7 @@ function ask(analysis: boolean) {
   question.value = prompt.value.trim()
   run(analysis ? 'Изучаем документ и выделяем этапы процесса…' : 'Ищем подтверждения в документах…', async () => {
     response.value = await apiRequest<Reading>('/knowledge/query', {
-      method: 'POST', body: JSON.stringify({ question: question.value, analysis, document_id: selected.value }),
+      method: 'POST', body: JSON.stringify({ question: question.value, analysis, document_id: selected.value, document_ids: subset.value.length ? subset.value : undefined }),
     }, 110000)
   })
 }
@@ -112,7 +128,7 @@ async function cite(index: number) {
       </button>
     </div>
     <KnowledgeImport ref="importer" @saved="saved" />
-    <section v-if="auditMode && loaded && !report && !error" class="surface guide">
+    <section v-if="auditMode && loaded && !response && !report && !error && !subset.length" class="surface guide">
       <div>
         <small>Аудит документа · шаг {{ current ? '2 из 3' : '1 из 3' }}</small>
         <h2>{{ current ? 'Проверьте выбранный документ' : 'Добавьте данные о процессе' }}</h2>
@@ -140,7 +156,7 @@ async function cite(index: number) {
         <p>Откройте тестовый регламент, сохраните его и спросите, сколько времени есть у склада на проверку. Сверьте ответ с текстом и постройте схему.</p>
         <button class="button primary" @click="importer?.open(example)">Открыть пример <AppIcon name="arrow" /></button>
         <button class="text-button audit-demo" @click="importer?.open(auditExample)"><AppIcon name="sales" /> Пример аудита</button>
-        <small>Или добавьте свой PDF, XLSX, TXT или MD</small>
+        <small>Или добавьте свой PDF, DOCX, XLSX, CSV, TXT или MD</small>
       </div>
       <ProcessFlow title="Схема возврата" :steps="sample" />
     </section>
@@ -155,7 +171,7 @@ async function cite(index: number) {
           <button :disabled="!!busy" :aria-pressed="!selected" @click="select('')"><AppIcon name="documents" /> Все документы</button>
           <button v-for="doc in docs" :key="doc.id" :disabled="!!busy" :aria-pressed="doc.id === selected" @click="select(doc.id)">
             <AppIcon name="file" />
-            <span>{{ doc.title }}<small>{{ doc.encoder === 'lexical' ? 'Текст' : 'E5 + текст' }} · Фрагментов {{ doc.count }}</small></span>
+            <span>{{ doc.title }}<small>{{ doc.encoder === 'lexical' ? 'Текст' : 'E5 + текст' }} · Версия {{ doc.version }} · {{ doc.count }} фр.</small></span>
           </button>
         </div>
         <button v-if="docs.length < 20 && !docs.some(d => d.title === example.title)" class="text-button" :disabled="!!busy" @click="importer?.open(example)">Открыть пример <AppIcon name="arrow" /></button>
@@ -165,14 +181,28 @@ async function cite(index: number) {
       <div class="desk">
         <section class="surface console">
           <div class="section-heading">
-            <h2>{{ current?.title || 'Все документы' }}</h2>
+            <h2>{{ current?.title || (subset.length ? 'Поиск по выборке' : 'Все документы') }}</h2>
             <button v-if="current" class="remove" :disabled="!!busy" @click="remove(current)">Удалить</button>
           </div>
+          <div v-if="current" class="revision">
+            <small>Версия {{ current.version }} · {{ new Date(current.indexed_at).toLocaleDateString('ru') }}</small>
+            <button class="text-button" :disabled="!!busy" @click="importer?.replace(current)">Загрузить новую версию</button>
+          </div>
+          <details v-else-if="docs.length > 1" class="filter">
+            <summary>{{ subset.length ? 'Выбрано документов · ' + subset.length : 'Ограничить поиск по документам' }}</summary>
+            <small>Выберите от 2 до 6 документов или снимите все отметки для поиска по всей базе.</small>
+            <label v-for="doc in docs" :key="doc.id">
+              <input type="checkbox" :checked="subset.includes(doc.id)" :disabled="!!busy || (subset.length >= 6 && !subset.includes(doc.id))"
+                     @change="changeSubset(subset.includes(doc.id) ? subset.filter(id => id !== doc.id) : [...subset, doc.id])" />
+              {{ doc.title }}
+            </label>
+          </details>
           <form @submit.prevent="ask(false)">
             <input v-model="prompt" aria-label="Вопрос по документам" :disabled="!!busy" maxlength="600" placeholder="Что найти в документах?" />
-            <button class="button primary" aria-label="Задать вопрос" :disabled="!!busy || !prompt.trim()"><AppIcon name="send" /></button>
+            <button class="button primary" aria-label="Задать вопрос" :disabled="!!busy || !prompt.trim() || subset.length === 1"><AppIcon name="send" /></button>
           </form>
-          <button v-if="current?.title === example.title && !prompt" class="hint" :disabled="!!busy" @click="prompt = example.question">{{ example.question }}</button>
+          <button v-if="regulations.length === 2 && !response?.conflict" class="hint" :disabled="!!busy" @click="compareReturns">Сравнить сроки проверки возврата в двух документах →</button>
+          <button v-else-if="current?.title === example.title && !prompt" class="hint" :disabled="!!busy" @click="prompt = example.question">{{ example.question }}</button>
           <div class="actions">
             <button class="button quiet" :disabled="!!busy || !current" @click="ask(true)"><AppIcon name="network" /> Анализ и схема</button>
             <button class="button dark" :disabled="!!busy || !current" @click="audit"><AppIcon name="sales" /> Аудит затрат</button>
@@ -186,11 +216,12 @@ async function cite(index: number) {
         <article v-else-if="response" class="surface result">
           <div class="badges">
             <span>{{ method[response.search] }}</span><span>{{ engine[response.provider] }}</span>
-        <ModelTiming :result="response" />
+            <ModelTiming :result="response" />
             <small>Фрагментов {{ response.sources.length }} из {{ response.total }}</small>
           </div>
           <h3>{{ question || (excerpts ? 'Выдержки из документа' : 'Результаты анализа') }}</h3>
           <p v-if="!question && response.sources.length < response.total" class="caution">Обзор по выборке. Между фрагментами могут быть другие этапы.</p>
+          <p v-if="response.conflict" class="conflict" role="status">В документах разные значения. Уточните у владельца процесса, какое правило действует.</p>
           <p v-for="(claim, i) in response.claims" :key="i" class="claim">
             {{ claim.text }} <button :aria-label="'К источнику ' + claim.source" @click="cite(claim.source)">{{ claim.source }}</button>
           </p>
@@ -201,7 +232,7 @@ async function cite(index: number) {
             <strong>Источники</strong>
             <div v-for="(source, i) in response.sources" :key="i" class="source" :class="{ open: citation === i+1 }">
               <button :aria-expanded="citation === i+1" @click="citation = citation === i+1 ? 0 : i+1">
-                <b>{{ i + 1 }}</b><span>{{ source.title }}<small>{{ source.location }} · Фрагмент {{ source.seq }}</small></span>
+                <b>{{ i + 1 }}</b><span>{{ source.title }}<small>{{ source.location }} · Версия {{ source.version }} · Фрагмент {{ source.seq }}</small></span>
                 <AppIcon :name="citation === i+1 ? 'close' : 'plus'" :size="17" />
               </button>
               <p v-if="citation === i+1">{{ source.text }}</p>
@@ -215,6 +246,12 @@ async function cite(index: number) {
 </template>
 
 <style scoped>
+.revision { display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin-top:6px; font-size:.85rem }
+.filter { margin-top:10px; font-size:.9rem }
+.filter summary { cursor:pointer; color:var(--primary); padding:6px 0 }
+.filter label { display:flex; gap:10px; align-items:center; margin-top:8px }
+.filter input { width:17px; height:17px; flex:none }
+.conflict { padding:12px; background:#fff3dc; color:#804309; border-radius:12px; font-weight:650 }
 .guide { background: linear-gradient(110deg, #f8fbff, #e6eeff); display:flex; gap:14px; align-items:center; flex-wrap:wrap }
 .guide div { flex: 1 1 320px; min-width: 0; overflow-wrap:anywhere }
 .guide small { color:var(--primary); font-weight:750 }

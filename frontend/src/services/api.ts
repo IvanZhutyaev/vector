@@ -736,3 +736,9 @@ export function getBackendHealth() {
 export function getDependencyHealth() {
   return getJson<DependencyHealth>('/health/dependencies')
 }
+
+// Keep provisioning independent of the current tab's credentials until it succeeds.
+export async function provisionDemo<T>(path: string, token: string, data: unknown): Promise<T> {
+  const response = await request(path, { method: 'POST', body: json(data) }, token, 120000)
+  return decodeEnvelope<T>(response)
+}

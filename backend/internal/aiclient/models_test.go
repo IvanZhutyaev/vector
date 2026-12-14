@@ -34,7 +34,7 @@ func TestModelSelection(t *testing.T) {
 	if _, err := c.Select(ctx, "unlisted"); !errors.Is(err, ErrInvalidModel) {
 		t.Fatal(err)
 	}
-	answer, err := c.Read(ctx, "query", false, []string{"document"})
+	answer, err := c.Read(ctx, "query", false, []string{"document"}, []string{"doc"})
 	if err != nil || answer.Model != "qwen3.5-4b" || answer.LatencyMs != 100 {
 		t.Fatal(answer, err)
 	}

@@ -15,10 +15,11 @@ async function readWorkbook(data: ArrayBuffer, signal: AbortSignal) {
   }
 }
 
-async function pdfPages(data: ArrayBuffer, signal: AbortSignal) {
+async function pdfPages(data: ArrayBuffer, signal: AbortSignal, scanned?: Set<number>) {
   const pdf = await import('pdfjs-dist')
   pdf.GlobalWorkerOptions.workerSrc = (await import('pdfjs-dist/build/pdf.worker.min.mjs?url')).default
   signal.throwIfAborted()
+  let ocr: Awaited<ReturnType<typeof import('./scan').scanner>> | undefined
   const task = pdf.getDocument({ data, disableFontFace: true, useSystemFonts: false, useWasm: false, useWorkerFetch: false })
   const cancel = () => { void task.destroy() }
   signal.addEventListener('abort', cancel, { once: true })
@@ -31,7 +32,21 @@ async function pdfPages(data: ArrayBuffer, signal: AbortSignal) {
       signal.throwIfAborted()
       const page = await doc.getPage(i)
       const content = await page.getTextContent()
-      const text = content.items.map(item => 'str' in item ? item.str : '').join(' ').trim()
+      let text = content.items.map(item => 'str' in item ? item.str : '').join(' ').trim()
+      if (!text && scanned) {
+        if (scanned.size >= 5) throw new Error('scans')
+        const { width, height } = page.getViewport({ scale: 1 })
+        const scale = Math.min(3, 2200 / Math.max(width, height))
+        if (!Number.isFinite(scale) || scale <= 0) throw new Error('file')
+        const viewport = page.getViewport({ scale })
+        const canvas = document.createElement('canvas')
+        canvas.width = Math.ceil(viewport.width)
+        canvas.height = Math.ceil(viewport.height)
+        await page.render({ canvas, viewport }).promise
+        ocr ??= await (await import('./scan')).scanner(signal)
+        text = await ocr.read(canvas)
+        scanned.add(i)
+      }
       page.cleanup()
       if (text.length > 100000) throw new Error('file')
       if (text) hasText = true
@@ -40,6 +55,7 @@ async function pdfPages(data: ArrayBuffer, signal: AbortSignal) {
     if (!hasText) throw new Error('scan')
     return pages
   } finally {
+    ocr?.close()
     signal.removeEventListener('abort', cancel)
     if (!signal.aborted) await task.destroy()
   }
@@ -71,10 +87,16 @@ export async function readKnowledgeFile(file: File, signal: AbortSignal): Promis
   signal.throwIfAborted()
   let parts: DocumentPart[]
   if (/\.pdf$/i.test(file.name)) {
-    const pages = await pdfPages(data, signal)
-    parts = pages.map((text, i) => ({ location: 'Страница ' + (i + 1), text })).filter(p => p.text)
-  } else if (/\.xlsx$/i.test(file.name)) {
-    const [headers, ...rows] = await readWorkbook(data, signal)
+    const scanned = new Set<number>()
+    const pages = await pdfPages(data, signal, scanned)
+    parts = pages.map((text, i) => ({
+      location: 'Страница ' + (i + 1) + (scanned.has(i + 1) ? ' · OCR' : ''), text,
+    })).filter(p => p.text)
+  } else if (/\.docx$/i.test(file.name)) {
+    parts = (await import('./office')).wordParts(data)
+  } else if (/\.(xlsx|csv)$/i.test(file.name)) {
+    const [headers, ...rows] = /\.csv$/i.test(file.name)
+      ? (await import('./office')).csvRows(data) : await readWorkbook(data, signal)
     parts = []
     let start = 0, size = 0
     for (const [i, row] of rows.entries()) {

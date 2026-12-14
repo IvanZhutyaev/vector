@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { format } from '../services/demo'
 import { portfolio, type Process } from '../services/business'
 import { rub, paybackText } from '../services/economics'
+import SeverDemo from './SeverDemo.vue'
 import QuickDiagnosis from './QuickDiagnosis.vue'
 import type { Inputs } from '../services/description'
 import AppIcon from './AppIcon.vue'
@@ -28,8 +29,8 @@ const nodes = computed(() => list.value ? overview.value.ranked : props.processe
   <div class="map-page">
     <div class="stage-heading">
       <div>
-        <h1>Карта бизнеса</h1>
-        <p>Выберите процесс и узнайте, сколько времени можно освободить.</p>
+        <h1>Карта бизнеса · «Север»</h1>
+        <SeverDemo />
       </div>
       <div class="map-tools">
         <QuickDiagnosis v-if="nodes.some(node => node.scenario.keywords?.length)" :catalog="nodes.map(node => node.scenario)"
@@ -90,7 +91,7 @@ const nodes = computed(() => list.value ? overview.value.ranked : props.processe
 
     <section class="summary-strip">
       <div><AppIcon name="clock" /><span>Всего за месяц</span><strong>{{ format(overview.total) }} ч</strong></div>
-      <div><AppIcon name="sales" /><span>Эффект за месяц</span><strong>{{ overview.net === null ? 'Нет данных' : rub(overview.net) }}</strong></div>
+      <div><AppIcon name="sales" /><span>Все процессы за месяц</span><strong>{{ overview.net === null ? 'Нет данных' : rub(overview.net) }}</strong></div>
       <div class="summary-insight">
         <AppIcon name="spark" /><b>С чего начать</b>
         <p v-if="overview.total && overview.ranked[0]">
@@ -102,7 +103,7 @@ const nodes = computed(() => list.value ? overview.value.ranked : props.processe
     <details class="map-help">
       <summary>Как посчитан прогноз</summary>
       <p>Данные демонстрационные. Полосы на карте показывают долю времени, которую можно освободить. Приоритет получает процесс с наибольшей экономией часов. Денежный эффект учитывает долю времени, которая снизит расходы, и затраты на сопровождение. Разовые вложения входят в расчёт окупаемости.</p>
-      <p>Итоги складываются по независимым процессам. Параметры каждого процесса можно изменить в разделе «Расчёт и ТЗ». Если данных недостаточно, общий денежный эффект не показывается.</p>
+      <p>Итоги складываются по независимым процессам. Сопровождение оплачивается для каждого процесса отдельно, поэтому убыточный пилот может уменьшить общий эффект. Параметры каждого процесса можно изменить в разделе «Расчёт и ТЗ». Если данных недостаточно, общий денежный эффект не показывается.</p>
     </details>
   </div>
 </template>

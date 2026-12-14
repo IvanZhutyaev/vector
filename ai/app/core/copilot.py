@@ -222,6 +222,11 @@ def consult(data: Request) -> dict:
 
     # Dashboard figures and opportunity ranking always come directly from the snapshot.
     claims = [{"source": i, "text": s.text} for i, s in enumerate(fixed, 1)]
+    pair = knowledge.conflicting_claims(data.question, (
+        (i, item.id, item.text) for i, item in enumerate(sources, 1) if item.kind == "document"))
+    if pair:
+        return {**empty, "provider": "extract", "claims": claims + pair, "sources": sources,
+                "topic": topic, "conflict": True}
     try:
         raw, provider = _synthesize(data, sources)
     except Exception as exc:

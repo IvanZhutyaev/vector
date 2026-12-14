@@ -28,6 +28,7 @@ type ModelTiming struct {
 	LatencyMs float64 `json:"latency_ms,omitempty"`
 }
 type Answer struct {
+	Conflict bool `json:"conflict,omitempty"`
 	ModelTiming
 	Provider string  `json:"provider"`
 	Claims   []Claim `json:"claims"`
@@ -40,9 +41,9 @@ func (c *Client) Index(ctx context.Context, parts []Part) (Index, error) {
 func (c *Client) Embed(ctx context.Context, question string) (Vector, error) {
 	return postJSON[Vector](ctx, c, "/internal/knowledge/query", map[string]any{"question": question})
 }
-func (c *Client) Read(ctx context.Context, question string, analysis bool, passages []string) (Answer, error) {
+func (c *Client) Read(ctx context.Context, question string, analysis bool, passages, documents []string) (Answer, error) {
 	return postJSON[Answer](ctx, c, "/internal/knowledge/answer", map[string]any{
-		"question": question, "analysis": analysis, "passages": passages,
+		"question": question, "analysis": analysis, "passages": passages, "document_ids": documents,
 	})
 }
 

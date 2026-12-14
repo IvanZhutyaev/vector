@@ -74,10 +74,16 @@ func (h *Handler) Add(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		Title string          `json:"title"`
-		Parts []aiclient.Part `json:"parts"`
+		Version int             `json:"version"`
+		Title   string          `json:"title"`
+		Parts   []aiclient.Part `json:"parts"`
 	}
 	if !decode(w, r, &in, 800000) {
+		return
+	}
+	id := r.PathValue("id")
+	if (id == "" && in.Version != 0) || (id != "" && (len(id) != 36 || in.Version < 1 || in.Version > 2147483646)) {
+		invalid(w, "Укажите текущую версию документа.")
 		return
 	}
 	in.Title = strings.TrimSpace(in.Title)
@@ -107,8 +113,10 @@ func (h *Handler) Add(w http.ResponseWriter, r *http.Request) {
 		invalid(w, "Проверьте текст или разделите документ на части до 160 фрагментов.")
 		return
 	}
-	doc, err := s.save(r.Context(), in.Title, hash, idx)
+	doc, err := s.save(r.Context(), in.Title, hash, idx, id, in.Version)
 	switch {
+	case errors.Is(err, errStale):
+		response.Error(w, 409, "STALE_VERSION", "Документ изменён или недоступен. Обновите список.", nil)
 	case errors.Is(err, errDuplicate):
 		response.Error(w, 409, "DUPLICATE", "Такой документ уже есть в базе.", nil)
 	case errors.Is(err, errQuota):
@@ -116,6 +124,10 @@ func (h *Handler) Add(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		unavailable(w)
 	default:
+		if id != "" {
+			response.OK(w, doc)
+			return
+		}
 		response.WriteJSON(w, 201, response.Envelope{Success: true, Data: doc})
 	}
 }
@@ -138,9 +150,10 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 }
 
 type query struct {
-	Question   string `json:"question"`
-	DocumentID string `json:"document_id"`
-	Analysis   bool   `json:"analysis"`
+	DocumentIDs []string `json:"document_ids"`
+	Question    string   `json:"question"`
+	DocumentID  string   `json:"document_id"`
+	Analysis    bool     `json:"analysis"`
 }
 
 type result struct {
@@ -159,6 +172,20 @@ func (h *Handler) Query(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &input, 8000) {
 		return
 	}
+	if input.DocumentIDs != nil {
+		seen := map[string]bool{}
+		if input.Analysis || input.DocumentID != "" || len(input.DocumentIDs) < 2 || len(input.DocumentIDs) > 6 {
+			invalid(w, "Выберите от двух до шести документов для поиска.")
+			return
+		}
+		for _, id := range input.DocumentIDs {
+			if len(id) != 36 || strings.ContainsRune(id, 0) || seen[id] {
+				invalid(w, "Проверьте список документов.")
+				return
+			}
+			seen[id] = true
+		}
+	}
 	input.Question = strings.TrimSpace(input.Question)
 	if input.Analysis {
 		if input.DocumentID == "" {
@@ -176,7 +203,7 @@ func (h *Handler) Query(w http.ResponseWriter, r *http.Request) {
 		unavailable(w)
 		return
 	}
-	if out.Total == 0 && input.DocumentID != "" {
+	if out.Total == 0 && (input.DocumentID != "" || len(input.DocumentIDs) > 0) {
 		response.Error(w, 404, "NOT_FOUND", "Документ не найден.", nil)
 		return
 	}
@@ -189,15 +216,24 @@ func (h *Handler) read(ctx context.Context, s scope, input query) (result, error
 	var err error
 	if !input.Analysis {
 		vector, err = h.AI.Embed(ctx, input.Question)
-		if err != nil {
-			return out, err
+		if err != nil && ctx.Err() != nil {
+			return out, ctx.Err()
 		}
 	} else {
 		out.Search = "overview"
 	}
-	items, err := s.search(ctx, input.DocumentID, input.Question, vector)
+	items, err := s.search(ctx, input.DocumentID, input.Question, vector, input.DocumentIDs...)
 	if err != nil {
 		return out, err
+	}
+	if len(input.DocumentIDs) > 0 {
+		found := map[string]bool{}
+		for _, item := range items {
+			found[item.DocumentID] = true
+		}
+		if len(found) != len(input.DocumentIDs) {
+			return out, nil
+		}
 	}
 	out.Total = len(items)
 	for _, item := range items {
@@ -206,15 +242,17 @@ func (h *Handler) read(ctx context.Context, s scope, input query) (result, error
 			break
 		}
 	}
-	out.Sources = retrieve(items, input.Analysis)
+	out.Sources = retrieve(items, input.Analysis, input.Question, input.DocumentIDs...)
 	if len(out.Sources) == 0 {
 		return out, nil
 	}
 	texts := make([]string, len(out.Sources))
+	documents := make([]string, len(out.Sources))
 	for i, p := range out.Sources {
 		texts[i] = p.Text
+		documents[i] = p.DocumentID
 	}
-	out.Answer, err = h.AI.Read(ctx, input.Question, input.Analysis, texts)
+	out.Answer, err = h.AI.Read(ctx, input.Question, input.Analysis, texts, documents)
 	return out, err
 }
 
@@ -265,13 +303,13 @@ func (h *Handler) Audit(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	tag, err := s.db.Exec(r.Context(), `UPDATE knowledge_documents SET audit_items=$1, audited_at=now()
-		WHERE id=$2 AND owner_id=$3 AND company_id=$4`, summary, id, s.owner, s.company)
+		WHERE id=$2 AND owner_id=$3 AND company_id=$4 AND version=$5`, summary, id, s.owner, s.company, items[0].Version)
 	if err != nil {
 		unavailable(w)
 		return
 	}
 	if tag.RowsAffected() == 0 {
-		response.Error(w, 404, "NOT_FOUND", "Документ удалён.", nil)
+		response.Error(w, 409, "STALE_VERSION", "Документ изменён или удалён. Повторите аудит.", nil)
 		return
 	}
 	response.OK(w, out)

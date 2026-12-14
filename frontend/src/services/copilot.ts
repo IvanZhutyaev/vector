@@ -21,6 +21,7 @@ export type Source = {
   hours?: number
 }
 export type Reply = {
+  conflict?: boolean
   model?: string
   latency_ms?: number
 
