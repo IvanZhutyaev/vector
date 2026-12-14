@@ -23,7 +23,12 @@ type Claim struct {
 	Text   string `json:"text"`
 	Source int    `json:"source"`
 }
+type ModelTiming struct {
+	Model     string  `json:"model,omitempty"`
+	LatencyMs float64 `json:"latency_ms,omitempty"`
+}
 type Answer struct {
+	ModelTiming
 	Provider string  `json:"provider"`
 	Claims   []Claim `json:"claims"`
 	Steps    []Claim `json:"steps"`
@@ -56,6 +61,7 @@ type AuditItem struct {
 }
 
 type Audit struct {
+	ModelTiming
 	Items   []AuditItem `json:"items"`
 	Found   int         `json:"found"`
 	Blocked int         `json:"blocked"`

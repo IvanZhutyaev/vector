@@ -7,7 +7,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from app.core import knowledge
+from app.core import knowledge, runtime
 from app.core.security import detect_prompt_injection, mask_pii
 
 
@@ -184,6 +184,9 @@ def _select(data, query):
 
 
 def _synthesize(data, sources):
+    if (runtime.local_mode() and data.scope == "documents" and not data.previous
+            and not knowledge._COMPARE.search(data.question)):
+        return knowledge.select_sentence(data.question, [s.text for s in sources])
     schema = {"type": "object", "properties": {
         name: {"type": "array", "items": knowledge._ITEM, "maxItems": limit}
         for name, limit in (("claims", 3), ("steps", 2))},

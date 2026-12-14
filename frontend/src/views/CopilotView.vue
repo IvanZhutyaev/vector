@@ -53,7 +53,43 @@ const context = computed(() => follow.value ?? (automatic.value ? lastTurn.value
 const continuing = computed(() => context.value && context.value.scope===scope.value && context.value.source===source.value &&
   context.value.reply.months===months.value && context.value.reply.topic !== 'blocked')
 const standalone = ref(false)
+type Topic = {
+  question: string; scope: Scope; months: number; document_id: string; diagnostic_id: string; previous: string[] | null
+}
+const saved = ref<Topic | null>(null)
+const saving = ref(false)
+const memoryStatus = ref('')
+async function memory(action: 'GET' | 'POST' | 'DELETE') {
+  const turn = lastTurn.value
+  if (saving.value || (action === 'POST' && !turn)) return
+  saving.value = true
+  memoryStatus.value = ''
+  try {
+    const body = action === 'POST' && turn ? {
+      ...questionBody(turn.question, turn.scope, turn.reply.months, turn.source), previous: turn.previous,
+    } : undefined
+    const result = await apiRequest<{ topic: Topic | null } | boolean>('/copilot/memory', {
+      method: action, body: JSON.stringify(body),
+    })
+    saved.value = typeof result === 'boolean' ? null : result.topic
+    if (action !== 'GET') memoryStatus.value = saved.value ? 'Тема сохранена' : 'Тема удалена'
+  } catch {
+    memoryStatus.value = 'Память недоступна. Обновите страницу.'
+  } finally {
+    saving.value = false
+  }
+}
+function resume(topic: Topic) {
+  choose(topic.scope)
+  months.value = topic.months
+  source.value = topic.document_id || topic.diagnostic_id || ''
+  text.value = topic.question
+  standalone.value = true
+  void ask(topic.previous ?? [])
+}
+
 onMounted(async () => {
+  void memory('GET')
   const values = await Promise.allSettled([
     apiRequest<CompanyReport>('/management'), apiRequest<KnowledgeDocument[]>('/knowledge'), platformApi.listDiagnostics(),
   ])
@@ -162,6 +198,19 @@ function download() {
             <button v-for="n in [3,6,12]" :key="n" :aria-pressed="n === months" :disabled="busy" @click="months=n;follow=undefined">{{ n }} мес.</button>
           </div>
         </div>
+        <section v-if="saved || lastTurn || memoryStatus" class="summary memory" aria-label="Память копилота">
+          <b>Память копилота</b>
+          <template v-if="saved">
+            <span>{{ saved.question }}</span>
+            <button type="button" class="text-button" :disabled="busy || saving || !!text.trim()" @click="resume(saved)">Повторить по свежим данным</button>
+            <button type="button" class="text-button" :disabled="busy || saving" @click="memory('DELETE')">Удалить тему</button>
+          </template>
+          <button v-if="lastTurn && lastTurn.reply.topic !== 'blocked'" class="text-button" :disabled="busy || saving" @click="memory('POST')">
+            {{ saved ? 'Заменить последней темой' : 'Запомнить тему' }}
+          </button>
+          <small>По вашему выбору в компании сохраняются последний вопрос, до двух предыдущих вопросов по теме и фильтры. Ответы не сохраняются.</small>
+          <small v-if="memoryStatus" role="status">{{ memoryStatus }}</small>
+        </section>
         <section class="summary">
           <small>{{ report?.company || workspace.profile.company }}</small>
           <RouterLink to="/management">Проектов в пилоте <b>{{ report?.portfolio.running ?? '—' }}</b></RouterLink>
@@ -203,7 +252,7 @@ function download() {
               <button v-else type="submit" class="button primary" :disabled="!text.trim()" aria-label="Отправить вопрос"><AppIcon name="send" /></button>
             </div>
           </form>
-          <small class="privacy"><AppIcon name="lock" :size="14" /> Диалог хранится до ухода со страницы. Вопрос и выбранные отрывки доступны настроенной модели. Проверяйте ответы по ссылкам.</small>
+          <small class="privacy"><AppIcon name="lock" :size="14" /> Вопрос и выбранные отрывки доступны настроенной модели. Проверяйте ответы по ссылкам.</small>
         </div>
       </section>
     </div>

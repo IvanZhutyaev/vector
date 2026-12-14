@@ -12,7 +12,14 @@ export interface AuditItem {
   provider: 'local' | 'gigachat' | 'rules'
 }
 
-export type Audit = { items: AuditItem[]; total: number; found: number; blocked: number }
+export type Audit = {
+  model?: string
+  latency_ms?: number
+  items: AuditItem[]
+  total: number
+  found: number
+  blocked: number
+}
 
 export const auditExample = {
   title: 'Нагрузка отделов за месяц',

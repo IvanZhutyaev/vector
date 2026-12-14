@@ -167,6 +167,7 @@ export const usePlatformStore = defineStore('platform', () => {
   const chatPreview = ref('')
   const preparingReport = ref(false)
   const publishing = ref(false)
+  const chatTiming = ref<{ model?: string; latency_ms?: number; demo?: boolean }>()
   const chatMissing = ref<string[]>([])
   const chatLimit = 15
   const matchChatMatchId = ref('')
@@ -502,6 +503,7 @@ export const usePlatformStore = defineStore('platform', () => {
     if (!availableSkills.value.length) availableSkills.value = await platformApi.listSkills()
     if (!workspace.diagnosticCompleted) {
       const completed = await platformApi.completeDiagnostic(workspace.diagnosticId)
+      chatTiming.value = undefined
       chatMissing.value = []
       workspace.diagnosticCompleted = true
       diagResult.value = completed.result_data || null
@@ -562,6 +564,7 @@ export const usePlatformStore = defineStore('platform', () => {
       workspace.chatAnswers.push(answer)
       workspace.chatAnswerTimes.push(new Date().toISOString())
       workspace.chatAssistantMessages.push(response.content)
+      chatTiming.value = response.metadata
       chatMissing.value = Array.isArray(response.metadata?.missing) ? response.metadata.missing : []
       syncDraftFromChat()
       if (response.metadata?.ready === true || workspace.chatAnswers.length >= chatLimit) await finishDiagnostic()
@@ -735,6 +738,7 @@ export const usePlatformStore = defineStore('platform', () => {
       diagResult.value = null
       diagSource.value = ''
       requiredSkills.value = []
+      chatTiming.value = undefined
       chatMissing.value = []
       await loadWorkspace()
       router.push(`/request/${published.id}`)
@@ -1101,6 +1105,7 @@ export const usePlatformStore = defineStore('platform', () => {
         workspace.diagnosticId = item.id
         workspace.diagnosticCompleted = detail.diagnostic.status === 'COMPLETED'
         workspace.diagnosticKpis = []
+        chatTiming.value = undefined
         chatMissing.value = []
         diagResult.value = null
         diagSource.value = ''
@@ -1335,7 +1340,7 @@ export const usePlatformStore = defineStore('platform', () => {
     chatPreview,
     preparingReport,
     publishing,
-    chatMissing,
+    chatMissing, chatTiming,
     chatLimit,
     matchChatMatchId,
     matchMessages,

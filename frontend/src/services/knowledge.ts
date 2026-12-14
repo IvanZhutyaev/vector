@@ -7,6 +7,9 @@ export interface KnowledgeDocument {
 }
 export type Claim = { text: string; source: number }
 export interface Reading {
+  model?: string
+  latency_ms?: number
+
   provider: 'local' | 'gigachat' | 'none' | 'extract' | 'fallback'
   search: 'hybrid' | 'lexical' | 'overview'
   claims: Claim[]

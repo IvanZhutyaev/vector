@@ -30,6 +30,10 @@ def account():
 
 if __name__ == "__main__":
     owner, stranger = account(), account()
+    call("/admin/models", status=401)
+    call("/admin/models", owner, status=403)
+    call("/admin/models", owner, {"model": "qwen3.5-2b"}, status=403)
+    call("/copilot/memory", status=401)
     call("/knowledge", status=401)
     content = {"title": "Возвраты", "parts": [
         {"location": "Страница 1", "text": "Менеджер регистрирует заявку на возврат в CRM. Почта test@example.org."},
@@ -67,6 +71,16 @@ if __name__ == "__main__":
     assert len(report["steps"]) >= 2
     assert all(1 <= row["source"] <= len(report["sources"]) for row in report["steps"])
     prompt = {**query, "scope":"documents", "document_id":doc["id"]}
+    memory = "/copilot/memory"
+    call(memory, stranger, prompt, status=404)
+    call(memory, owner, {**prompt, "reply": {"sources": []}}, status=400)
+    saved = call(memory, owner, {**prompt, "previous": ["Когда вернут деньги?"]})["topic"]
+    assert saved["question"] == query["question"] and len(saved["previous"]) == 1
+    assert call(memory, stranger)["topic"] is None
+    assert call(memory, stranger, method="DELETE")
+    assert call(memory, owner)["topic"] == saved
+    assert call(memory, owner, method="DELETE") and call(memory, owner)["topic"] is None
+    call(memory, owner, prompt)
     call("/copilot", data=prompt, status=401)
     call("/copilot", stranger, prompt, status=404)
     call("/copilot", owner, {**prompt, "dashboard":{"budget":1}}, status=400)
@@ -78,6 +92,7 @@ if __name__ == "__main__":
     if os.getenv("VECTOR_REQUIRE_RAG") == "1":
         assert answer["provider"] in ("local","gigachat") and answer["search"] == "hybrid"
     assert call("/knowledge/"+doc["id"], owner, method="DELETE")
+    assert call(memory, owner)["topic"] is None
     call("/copilot", owner, {**prompt, "previous":[query["question"]]}, status=404)
     assert not call("/knowledge/query", owner, query)["sources"]
     audit_doc = call("/knowledge", owner, {"title": "Нагрузка", "parts": [

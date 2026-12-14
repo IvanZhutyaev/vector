@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -15,9 +16,10 @@ type Health struct {
 }
 
 type Client struct {
-	baseURL string
-	http    *http.Client
-	post    *http.Client
+	selection atomic.Pointer[string]
+	baseURL   string
+	http      *http.Client
+	post      *http.Client
 }
 
 type DiagnosticMessageRequest struct {
@@ -128,6 +130,7 @@ func postJSON[T any](ctx context.Context, c *Client, path string, body any) (T, 
 	if err != nil {
 		return result, err
 	}
+	c.applyModel(req)
 	req.Header.Set("Content-Type", "application/json")
 	res, err := c.post.Do(req)
 	if err != nil {

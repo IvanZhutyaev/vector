@@ -2,6 +2,7 @@
 import { computed, onMounted } from 'vue'
 import { useWorkspaceStore } from '../../stores/workspace'
 import { usePlatformStore } from '../../stores/platform'
+import ModelSettings from '../ModelSettings.vue'
 import { money } from '../../utils/labels'
 
 const workspace = useWorkspaceStore()
@@ -64,7 +65,7 @@ onMounted(async () => {
 <button :class="{ active: platform.adminTab === 'users' }" @click="platform.adminTab = 'users'">Пользователи</button>
 <button :class="{ active: platform.adminTab === 'tasks' }" @click="platform.adminTab = 'tasks'">Задачи</button>
 <button :class="{ active: platform.adminTab === 'pilots' }" @click="platform.adminTab = 'pilots'">Пилоты</button>
-<button :class="{ active: platform.adminTab === 'ai' }" @click="platform.adminTab = 'ai'">AI-расходы</button>
+<button :class="{ active: platform.adminTab === 'ai' }" @click="platform.adminTab = 'ai'">ИИ и расходы</button>
 <button :class="{ active: platform.adminTab === 'verification' }" @click="platform.adminTab = 'verification'">Верификация<template v-if="platform.adminVerifications && (platform.adminVerifications.executors.length + platform.adminVerifications.companies.length)"> ({{ platform.adminVerifications.executors.length + platform.adminVerifications.companies.length }})</template></button>
 </div>
 <template v-if="platform.adminTab === 'users' && platform.adminUsers">
@@ -128,6 +129,7 @@ onMounted(async () => {
 </div>
 </template>
 <template v-else-if="platform.adminTab === 'ai' && platform.adminAI">
+<ModelSettings />
 <div class="summary-grid">
 <div class="summary-card">
 <span>Вызовы AI</span>

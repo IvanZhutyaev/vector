@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
 import { linkTo, providers, scopes, sourceNames, type Turn } from '../services/copilot'
+import ModelTiming from './ModelTiming.vue'
 import AppIcon from './AppIcon.vue'
 import CopilotScenario from './CopilotScenario.vue'
 
@@ -34,6 +35,7 @@ async function show(n: number) {
       <div class="byline">
         <b><AppIcon name="copilot" /> Вектор</b>
         <span>{{ providers[answer.provider] }}</span>
+        <ModelTiming :result="answer" />
         <small>{{ scopes[turn.scope] }}<template v-if="['all','management'].includes(turn.scope)"> · {{ answer.months }} мес.</template></small>
       </div>
       <p v-if="answer.topic === 'blocked'">Защитный фильтр отклонил запрос. Сформулируйте деловой вопрос и начните новую тему.</p>

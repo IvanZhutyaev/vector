@@ -72,7 +72,9 @@ func (s *DiagnosticService) recordAIUsage(ctx context.Context, userID, serviceTy
 		entry.InputTokens = usage.PromptTokens
 		entry.OutputTokens = usage.CompletionTokens
 		entry.TotalTokens = usage.TotalTokens
-		entry.EstimatedCost = s.pricing.Estimate(usage.PromptTokens, usage.CompletionTokens)
+		if provider == "gigachat" {
+			entry.EstimatedCost = s.pricing.Estimate(usage.PromptTokens, usage.CompletionTokens)
+		}
 		entry.CostCurrency = "RUB"
 		latency := int(usage.LatencyMs + 0.5)
 		entry.LatencyMs = &latency
@@ -225,12 +227,17 @@ func (s *DiagnosticService) AddMessage(ctx context.Context, userID, id, content 
 	}
 
 	s.recordAIUsage(ctx, userID, "diagnostics.message", assistantResponse.Source, assistantResponse.Usage, assistantResponse.Demo || aiErr != nil)
-	metadata, _ := json.Marshal(map[string]any{
+	messageInfo := map[string]any{
 		"missing": assistantResponse.Missing,
 		"ready":   assistantResponse.Ready,
 		"demo":    assistantResponse.Demo,
 		"source":  assistantResponse.Source,
-	})
+	}
+	if usage := assistantResponse.Usage; usage != nil && !assistantResponse.Demo {
+		messageInfo["model"] = usage.Model
+		messageInfo["latency_ms"] = usage.LatencyMs
+	}
+	metadata, _ := json.Marshal(messageInfo)
 	assistantMessage := &model.DiagnosticMessage{
 		DiagnosticID: id,
 		SenderType:   "assistant",

@@ -13,17 +13,17 @@ import (
 var ErrAdminForbidden = repository.ErrAdminForbidden
 
 type AdminService struct {
-	users          *repository.UserRepository
-	admin          *repository.AdminRepository
-	aiUsage        *repository.AIUsageRepository
-	notifications  *NotificationService
+	users         *repository.UserRepository
+	admin         *repository.AdminRepository
+	aiUsage       *repository.AIUsageRepository
+	notifications *NotificationService
 }
 
 func NewAdminService(users *repository.UserRepository, admin *repository.AdminRepository, aiUsage *repository.AIUsageRepository, notifications *NotificationService) *AdminService {
 	return &AdminService{users: users, admin: admin, aiUsage: aiUsage, notifications: notifications}
 }
 
-func (s *AdminService) requireAdmin(ctx context.Context, userID string) error {
+func (s *AdminService) RequireAdmin(ctx context.Context, userID string) error {
 	user, err := s.users.GetByID(ctx, userID)
 	if err != nil {
 		return err
@@ -35,35 +35,35 @@ func (s *AdminService) requireAdmin(ctx context.Context, userID string) error {
 }
 
 func (s *AdminService) ListUsers(ctx context.Context, userID, role, status string, limit, offset int) ([]model.AdminUserView, int64, error) {
-	if err := s.requireAdmin(ctx, userID); err != nil {
+	if err := s.RequireAdmin(ctx, userID); err != nil {
 		return nil, 0, err
 	}
 	return s.admin.ListUsers(ctx, strings.ToLower(strings.TrimSpace(role)), strings.ToLower(strings.TrimSpace(status)), limit, offset)
 }
 
 func (s *AdminService) ListTasks(ctx context.Context, userID string, limit, offset int) ([]model.AdminTaskView, int64, error) {
-	if err := s.requireAdmin(ctx, userID); err != nil {
+	if err := s.RequireAdmin(ctx, userID); err != nil {
 		return nil, 0, err
 	}
 	return s.admin.ListTasks(ctx, limit, offset)
 }
 
 func (s *AdminService) ListPilots(ctx context.Context, userID string, limit, offset int) ([]model.AdminPilotView, int64, error) {
-	if err := s.requireAdmin(ctx, userID); err != nil {
+	if err := s.RequireAdmin(ctx, userID); err != nil {
 		return nil, 0, err
 	}
 	return s.admin.ListPilots(ctx, limit, offset)
 }
 
 func (s *AdminService) Stats(ctx context.Context, userID string) (*model.AdminStats, error) {
-	if err := s.requireAdmin(ctx, userID); err != nil {
+	if err := s.RequireAdmin(ctx, userID); err != nil {
 		return nil, err
 	}
 	return s.admin.Stats(ctx)
 }
 
 func (s *AdminService) AIUsage(ctx context.Context, userID string, days, limit int) (map[string]any, error) {
-	if err := s.requireAdmin(ctx, userID); err != nil {
+	if err := s.RequireAdmin(ctx, userID); err != nil {
 		return nil, err
 	}
 	stats, err := s.aiUsage.Stats(ctx, days)
@@ -104,7 +104,7 @@ func (s *AdminService) AIUsage(ctx context.Context, userID string, days, limit i
 }
 
 func (s *AdminService) ListVerifications(ctx context.Context, userID string) (*model.AdminVerificationQueue, error) {
-	if err := s.requireAdmin(ctx, userID); err != nil {
+	if err := s.RequireAdmin(ctx, userID); err != nil {
 		return nil, err
 	}
 	executors, err := s.admin.ListPendingExecutors(ctx)
@@ -119,7 +119,7 @@ func (s *AdminService) ListVerifications(ctx context.Context, userID string) (*m
 }
 
 func (s *AdminService) ModerateCompany(ctx context.Context, userID, companyID, action, note string) error {
-	if err := s.requireAdmin(ctx, userID); err != nil {
+	if err := s.RequireAdmin(ctx, userID); err != nil {
 		return err
 	}
 	note = strings.TrimSpace(note)
@@ -149,7 +149,7 @@ func (s *AdminService) ModerateCompany(ctx context.Context, userID, companyID, a
 }
 
 func (s *AdminService) Moderate(ctx context.Context, userID, targetID, action string) error {
-	if err := s.requireAdmin(ctx, userID); err != nil {
+	if err := s.RequireAdmin(ctx, userID); err != nil {
 		return err
 	}
 	target, err := s.users.GetByID(ctx, targetID)

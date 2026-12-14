@@ -5,6 +5,7 @@ import EconomicsPanel from '../EconomicsPanel.vue'
 import ProcessFlow from '../ProcessFlow.vue'
 import DocumentImport from '../DocumentImport.vue'
 import MemoryPicker from '../MemoryPicker.vue'
+import ModelTiming from '../ModelTiming.vue'
 import AppIcon from '../AppIcon.vue'
 import { diagnosticComplete, diagnosticQuestions } from '../../services/diagnostic'
 import { money } from '../../utils/labels'
@@ -135,6 +136,10 @@ onMounted(async () => {
 <small>{{ selectedChat ? `Опубликовано ${chatDate(selectedChat.startedAt)}` : 'Помогает сформулировать задачу' }}</small>
 </div>
 <span v-if="!selectedChat" class="chat-progress">Ответы · {{ chatStage }} / {{ platform.chatLimit }}</span>
+<template v-if="!selectedChat && chatStage && platform.chatTiming">
+  <small v-if="platform.chatTiming.demo">Резервный сценарий без генерации</small>
+  <ModelTiming v-else :result="platform.chatTiming" />
+</template>
 <small v-if="!selectedChat && platform.chatMissing.length" class="chat-missing">Уточнить: {{ platform.chatMissing.join(' · ') }}</small>
 </div>
           <div ref="chatLog" class="conversation" aria-live="polite">

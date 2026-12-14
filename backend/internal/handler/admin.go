@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/IvanZhutyaev/vector/backend/internal/aiclient"
 	"github.com/IvanZhutyaev/vector/backend/internal/middleware"
 	"github.com/IvanZhutyaev/vector/backend/internal/repository"
 	"github.com/IvanZhutyaev/vector/backend/internal/service"
@@ -13,10 +14,11 @@ import (
 
 type AdminHandler struct {
 	service *service.AdminService
+	ai      *aiclient.Client
 }
 
-func NewAdminHandler(adminService *service.AdminService) *AdminHandler {
-	return &AdminHandler{service: adminService}
+func NewAdminHandler(adminService *service.AdminService, ai *aiclient.Client) *AdminHandler {
+	return &AdminHandler{service: adminService, ai: ai}
 }
 
 func (h *AdminHandler) userID(r *http.Request) string {
@@ -151,4 +153,35 @@ func (h *AdminHandler) writeError(w http.ResponseWriter, err error) {
 	default:
 		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error(), nil)
 	}
+}
+
+func (h *AdminHandler) Models(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	if err := h.service.RequireAdmin(r.Context(), h.userID(r)); err != nil {
+		h.writeError(w, err)
+		return
+	}
+	var out aiclient.Catalog
+	var err error
+	if r.Method == http.MethodPost {
+		var input struct {
+			Model string `json:"model"`
+		}
+		if decodeEvidenceJSON(w, r, &input) != nil || input.Model == "" {
+			writeError(w, 400, "INVALID_MODEL", "Выберите доступную модель.", nil)
+			return
+		}
+		out, err = h.ai.Select(r.Context(), input.Model)
+	} else {
+		out, err = h.ai.Models(r.Context())
+	}
+	if errors.Is(err, aiclient.ErrInvalidModel) {
+		writeError(w, 409, "INVALID_MODEL", "Модель недоступна или задана конфигурацией сервера.", nil)
+		return
+	}
+	if err != nil {
+		writeError(w, 503, "AI_UNAVAILABLE", "Нет связи с ИИ-ядром.", nil)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"success": true, "data": out, "error": nil})
 }

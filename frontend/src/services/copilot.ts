@@ -21,6 +21,9 @@ export type Source = {
   hours?: number
 }
 export type Reply = {
+  model?: string
+  latency_ms?: number
+
   topic: 'priority'|'risk'|'finance'|'overview'|'sources'|'blocked'
   search: 'none'|'lexical'|'hybrid'|'overview'
   provider: keyof typeof providers

@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { useWorkspaceStore } from '../stores/workspace'
 import { auditDraft, estimate, type Audit } from '../services/audit'
 import { rub } from '../services/economics'
+import ModelTiming from './ModelTiming.vue'
 import AppIcon from './AppIcon.vue'
 
 const props = defineProps<{ report: Audit }>()
@@ -42,6 +43,7 @@ function download() {
   <article class="surface audit">
     <header class="section-heading">
       <h2>Аудит затрат</h2>
+        <ModelTiming :result="report" />
       <RouterLink class="text-button" to="/management">К аналитике <AppIcon name="arrow" /></RouterLink>
       <small>Проверено фрагментов {{ report.total - report.blocked }} из {{ report.total }}</small>
     </header>

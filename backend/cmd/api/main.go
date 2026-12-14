@@ -141,7 +141,7 @@ func main() {
 	matchingHandler := handler.NewMatchingHandler(matchingService)
 	pilotHandler := handler.NewPilotHandler(pilotService)
 	trustHandler := handler.NewTrustHandler(trustService)
-	adminHandler := handler.NewAdminHandler(adminService)
+	adminHandler := handler.NewAdminHandler(adminService, client)
 	usersHandler := handler.NewUsersHandler(userRepo)
 	reviewHandler := handler.NewReviewHandler(reviewService)
 	notificationHandler := handler.NewNotificationHandler(notificationService)
@@ -212,6 +212,9 @@ func main() {
 	mux.Handle("GET /api/v1/management", authMiddleware(handler.Management(databasePool)))
 	library := &knowledge.Handler{DB: databasePool, Companies: companyRepo, AI: client}
 	mux.Handle("POST /api/v1/copilot", authMiddleware(aiLimiter(http.HandlerFunc(library.Copilot))))
+	for _, method := range []string{"GET", "POST", "DELETE"} {
+		mux.Handle(method+" /api/v1/copilot/memory", authMiddleware(http.HandlerFunc(library.Memory)))
+	}
 	mux.Handle("GET /api/v1/knowledge", authMiddleware(http.HandlerFunc(library.List)))
 	mux.Handle("POST /api/v1/knowledge", authMiddleware(aiLimiter(http.HandlerFunc(library.Add))))
 	mux.Handle("POST /api/v1/knowledge/query", authMiddleware(aiLimiter(http.HandlerFunc(library.Query))))
@@ -251,6 +254,8 @@ func main() {
 	mux.Handle("GET /api/v1/reviews/mine", authMiddleware(http.HandlerFunc(reviewHandler.ListMine)))
 
 	// Администрирование
+	mux.Handle("GET /api/v1/admin/models", authMiddleware(http.HandlerFunc(adminHandler.Models)))
+	mux.Handle("POST /api/v1/admin/models", authMiddleware(http.HandlerFunc(adminHandler.Models)))
 	mux.Handle("GET /api/v1/admin/stats", authMiddleware(http.HandlerFunc(adminHandler.Stats)))
 	mux.Handle("GET /api/v1/admin/ai-usage", authMiddleware(http.HandlerFunc(adminHandler.AIUsage)))
 	mux.Handle("GET /api/v1/notifications", authMiddleware(http.HandlerFunc(notificationHandler.List)))

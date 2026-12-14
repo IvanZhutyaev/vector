@@ -229,7 +229,9 @@ func (s *MatchingService) ExplainMatch(ctx context.Context, userID, matchID stri
 			entry.InputTokens = resp.Usage.PromptTokens
 			entry.OutputTokens = resp.Usage.CompletionTokens
 			entry.TotalTokens = resp.Usage.TotalTokens
-			entry.EstimatedCost = s.pricing.Estimate(resp.Usage.PromptTokens, resp.Usage.CompletionTokens)
+			if provider == "gigachat" {
+				entry.EstimatedCost = s.pricing.Estimate(resp.Usage.PromptTokens, resp.Usage.CompletionTokens)
+			}
 			entry.CostCurrency = "RUB"
 			latency := int(resp.Usage.LatencyMs + 0.5)
 			entry.LatencyMs = &latency

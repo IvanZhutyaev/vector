@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
+import ModelTiming from '../components/ModelTiming.vue'
 import AppIcon from '../components/AppIcon.vue'
 import BusinessAudit from '../components/BusinessAudit.vue'
 import { auditExample, type Audit } from '../services/audit'
@@ -185,6 +186,7 @@ async function cite(index: number) {
         <article v-else-if="response" class="surface result">
           <div class="badges">
             <span>{{ method[response.search] }}</span><span>{{ engine[response.provider] }}</span>
+        <ModelTiming :result="response" />
             <small>Фрагментов {{ response.sources.length }} из {{ response.total }}</small>
           </div>
           <h3>{{ question || (excerpts ? 'Выдержки из документа' : 'Результаты анализа') }}</h3>

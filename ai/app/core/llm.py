@@ -9,6 +9,7 @@ import requests
 import httpx
 from openai import OpenAI
 from app.core.config import settings
+from app.core import runtime
 from app.core.mock import get_mock_response
 from app.core.security import mask_pii, unmask_pii
 
@@ -87,99 +88,95 @@ def log_usage(kind: str, source: str, latency_ms: float,
     print(f"[USAGE] {json.dumps(entry, ensure_ascii=False)}", flush=True)
 
 
+def client_for(provider: runtime.Provider) -> OpenAI:
+    if provider.source == "local":
+        return OpenAI(api_key=settings.RAG_LLM_KEY or "local", base_url=settings.RAG_LLM_URL,
+                      http_client=httpx.Client(trust_env=False), max_retries=0)
+    return OpenAI(api_key=get_access_token(), base_url=API_BASE,
+                  http_client=httpx.Client(verify=provider_verify()), max_retries=0)
+
+
+def options(provider, kind):
+    if provider.source != "local":
+        return {}
+    if kind == "brief":
+        sentence = {"type": "string", "minLength": 12, "maxLength": 300}
+        schema = {"type": "object", "properties": {"action": sentence, "risk": sentence},
+                  "required": ["action", "risk"], "additionalProperties": False}
+        return {"response_format": {"type": "json_schema", "json_schema": {
+            "name": "brief", "strict": True, "schema": schema}}}
+    if kind == "dialogue":
+        schema = {"type": "object", "properties": {
+            "question": {"type": "string"}, "ready": {"type": "boolean"},
+            "missing": {"type": "array", "items": {"type": "string"}, "maxItems": 4}},
+            "required": ["question", "ready", "missing"], "additionalProperties": False}
+        return {"response_format": {"type": "json_schema", "json_schema": {
+            "name": "dialogue", "strict": True, "schema": schema}}}
+    if kind in {"report", "estimate", "result", "match"}:
+        return {"response_format": {"type": "json_object"}}
+    return {}
+
+
+def _record(kind, started, provider=None, usage=None):
+    source, model = (provider.source, provider.model) if provider else ("mock", None)
+    latency = (time.monotonic() - started) * 1000
+    tokens = (getattr(usage, "prompt_tokens", None), getattr(usage, "completion_tokens", None))
+    log_usage(kind, source, latency, *tokens, model)
+    return _usage_entry(kind, source, latency, *tokens, model)
+
+
 def ask_llm(prompt: str, kind: str = "generic") -> tuple[str, str, dict | None]:
-    """
-    Возвращает (текст_ответа, источник, usage). Источник: 'gigachat' или 'mock'.
-
-    Безопасность:
-    - Перед отправкой в GigaChat маскирует PII (email, телефоны, карты, IP).
-    - После ответа восстанавливает оригинальные значения.
-    - Ошибки логируются без попадания промпта в лог.
-    """
     started = time.monotonic()
-
-    if settings.USE_MOCK == 1 or not settings.GIGACHAT_AUTH_KEY:
-        text = get_mock_response(prompt, kind)
-        latency = (time.monotonic() - started) * 1000
-        log_usage(kind, "mock", latency)
-        return text, "mock", _usage_entry(kind, "mock", latency)
-
-    # 1. Маскируем PII перед отправкой в облако
-    masked_prompt, pii_mapping = mask_pii(prompt)
-
     try:
-        token = get_access_token()
+        provider = runtime.resolve(kind)
+        if provider:
+            masked, mapping = mask_pii(prompt)
+            # Leave room for both calls inside the 90 s Go client timeout.
+            timeout = {"brief": 32, "estimate": 42}.get(kind, 60) if provider.source == "local" else 60
+            with client_for(provider) as client:
+                response = client.chat.completions.create(
+                    model=provider.model, messages=[{"role": "user", "content": masked}],
+                    temperature=0 if provider.source == "local" else 0.2, timeout=timeout,
+                    max_tokens=160 if kind == "brief" else 4000, **options(provider, kind))
+            content = response.choices[0].message.content
+            if not content or not content.strip():
+                raise ValueError("Empty provider response")
+            return (unmask_pii(content, mapping), provider.source,
+                    _record(kind, started, provider, response.usage))
+    except Exception as exc:
+        print(f"[LLM] {type(exc).__name__}", flush=True)
+    if settings.APP_ENV == "production":
+        raise HTTPException(503, "Provider unavailable")
+    return get_mock_response(prompt, kind), "mock", _record(kind, started)
 
-        with OpenAI(
-            api_key=token,
-            base_url=API_BASE,
-            http_client=httpx.Client(verify=provider_verify()),
-            max_retries=0,
-        ) as client:
-            response = client.chat.completions.create(
-                model="GigaChat",
-                messages=[{"role": "user", "content": masked_prompt}],
-                temperature=0.2,
-                timeout=60,
-                max_tokens=4000,
-            )
-
-        usage = getattr(response, "usage", None)
-        latency = (time.monotonic() - started) * 1000
-        prompt_tokens = getattr(usage, "prompt_tokens", None)
-        completion_tokens = getattr(usage, "completion_tokens", None)
-
-        raw_content = response.choices[0].message.content
-
-        # 2. Восстанавливаем PII в ответе
-        restored_content = unmask_pii(raw_content, pii_mapping)
-
-        log_usage(kind, "gigachat", latency, prompt_tokens, completion_tokens, "GigaChat")
-        return restored_content, "gigachat", _usage_entry(
-            kind, "gigachat", latency, prompt_tokens, completion_tokens, "GigaChat"
-        )
-
-    except Exception as e:
-        print(f"[GigaChat Error] {type(e).__name__}", flush=True)
-
-        if settings.APP_ENV == "production":
-            raise HTTPException(503, "Provider unavailable") from None
-        # Fallback на mock — но восстанавливать PII не нужно:
-        # get_mock_response не знает о плейсхолдерах, а промпт уже был замаскирован.
-        # Поэтому передаём ОРИГИНАЛЬНЫЙ prompt в mock, чтобы он работал корректно.
-        text = get_mock_response(prompt, kind)
-        latency = (time.monotonic() - started) * 1000
-        log_usage(kind, "mock", latency)
-        return text, "mock", _usage_entry(kind, "mock", latency)
 
 def stream_dialogue(prompt: str):
-    """Yield provider text, then one usage record. Never expose raw chunks to the browser."""
+    """Only validated previews from the API layer are sent to the browser."""
     started = time.monotonic()
-    prompt_tokens = completion_tokens = None
-    if not settings.USE_MOCK and settings.GIGACHAT_AUTH_KEY:
-        try:
+    try:
+        provider = runtime.resolve("dialogue")
+        if provider:
             masked, _ = mask_pii(prompt)
-            with OpenAI(api_key=get_access_token(), base_url=API_BASE,
-                        http_client=httpx.Client(verify=provider_verify()), max_retries=0) as client:
+            usage = None
+            received = False
+            with client_for(provider) as client:
                 with client.chat.completions.create(
-                    model="GigaChat", messages=[{"role": "user", "content": masked}],
+                    model=provider.model, messages=[{"role": "user", "content": masked}],
                     temperature=0.2, timeout=60, max_tokens=600, stream=True,
+                    **options(provider, "dialogue"),
                 ) as stream:
                     for part in stream:
                         if part.usage:
-                            prompt_tokens = part.usage.prompt_tokens
-                            completion_tokens = part.usage.completion_tokens
+                            usage = part.usage
                         if part.choices and part.choices[0].delta.content:
+                            received = True
                             yield part.choices[0].delta.content
-            latency = (time.monotonic() - started) * 1000
-            log_usage("dialogue", "gigachat", latency, prompt_tokens, completion_tokens, "GigaChat")
-            yield _usage_entry("dialogue", "gigachat", latency, prompt_tokens, completion_tokens, "GigaChat")
-            return
-        except Exception as exc:
-            print(f"[GigaChat stream] {type(exc).__name__}", flush=True)
+            if received:
+                yield _record("dialogue", started, provider, usage)
+                return
+    except Exception as exc:
+        print(f"[LLM stream] {type(exc).__name__}", flush=True)
     if settings.APP_ENV == "production":
         yield {"source": "unavailable"}
         return
-    latency = (time.monotonic() - started) * 1000
-    log_usage("dialogue", "mock", latency)
-    yield _usage_entry("dialogue", "mock", latency)
+    yield _record("dialogue", started)

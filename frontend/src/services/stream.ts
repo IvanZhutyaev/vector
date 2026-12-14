@@ -3,7 +3,7 @@ export type ChatReply = {
   diagnostic_id: string
   sender_type: string
   content: string
-  metadata?: { missing?: string[]; ready?: boolean; demo?: boolean; source?: string }
+  metadata?: { missing?: string[]; ready?: boolean; demo?: boolean; source?: string; model?: string; latency_ms?: number }
   created_at: string
 }
 
