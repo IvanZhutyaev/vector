@@ -9,6 +9,104 @@ info:
 servers:
   - url: http://localhost:8080
 paths:
+  /api/v1/knowledge:
+    get:
+      operationId: listKnowledge
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Документы текущей компании
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data: { type: array, items: { $ref: "#/components/schemas/KnowledgeDocument" } }
+    post:
+      operationId: indexKnowledge
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, parts]
+              properties:
+                title: { type: string, maxLength: 160 }
+                parts:
+                  type: array
+                  minItems: 1
+                  maxItems: 500
+                  items:
+                    type: object
+                    required: [location, text]
+                    properties:
+                      location: { type: string, maxLength: 70 }
+                      text: { type: string, maxLength: 100000 }
+      responses:
+        "201":
+          description: Индекс сохранён
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data: { $ref: "#/components/schemas/KnowledgeDocument" }
+        "409": { description: Дубликат или превышена квота }
+  /api/v1/knowledge/{id}:
+    delete:
+      operationId: deleteKnowledge
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Документ и фрагменты удалены }
+        "404": { description: Документ не найден }
+  /api/v1/knowledge/query:
+    post:
+      operationId: queryKnowledge
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Для поиска нужен question. Для анализа нужны analysis=true и document_id.
+              properties:
+                question: { type: string, maxLength: 600 }
+                document_id: { type: string, format: uuid }
+                analysis: { type: boolean, default: false }
+      responses:
+        "200":
+          description: Ответ с нумерацией источников от единицы
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: object
+                    properties:
+                      provider: { type: string, enum: [local, gigachat, none, extract, fallback] }
+                      search: { type: string, enum: [hybrid, lexical, overview] }
+                      total: { type: integer }
+                      claims: { type: array, items: { $ref: "#/components/schemas/KnowledgeClaim" } }
+                      steps: { type: array, items: { $ref: "#/components/schemas/KnowledgeClaim" } }
+                      sources:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            document_id: { type: string, format: uuid }
+                            seq: { type: integer }
+                            title: { type: string }
+                            location: { type: string }
+                            text: { type: string }
   /api/v1/demo/scenarios:
     get:
       operationId: listDemoScenarios
@@ -1622,7 +1720,25 @@ paths:
         "403":
           description: Требуется роль admin
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      format: JWT
   schemas:
+    KnowledgeDocument:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        count: { type: integer }
+        encoder: { type: string }
+        created_at: { type: string, format: date-time }
+    KnowledgeClaim:
+      type: object
+      properties:
+        text: { type: string }
+        source: { type: integer, minimum: 1 }
     DemoScenario:
       type: object
       required: [id, label, operation, problem, title, solution, risk, safeguard, metric, skills, steps, volume, minutes, reduction]
@@ -2996,8 +3112,3 @@ components:
         evidence:
           type: array
           items: { type: string }
-securitySchemes:
-  bearerAuth:
-    type: http
-    scheme: bearer
-    format: JWT

@@ -1,0 +1,62 @@
+"""Integration check for an isolated test database. Set VECTOR_API_URL explicitly."""
+import json
+import os
+import secrets
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+API = os.environ["VECTOR_API_URL"].rstrip("/")
+
+
+def call(path, token=None, data=None, method=None, status=200):
+    req = Request(API + path, method=method, data=json.dumps(data).encode() if data is not None else None,
+                  headers={"Content-Type": "application/json", "Authorization": "Bearer " + (token or "")})
+    try:
+        with urlopen(req, timeout=110) as response:
+            assert response.status == status
+            return json.load(response)["data"]
+    except HTTPError as exc:
+        if exc.code != status:
+            raise AssertionError((path, exc.code, exc.read()[:300])) from exc
+
+
+def account():
+    user = call("/auth/register", data=dict(email=secrets.token_hex(10)+"@test.dev", password=secrets.token_hex(16),
+                first_name="Антон", last_name="Тестов", role="customer"), status=201)
+    token = user["tokens"]["access_token"]
+    call("/companies", token, dict(name="Магазин", industry="retail", description="Тест", employee_count=12), status=201)
+    return token
+
+
+if __name__ == "__main__":
+    owner, stranger = account(), account()
+    call("/knowledge", status=401)
+    content = {"title": "Возвраты", "parts": [
+        {"location": "Страница 1", "text": "Менеджер регистрирует заявку на возврат в CRM. Почта test@example.org."},
+        {"location": "Страница 2", "text": "Склад проверяет состояние товара в течение 48 часов. Если есть повреждения, эксперт оформляет акт."},
+        {"location": "Страница 3", "text": "Бухгалтерия перечисляет деньги в течение 5 рабочих дней после проверки."},
+    ]}
+    doc = call("/knowledge", owner, content, status=201)
+    print("Index", doc["encoder"], doc["count"])
+    call("/knowledge", owner, content, status=409)
+    assert len(call("/knowledge", owner)) == 1
+    assert not call("/knowledge", stranger)
+    query = {"question": "Сколько часов склад проверяет состояние товара?"}
+    assert not call("/knowledge/query", stranger, query)["sources"]
+    call("/knowledge/query", stranger, {**query, "document_id": doc["id"]}, status=404)
+    call("/knowledge/"+doc["id"], stranger, method="DELETE", status=404)
+    response = call("/knowledge/query", owner, query)
+    print("Question", response["search"], response["provider"], response["claims"])
+    assert response["sources"][0]["location"] == "Страница 2"
+    assert "test@example.org" not in str(response)
+    assert any("48" in item["text"] and "48" in response["sources"][item["source"]-1]["text"]
+               for item in response["claims"])
+    irrelevant = call("/knowledge/query", owner, {"question": "Какой курс японской иены?"})
+    assert not irrelevant["claims"], irrelevant
+    report = call("/knowledge/query", owner, {"document_id": doc["id"], "analysis": True})
+    print("Analysis", report["provider"], report["steps"])
+    assert len(report["steps"]) >= 2
+    assert all(1 <= row["source"] <= len(report["sources"]) for row in report["steps"])
+    assert call("/knowledge/"+doc["id"], owner, method="DELETE")
+    assert not call("/knowledge/query", owner, query)["sources"]
+    print("Knowledge journey OK")

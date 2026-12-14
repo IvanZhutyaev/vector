@@ -14,6 +14,7 @@ import (
 	"github.com/IvanZhutyaev/vector/backend/internal/config"
 	"github.com/IvanZhutyaev/vector/backend/internal/db"
 	"github.com/IvanZhutyaev/vector/backend/internal/handler"
+	"github.com/IvanZhutyaev/vector/backend/internal/knowledge"
 	"github.com/IvanZhutyaev/vector/backend/internal/middleware"
 	"github.com/IvanZhutyaev/vector/backend/internal/migrate"
 	"github.com/IvanZhutyaev/vector/backend/internal/repository"
@@ -192,6 +193,12 @@ func main() {
 	mux.Handle("GET /api/v1/customers/{userId}/reliability", authMiddleware(http.HandlerFunc(trustHandler.CustomerReliability)))
 
 	// AI-диагностика
+	library := &knowledge.Handler{DB: databasePool, Companies: companyRepo, AI: client}
+	mux.Handle("GET /api/v1/knowledge", authMiddleware(http.HandlerFunc(library.List)))
+	mux.Handle("POST /api/v1/knowledge", authMiddleware(aiLimiter(http.HandlerFunc(library.Add))))
+	mux.Handle("POST /api/v1/knowledge/query", authMiddleware(aiLimiter(http.HandlerFunc(library.Query))))
+	mux.Handle("DELETE /api/v1/knowledge/{id}", authMiddleware(http.HandlerFunc(library.Delete)))
+
 	mux.Handle("POST /api/v1/diagnostics", authMiddleware(aiLimiter(http.HandlerFunc(diagnosticHandler.Start))))
 	mux.Handle("GET /api/v1/diagnostics", authMiddleware(http.HandlerFunc(diagnosticHandler.List)))
 	mux.Handle("GET /api/v1/diagnostics/{id}", authMiddleware(http.HandlerFunc(diagnosticHandler.Get)))

@@ -5,6 +5,10 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     AI_PORT: int = 8000
     AI_HOST: str = "0.0.0.0"
+    RAG_ENCODER_DIR: str = ""
+    RAG_LLM_URL: str = ""
+    RAG_LLM_MODEL: str = "qwen2.5"
+    RAG_LLM_KEY: str = ""
     
     GIGACHAT_AUTH_KEY: str = ""
     GIGACHAT_CA_BUNDLE: str = ""
