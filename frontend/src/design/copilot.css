@@ -1,0 +1,153 @@
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) clamp(248px,23vw,300px);
+  align-items: start;
+  gap: var(--gap);
+}
+.toolbar, .scope-list button, .suggestions b, .bottom, .waiting div, .continuing, .privacy {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.filters {
+  position: sticky;
+  top: 20px;
+  grid-column: 2;
+  grid-row: 1;
+  display: grid;
+  gap: 18px;
+  padding: clamp(16px,1.6vw,24px);
+  min-width: 0;
+  grid-template-columns: minmax(0,1fr);
+}
+.filters h2 { font-size: 1.15rem }
+.filters label, .period { min-width: 0; font-size: .83rem }
+.filters select { width: 100%; min-width: 0; min-height: 44px; text-overflow: ellipsis; font-size: .84rem }
+.scope-list { display: grid; gap: 4px }
+.scope-list button, .period button {
+  padding: 12px;
+  border-radius: 12px;
+  font-size: .89rem;
+  font-weight: 650;
+  color: var(--muted);
+}
+.scope-list button:hover, .scope-list button[aria-pressed=true] { color: var(--primary); background: var(--tint) }
+.selected { margin-left: auto }
+.period div { display: flex; padding: 4px; background: var(--canvas); border-radius: 12px; margin-top: 9px }
+.period button { flex: 1; padding: 9px 0; font-size: .8rem; border-radius: 9px }
+.period button[aria-pressed=true] { background: white; color: var(--primary); box-shadow: var(--shadow) }
+.summary { display: grid; gap: 12px; padding-top: 18px; border-top: 1px solid var(--line); font-size: .82rem; overflow-wrap: anywhere }
+.summary a { display: flex; justify-content: space-between; gap: 8px; color: var(--muted) }
+.summary b { color: var(--ink) }
+.summary a:hover { color: var(--primary) }
+.summary small { font-size: .77rem; font-weight: 700 }
+.conversation-area { grid-area: 1 / 1; display: grid; gap: var(--gap); grid-template-columns: minmax(0,1fr) }
+.intro {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 100% 0%, #dae5ff, transparent 56%), linear-gradient(160deg, white 32%, #f8faff);
+  padding: clamp(22px,2.7vw,44px);
+}
+.intro::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: radial-gradient(#527aea66 1.2px,transparent 1.4px) 0 0/14px 14px;
+  mask-image: radial-gradient(ellipse at 100% 0%, black, transparent 38%);
+}
+.emblem {
+  width: 56px;
+  height: 56px;
+  display: grid;
+  place-items: center;
+  color: white;
+  border-radius: 18px;
+  background: linear-gradient(145deg,#6184ff 4%,var(--primary) 75%);
+  box-shadow: 0 8px 18px #204fe626;
+}
+.intro h2 { margin: 22px 0 10px; font-size: clamp(1.45rem,2vw,2rem); letter-spacing: -.04em }
+.intro p { font-size: .96rem; color: var(--muted); line-height: 1.6; max-width: 56ch }
+.suggestions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; margin-top: 26px }
+.suggestions button {
+  padding: 16px;
+  border: 1px solid var(--line);
+  background: white;
+  border-radius: 16px;
+  text-align: left;
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  line-height: 1.45;
+  font-size: .9rem;
+  transition: box-shadow .2s, border-color .2s;
+}
+.suggestions b { color: var(--primary); font-size: .81rem; gap: 7px }
+.suggestions button:hover { border-color: #86a4ff; box-shadow: var(--shadow) }
+.feed { display: grid; gap: 28px; grid-template-columns: minmax(0,1fr) }
+.feed:empty { display: none }
+.feed > * { scroll-margin-block: 16px 200px }
+.waiting { display: grid; gap: 16px; overflow-wrap: anywhere }
+.waiting div { font-size: .88rem; color: var(--primary) }
+.waiting i { width: 16px; height: 16px; border-radius: 50%; border: 2px solid #d6e0ff; border-top-color: currentColor; animation: spin 1s linear infinite }
+@keyframes spin { to { transform: rotate(360deg) } }
+@media (prefers-reduced-motion: reduce) { .waiting i { animation: none } }
+.composer { position: sticky; bottom: 0; padding-bottom: 12px; background: linear-gradient(transparent,var(--canvas) 45%); z-index: 1 }
+.composer form {
+  border-radius: 22px;
+  border: 1px solid #c8d4e7;
+  padding: 16px;
+  background: white;
+  box-shadow: 0 6px 24px #142b8510;
+}
+.composer form:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px #244be817 }
+.composer textarea {
+  display: block;
+  width: 100%;
+  resize: vertical;
+  min-height: 55px;
+  max-height: 26vh;
+  font-size: 1rem;
+  padding: 2px;
+  border: 0;
+  outline: none;
+  box-shadow: none;
+  background: transparent;
+}
+.continuing, .composer p { background: var(--tint); padding: 5px 12px; border-radius: 14px; font-size: .83rem; margin-bottom: 6px }
+.continuing button { margin-left: auto }
+.composer p { background: #ffeef0; color: #962e37; padding: 12px }
+.bottom { font-size: .82rem; color: var(--muted); margin-top: 6px }
+.bottom span, .continuing span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.bottom small { margin-left: auto; white-space: nowrap; font-size: .75rem }
+.bottom button { min-height: 42px; padding: 0 14px; flex-shrink: 0 }
+.privacy { color: var(--muted); font-size: .73rem; line-height: 1.5; align-items: flex-start; margin: 12px 4px 0 }
+.privacy svg { flex: none; margin-top: 2px }
+@media (max-width: 1080px) {
+  .layout { grid-template-columns: minmax(0,1fr) }
+  .filters, .conversation-area { grid-area: auto; position: static }
+  .filters { gap: 12px }
+  .scope-list { grid-template-columns: repeat(4,1fr) }
+  .scope-list button { justify-content: center; padding: 10px 4px }
+  .summary, .selected, .filters h2 { display: none }
+  .period { display: flex; gap: 10px; align-items: center; justify-content: space-between }
+  .period div { flex: 1; margin: 0; max-width: 300px }
+}
+@media (max-width: 690px) {
+  .scope-list { grid-template-columns: repeat(2,1fr) }
+  .scope-list button { justify-content: flex-start; padding: 10px 8px; gap: 6px; font-size: .8rem }
+  .period { display: block }
+  .period div { max-width: none }
+  .period b { display: none }
+  .suggestions { grid-template-columns: 1fr; gap: 8px; margin-top: 18px }
+  .suggestions button { padding: 12px; gap: 4px; font-size: .86rem }
+  .composer { position: static }
+  .composer form { padding: 12px }
+  .bottom small { display: none }
+  .bottom button { margin-left: auto }
+  .intro { padding: 18px }
+  .intro h2 { margin-top: 14px }
+  .privacy { font-size: .69rem }
+}
+@media (max-height: 520px) { .composer { position: static } }

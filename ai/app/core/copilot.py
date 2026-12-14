@@ -120,7 +120,7 @@ def _priorities(dashboard, question):
         else:
             text += "Для оценки нужны объём за месяц и время на операцию."
         if data.get("action"):
-            text += " Гипотеза для проверки — " + data["action"][:240]
+            text += " Предложение для проверки. " + data["action"][:240]
         src = Evidence(kind=row["origin"], id=row["id"], title=row["title"] or label,
                        detail=row["measured_at"][:10] + " · " + (data.get("location") or label),
                        text=text, hours=saved)
@@ -128,7 +128,12 @@ def _priorities(dashboard, question):
         rankings.append((match, saved or 0, hours, src))
     by_load = "нагруз" in question.lower()
     rankings.sort(key=lambda r: (r[0], r[2], r[1]) if by_load else r[:3], reverse=True)
-    return [r[3] for r in rankings if r[0] or not rankings[0][0]][:3]
+    selected = [r[3] for r in rankings if r[0] or not rankings[0][0]][:3]
+    if re.search("почему|обосну|как (?:вы )?(?:посчита|рассчита)", question, re.I):
+        for item in selected:
+            if item.hours:
+                item.text += " Резерв в часах — объём за месяц × разница между текущим и целевым временем в минутах ÷ 60."
+    return selected
 
 
 def _clean(source):
@@ -150,7 +155,14 @@ def _select(data, query):
     if data.dashboard and data.scope in ("management", "all"):
         if "priority" in topics:
             fixed.extend(_priorities(data.dashboard, query))
-        fixed.extend(_summary(data.dashboard, data.months, topics))
+        summary = _summary(data.dashboard, data.months, topics)
+        # Keep the actual budget and deadline totals visible on multi-topic requests.
+        if "finance" in topics:
+            summary.sort(key=lambda item: item.title != "Финансы проектов")
+        if fixed and summary:
+            fixed = fixed[:1] + summary + fixed[1:]
+        else:
+            fixed.extend(summary)
     terms = knowledge._terms(query) - {"како", "каки", "есть", "нужн", "этог", "того", "буде", "боль", "перв"}
     documents, reports = [], []
     for item in data.evidence:
@@ -163,7 +175,7 @@ def _select(data, query):
     if data.scope == "all" and _DIAG.search(query):
         other = reports[:2] + documents[:3]
     else:
-        other = documents[:4] + reports[:2]
+        other = documents[:1] + reports[:1] + documents[1:4] + reports[1:2]
     # Bound provider context. Keep at least two slots for cross-source questions.
     fixed = [s for src in fixed if (s := _clean(src))][:4 if other else 7]
     other = [s for src in other if (s := _clean(src))][:7-len(fixed)]
@@ -224,8 +236,10 @@ def consult(data: Request) -> dict:
         for i, item in enumerate(other, len(fixed)+1):
             lines = re.split(r"\n+|(?<=[.!?])\s+", item.text)
             best = max(lines, key=lambda s: len(terms & knowledge._terms(s)))
-            if terms & knowledge._terms(best) or data.scope == "diagnostics":
+            matched = terms & knowledge._terms(best)
+            if (matched and len(best.split()) > 1) or (data.scope == "diagnostics" and _DIAG.search(query)):
                 additional.append({"text": best[:350], "source": i})
+        additional.sort(key=lambda line: len(terms & knowledge._terms(line["text"])), reverse=True)
         additional = additional[:2]
     claims.extend(additional)
     if not claims:

@@ -426,7 +426,7 @@ async function request(path: string, options: RequestInit, token?: string, timeo
     return await fetch(`${apiBase()}/api/v1${path}`, {
       ...options,
       headers,
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs),
     })
   } catch (error) {
     if (error instanceof DOMException && error.name === 'TimeoutError') {
@@ -471,11 +471,12 @@ async function authenticatedRequest(path: string, options: RequestInit, timeoutM
   if (response.status === 401 && tokens && path !== '/auth/refresh') {
     try {
       tokens = await refreshTokens(tokens)
-      response = await request(path, options, tokens.access_token, timeoutMs)
     } catch (refreshError) {
       clearAuthTokens()
       throw refreshError
     }
+    // A cancelled or timed-out retry does not invalidate the refreshed session.
+    response = await request(path, options, tokens.access_token, timeoutMs)
   }
   return response
 }

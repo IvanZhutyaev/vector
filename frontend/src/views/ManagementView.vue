@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import AppIcon from '../components/AppIcon.vue'
 import ManagementHistory from '../components/ManagementHistory.vue'
 import ManagementPortfolio from '../components/ManagementPortfolio.vue'
@@ -13,7 +14,8 @@ const live = ref<CompanyReport>()
 const demo = ref(false)
 const example = managementDemo()
 const data = computed(() => demo.value ? example : live.value)
-const period = ref(6)
+const requestedMonths = Number(useRoute().query.months)
+const period = ref([3,6,12].includes(requestedMonths) ? requestedMonths : 6)
 const history = computed(() => data.value?.history.slice(-period.value) ?? [])
 const summary = computed(() => totals(history.value))
 const portfolio = computed(() => data.value?.portfolio)
@@ -115,6 +117,7 @@ function overdue(deadline: string) {
         <div v-if="data" class="company"><span v-if="demo" class="badge">Демо</span>{{ data.company }} <span>·</span> {{ displayDate(data.as_of) }}</div>
       </div>
       <div class="tools">
+        <RouterLink v-if="!demo && data" class="button primary" :to="{path:'/copilot',query:{months:period}}"><AppIcon name="copilot" /> Спросить копилота</RouterLink>
         <button class="button quiet" :disabled="loading" @click="toggleDemo">
           <AppIcon :name="demo ? 'building' : 'spark'" />{{ demo ? 'Мои данные' : 'Пример отчёта' }}
         </button>

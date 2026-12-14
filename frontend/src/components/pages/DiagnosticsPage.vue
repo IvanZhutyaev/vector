@@ -74,6 +74,7 @@ onMounted(async () => {
 <section v-if="platform.diagnosticDetail.diagnostic.result_data" class="diagnostic-brief">
   <h3>{{ platform.diagnosticDetail.diagnostic.result_data.proposed_solution }}</h3>
   <ol><li v-for="action in platform.diagnosticDetail.diagnostic.result_data.next_actions" :key="action">{{ action }}</li></ol>
+  <RouterLink v-if="platform.diagnosticDetail.diagnostic.status === 'COMPLETED'" class="button quiet" :to="{path:'/copilot',query:{report:platform.diagnosticDetail.diagnostic.id}}"><AppIcon name="copilot" /> Спросить копилота</RouterLink>
   <button type="button" class="button primary" @click="platform.resumeDiagnostic(platform.diagnosticDetail.diagnostic)">Открыть черновик</button>
 </section>
 <div v-for="message in platform.diagnosticDetail.messages" :key="message.id" class="content-block">

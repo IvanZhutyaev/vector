@@ -157,6 +157,7 @@ async function cite(index: number) {
           <div class="actions">
             <button class="button quiet" :disabled="!!busy || !current" @click="ask(true)"><AppIcon name="network" /> Анализ и схема</button>
             <button class="button dark" :disabled="!!busy || !current" @click="audit"><AppIcon name="sales" /> Аудит затрат</button>
+            <RouterLink v-if="current" class="text-button" :to="{path:'/copilot',query:{document:current.id}}"><AppIcon name="copilot" /> Копилот</RouterLink>
             <small v-if="!current">Для анализа выберите один документ</small>
           </div>
         </section>
