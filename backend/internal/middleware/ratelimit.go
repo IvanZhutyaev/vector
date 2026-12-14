@@ -10,7 +10,7 @@ import (
 )
 
 // RateLimit ограничивает число запросов на ключ (user_id из JWT или IP)
-// в скользящем окне. При превышении возвращает 429 с Retry-After.
+// в фиксированном окне. При превышении возвращает 429 с Retry-After.
 func RateLimit(maxRequests int, window time.Duration) func(http.Handler) http.Handler {
 	if maxRequests <= 0 {
 		maxRequests = 1
@@ -21,6 +21,7 @@ func RateLimit(maxRequests int, window time.Duration) func(http.Handler) http.Ha
 	}
 	var mu sync.Mutex
 	buckets := make(map[string]*bucket)
+	nextCleanup := time.Now().Add(window)
 
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -28,11 +29,22 @@ func RateLimit(maxRequests int, window time.Duration) func(http.Handler) http.Ha
 			now := time.Now()
 
 			mu.Lock()
-			b, ok := buckets[key]
-			if !ok || now.Sub(b.start) >= window {
-				if len(buckets) > 10000 {
-					buckets = make(map[string]*bucket)
+			if !now.Before(nextCleanup) {
+				for k, b := range buckets {
+					if now.Sub(b.start) >= window {
+						delete(buckets, k)
+					}
 				}
+				nextCleanup = now.Add(window)
+			}
+			b, ok := buckets[key]
+			if !ok && len(buckets) >= 10000 {
+				mu.Unlock()
+				w.Header().Set("Retry-After", formatSeconds(window.Seconds()))
+				http.Error(w, "rate limit capacity", http.StatusTooManyRequests)
+				return
+			}
+			if !ok || now.Sub(b.start) >= window {
 				b = &bucket{start: now}
 				buckets[key] = b
 			}
@@ -60,8 +72,8 @@ func rateLimitKey(r *http.Request) string {
 	// За прокси (vite/nginx) RemoteAddr — адрес прокси, все юзеры попадают
 	// в один IP-бакет и делят лимит. Берём реальный IP из X-Forwarded-For.
 	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-		if ip := strings.TrimSpace(strings.Split(xff, ",")[0]); ip != "" {
-			return "ip:" + ip
+		if ip := net.ParseIP(strings.TrimSpace(xff)); ip != nil {
+			return "ip:" + ip.String()
 		}
 	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)

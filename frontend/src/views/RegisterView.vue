@@ -36,7 +36,8 @@ function validateCredentials() {
   required('name', 'имя и фамилию')
   required('email', 'электронную почту')
   if (profile.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(profile.email.trim())) errors.email = 'Введите адрес в формате name@example.com.'
-  if (password.value.length < 8) errors.password = 'Пароль должен содержать не менее 8 символов.'
+  if ([...password.value].length < 8 || !password.value.trim()) errors.password = 'Пароль должен содержать не менее 8 символов.'
+  else if (new TextEncoder().encode(password.value).length > 72) errors.password = 'Пароль слишком длинный. Максимум 72 байта.'
   if (!confirmation.value) errors.confirmation = 'Повторите пароль.'
   else if (password.value !== confirmation.value) errors.confirmation = 'Пароли не совпадают.'
   return !Object.keys(errors).length

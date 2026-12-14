@@ -11,6 +11,7 @@ import (
 )
 
 type Config struct {
+	Production                bool
 	Port                      string
 	AIBaseURL                 string
 	DatabaseURL               string
@@ -50,8 +51,11 @@ type ScoringConfig struct {
 }
 
 func Load() Config {
-	loadEnvFiles()
+	if os.Getenv("APP_ENV") != "production" {
+		loadEnvFiles()
+	}
 	return Config{
+		Production:                os.Getenv("APP_ENV") == "production",
 		Port:                      getenv("BACKEND_PORT", "8080"),
 		AIBaseURL:                 getenv("AI_BASE_URL", "http://localhost:8000"),
 		DatabaseURL:               os.Getenv("DATABASE_URL"),

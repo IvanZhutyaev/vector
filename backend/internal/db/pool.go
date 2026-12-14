@@ -24,7 +24,7 @@ func New(databaseURL string) (*Pool, error) {
 
 	pool, err := pgxpool.New(context.Background(), databaseURL)
 	if err != nil {
-		slog.Warn("failed to create database pool", "err", err)
+		slog.Warn("invalid database settings")
 		return nil, nil
 	}
 

@@ -63,6 +63,7 @@ jobs:
         run: |
           go test ./...
           go build -o "$RUNNER_TEMP/vector-api" ./cmd/api
+          go build -o "$RUNNER_TEMP/vector-migrate" ./cmd/migrate
       - name: Test AI Core
         working-directory: ai
         run: |
@@ -71,7 +72,11 @@ jobs:
       - name: Verify the customer and executor journey
         run: |
           export JWT_SECRET="$(openssl rand -hex 32)"
-          (cd ai && exec python -m uvicorn app.main:app --host 127.0.0.1 --port 8010) &
+          export APP_DB_PASSWORD="$(openssl rand -hex 32)"
+          MIGRATOR="$RUNNER_TEMP/vector-migrate" bash scripts/verify-release-db.sh
+          export APP_ENV=production CORS_ORIGIN=https://vector.example.org
+          export DATABASE_URL="postgres://vector_app:$APP_DB_PASSWORD@127.0.0.1:5432/vector_test?sslmode=disable"
+          (cd ai && unset APP_ENV && exec python -m uvicorn app.main:app --host 127.0.0.1 --port 8010) &
           ai_pid=$!
           "$RUNNER_TEMP/vector-api" &
           api_pid=$!

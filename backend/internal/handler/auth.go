@@ -5,9 +5,12 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/mail"
+	"strings"
+	"unicode/utf8"
 
-	"github.com/IvanZhutyaev/vector/backend/internal/service"
 	"github.com/IvanZhutyaev/vector/backend/internal/middleware"
+	"github.com/IvanZhutyaev/vector/backend/internal/service"
 )
 
 type AuthHandler struct {
@@ -37,8 +40,14 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "INVALID_REQUEST", err.Error(), nil)
 		return
 	}
-	if req.Email == "" || req.Password == "" {
-		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "email and password required", nil)
+	req.Email = strings.TrimSpace(req.Email)
+	addr, err := mail.ParseAddress(req.Email)
+	if err != nil || addr.Address != req.Email || len(req.Email) > 255 {
+		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Укажите корректный адрес электронной почты.", nil)
+		return
+	}
+	if utf8.RuneCountInString(req.Password) < 8 || len(req.Password) > 72 || strings.TrimSpace(req.Password) == "" {
+		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Пароль должен содержать не менее 8 символов и занимать до 72 байт.", nil)
 		return
 	}
 	if req.Role == "" {
@@ -80,7 +89,7 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 
 	u, tokens, err := h.authService.Login(r.Context(), req.Email, req.Password)
 	if err != nil {
-		writeError(w, http.StatusUnauthorized, "INVALID_CREDENTIALS", err.Error(), nil)
+		writeError(w, http.StatusUnauthorized, "INVALID_CREDENTIALS", "Неверная почта или пароль.", nil)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -147,14 +156,14 @@ func (h *AuthHandler) Me(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success": true,
 		"data": map[string]any{
-			"id":           u.ID,
-			"email":        u.Email,
-			"first_name":   u.FirstName,
-			"last_name":    u.LastName,
-			"role":         u.Role,
-			"status":       u.Status,
-			"created_at":   u.CreatedAt,
-			"updated_at":   u.UpdatedAt,
+			"id":         u.ID,
+			"email":      u.Email,
+			"first_name": u.FirstName,
+			"last_name":  u.LastName,
+			"role":       u.Role,
+			"status":     u.Status,
+			"created_at": u.CreatedAt,
+			"updated_at": u.UpdatedAt,
 		},
 		"error": nil,
 	})

@@ -77,13 +77,3 @@ CREATE TABLE IF NOT EXISTS projects (
     verification_status VARCHAR(50) DEFAULT 'unverified',
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
-
--- Демо-пользователь и компания Demo Cafe (пароль не задан — вход через API регистрации)
-INSERT INTO users (email, password_hash, first_name, last_name, role, status)
-VALUES ('demo@cafe.example', NULL, 'Demo', 'Owner', 'customer', 'demo')
-ON CONFLICT (email) DO NOTHING;
-
-INSERT INTO companies (owner_id, name, industry, description, employee_count, website)
-SELECT u.id, 'Demo Cafe', 'public catering', 'Demo company for hackathon presentation', 25, 'https://demo-cafe.example'
-FROM users u WHERE u.email = 'demo@cafe.example'
-ON CONFLICT DO NOTHING;

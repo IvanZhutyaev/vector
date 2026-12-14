@@ -26,6 +26,10 @@ func main() {
 	cfg := config.Load()
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 	slog.SetDefault(logger)
+	if err := cfg.Validate(); err != nil {
+		logger.Error("invalid configuration", "err", err)
+		os.Exit(1)
+	}
 
 	// Postgres может подниматься дольше backend (особенно после рестарта
 	// codespace/VPS, когда контейнеры стартуют одновременно). Ждём до ~90 сек,
@@ -42,11 +46,22 @@ func main() {
 		}
 	}
 
+	if cfg.Production && database == nil {
+		logger.Error("production database unavailable")
+		os.Exit(1)
+	}
 	if database != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		if err := migrate.ApplyMigrations(ctx, database.Pool); err != nil {
-			slog.Warn("auto migration failed", "err", err)
+		var err error
+		if cfg.Production {
+			err = migrate.Check(ctx, database.Pool)
+		} else {
+			err = migrate.ApplyMigrations(ctx, database.Pool, false, "")
+		}
+		if err != nil {
+			logger.Error("database schema unavailable", "err", err)
+			os.Exit(1)
 		}
 		defer database.Close()
 	}
@@ -146,6 +161,7 @@ func main() {
 	// Публичные health (без изменений)
 	mux.Handle("GET /api/v1/demo/scenarios", middleware.RateLimit(60, time.Minute)(handler.DemoScenarios(client)))
 	mux.HandleFunc("GET /health", health.Backend)
+	mux.HandleFunc("GET /readyz", health.Available)
 	mux.HandleFunc("GET /health/dependencies", health.Dependencies)
 	mux.HandleFunc("GET /health/ready", health.Ready)
 
@@ -251,6 +267,10 @@ func main() {
 		Addr:              ":" + cfg.Port,
 		Handler:           withCORS(cfg.CORSOrigin, mux),
 		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      240 * time.Second,
+		IdleTimeout:       75 * time.Second,
+		MaxHeaderBytes:    32 << 10,
 	}
 
 	logger.Info("backend listening",
@@ -271,7 +291,7 @@ func main() {
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
 	<-stop
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 35*time.Second)
 	defer cancel()
 	if err := server.Shutdown(ctx); err != nil {
 		logger.Error("shutdown", "err", err)
@@ -282,6 +302,9 @@ func main() {
 func withCORS(origin string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Add("Vary", "Origin")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		r.Body = http.MaxBytesReader(w, r.Body, 8<<20)
 		w.Header().Set("Access-Control-Allow-Origin", origin)
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")

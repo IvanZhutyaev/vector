@@ -5,96 +5,33 @@ import (
 	"flag"
 	"log/slog"
 	"os"
-	"os/signal"
-	"path/filepath"
-	"sort"
-	"strings"
-	"syscall"
+	"time"
 
 	"github.com/IvanZhutyaev/vector/backend/internal/config"
-	"github.com/jackc/pgx/v5"
+	"github.com/IvanZhutyaev/vector/backend/internal/migrate"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func main() {
-	direction := flag.String("direction", "up", "migration direction: up or down")
+	direction := flag.String("direction", "up", "only tracked forward migrations are supported")
 	flag.Parse()
-
 	cfg := config.Load()
-	if cfg.DatabaseURL == "" {
-		slog.Error("DATABASE_URL is not set")
+	password := os.Getenv("APP_DB_PASSWORD")
+	if cfg.DatabaseURL == "" || *direction != "up" || flag.NArg() != 0 || (cfg.Production && len(password) < 32) {
+		slog.Error("check database credentials and migration direction")
 		os.Exit(1)
 	}
-
-	conn, err := pgx.Connect(context.Background(), cfg.DatabaseURL)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
 	if err != nil {
-		slog.Error("connect to postgres failed", "err", err)
+		slog.Error("invalid database configuration")
 		os.Exit(1)
 	}
-	defer conn.Close(context.Background())
-
-	migrationsDir := "../internal/migrate/migrations"
-	absDir, err := filepath.Abs(migrationsDir)
-	if err != nil {
-		slog.Error("resolve migrations dir", "err", err)
+	defer pool.Close()
+	if err := migrate.ApplyMigrations(ctx, pool, cfg.Production, password); err != nil {
+		slog.Error("migration failed", "err", err)
 		os.Exit(1)
 	}
-
-	entries, err := os.ReadDir(absDir)
-	if err != nil {
-		slog.Error("read migrations dir", "err", err)
-		os.Exit(1)
-	}
-
-	var files []string
-	for _, e := range entries {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".sql") {
-			continue
-		}
-		files = append(files, e.Name())
-	}
-	sort.Strings(files)
-
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-
-	for _, f := range files {
-		select {
-		case <-ctx.Done():
-			slog.Info("migration interrupted")
-			os.Exit(0)
-		default:
-		}
-
-		path := filepath.Join(absDir, f)
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			slog.Error("read migration", "file", f, "err", err)
-			os.Exit(1)
-		}
-		sql := string(raw)
-
-		if *direction == "down" {
-			parts := strings.Split(sql, "-- DOWN")
-			if len(parts) < 2 {
-				slog.Warn("no DOWN section, skipping", "file", f)
-				continue
-			}
-			sql = strings.TrimSpace(parts[1])
-		} else {
-			parts := strings.Split(sql, "-- DOWN")
-			sql = strings.TrimSpace(parts[0])
-		}
-
-		if sql == "" {
-			continue
-		}
-
-		if _, err := conn.Exec(ctx, sql); err != nil {
-			slog.Error("apply migration failed", "file", f, "err", err)
-			os.Exit(1)
-		}
-		slog.Info("migration applied", "file", f, "direction", *direction)
-	}
-
-	slog.Info("migrations complete")
+	slog.Info("schema ready")
 }

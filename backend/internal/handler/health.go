@@ -1,9 +1,11 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/IvanZhutyaev/vector/backend/internal/aiclient"
 	"github.com/IvanZhutyaev/vector/backend/internal/db"
@@ -11,8 +13,8 @@ import (
 )
 
 type Health struct {
-	ai  *aiclient.Client
-	db  *db.Pool
+	ai *aiclient.Client
+	db *db.Pool
 }
 
 func NewHealth(ai *aiclient.Client, database *db.Pool) *Health {
@@ -57,4 +59,17 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(body)
+}
+
+// Available is public. Do not expose configuration or dependency errors.
+func (h *Health) Available(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+	if h.db != nil && h.db.Healthy(ctx) {
+		if _, err := h.ai.Health(ctx); err == nil {
+			writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+			return
+		}
+	}
+	writeJSON(w, http.StatusServiceUnavailable, map[string]string{"status": "unavailable"})
 }

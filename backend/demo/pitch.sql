@@ -1,10 +1,4 @@
--- 025_pitch_demo: чистый демонстрационный датасет для финального питча.
--- Полностью очищает прикладные данные и заполняет их согласованным сценарием:
--- воронка на каждом этапе (PUBLISHED -> IN_REVIEW -> PILOT_ACTIVE -> COMPLETED),
--- переписка сторон матча, история Trust Score, уведомления, завершённая
--- AI-диагностика с реальной оценкой бюджета/сроков.
--- ВНИМАНИЕ: миграция удаляет ВСЕ данные. Все демо-аккаунты: пароль demo1234.
-
+-- Manual demo only. Never replace existing accounts.
 DO $$
 DECLARE
     pw CONSTANT TEXT := '$2a$10$d60HTCu0qydOiIqbUdwuqePTqxhWS8tSkRPV.jI6FCMx2t.fZlv7.';
@@ -72,13 +66,11 @@ DECLARE
     kpi_tb1 JSONB := kpi_boris;
     kpi_ta2_res JSONB := res_retail;
 BEGIN
-    -- ===================== Очистка =====================
-    TRUNCATE TABLE ai_usage_logs, companies, diagnostic_messages, diagnostics,
-        executor_profiles, executor_skills, match_messages, matches,
-        nda_agreements, notifications, pilot_events, pilots, projects,
-        refresh_tokens, reviews, simulated_escrows, skills, tasks,
-        trust_events, users
-    RESTART IDENTITY CASCADE;
+    LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE;
+    IF EXISTS (SELECT 1 FROM users) OR current_database() NOT LIKE '%\_demo' THEN
+        RAISE EXCEPTION 'A separate empty *_demo database is required';
+    END IF;
+    INSERT INTO schema_migrations(version) VALUES ('025_pitch_demo.sql');
 
     -- ===================== Навыки =====================
     INSERT INTO skills (name, category) VALUES
