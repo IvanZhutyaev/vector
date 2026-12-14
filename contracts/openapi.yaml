@@ -9,6 +9,67 @@ info:
 servers:
   - url: http://localhost:8080
 paths:
+  /api/v1/copilot:
+    post:
+      operationId: consultCopilot
+      summary: Получить ответ по данным компании с проверяемыми источниками
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [question]
+              properties:
+                question: { type: string, minLength: 1, maxLength: 600 }
+                scope: { type: string, enum: [all, management, documents, diagnostics], default: all }
+                months: { type: integer, enum: [3, 6, 12], default: 6 }
+                previous:
+                  type: array
+                  maxItems: 2
+                  description: Предыдущие вопросы пользователя для уточнения темы
+                  items: { type: string, minLength: 1, maxLength: 600 }
+                document_id: { type: string, format: uuid, description: Только для documents }
+                diagnostic_id: { type: string, format: uuid, description: Только для diagnostics }
+      responses:
+        "200":
+          description: Номера ссылок на источники начинаются с 1. Пустой claims означает отсутствие подтверждённого ответа.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: object
+                    properties:
+                      topic: { type: string, enum: [priority, risk, overview, finance, sources, blocked] }
+                      provider: { type: string, enum: [local, gigachat, calculation, none, extract, fallback] }
+                      months: { type: integer }
+                      limited: { type: boolean }
+                      search: { type: string, enum: [none, lexical, hybrid, overview] }
+                      claims: { type: array, items: { $ref: "#/components/schemas/KnowledgeClaim" } }
+                      steps: { type: array, items: { $ref: "#/components/schemas/KnowledgeClaim" } }
+                      sources:
+                        type: array
+                        maxItems: 7
+                        items:
+                          type: object
+                          properties:
+                            kind: { type: string, enum: [management, task, diagnostic, audit, document] }
+                            id: { type: string }
+                            title: { type: string }
+                            detail: { type: string }
+                            text: { type: string }
+                            hours: { type: number, description: Потенциальный резерв часов за месяц }
+        "400": { description: Недопустимые параметры запроса }
+        "401": { description: Требуется авторизация }
+        "403": { description: Нужен профиль компании }
+        "404": { description: Выбранный источник недоступен }
+        "429": { description: Превышен лимит обращений к ИИ }
+        "503": { description: Копилот недоступен }
   /api/v1/management:
     get:
       operationId: managementDashboard

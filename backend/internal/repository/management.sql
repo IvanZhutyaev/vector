@@ -1,5 +1,5 @@
 WITH company AS (
-    SELECT id, name FROM companies WHERE owner_id=$1 ORDER BY created_at, id LIMIT 1
+    SELECT id, name FROM companies WHERE owner_id=$1 AND ($2='' OR id::text=$2) ORDER BY created_at, id LIMIT 1
 ), portfolio AS (
     SELECT t.id, t.title, t.status, t.deadline, t.created_at, t.budget_max, t.currency,
            p.status AS pilot, p.agreed_amount, p.currency AS pilot_currency,

@@ -66,7 +66,19 @@ if __name__ == "__main__":
         assert report["provider"] in ("local", "gigachat")
     assert len(report["steps"]) >= 2
     assert all(1 <= row["source"] <= len(report["sources"]) for row in report["steps"])
+    prompt = {**query, "scope":"documents", "document_id":doc["id"]}
+    call("/copilot", data=prompt, status=401)
+    call("/copilot", stranger, prompt, status=404)
+    call("/copilot", owner, {**prompt, "dashboard":{"budget":1}}, status=400)
+    call("/copilot", owner, {**prompt, "months":-1}, status=400)
+    answer = call("/copilot", owner, prompt)
+    assert any("48" in item["text"] for item in answer["claims"]), answer
+    assert all(s["kind"] == "document" and s["id"] == doc["id"] for s in answer["sources"])
+    assert "test@example.org" not in str(answer)
+    if os.getenv("VECTOR_REQUIRE_RAG") == "1":
+        assert answer["provider"] in ("local","gigachat") and answer["search"] == "hybrid"
     assert call("/knowledge/"+doc["id"], owner, method="DELETE")
+    call("/copilot", owner, {**prompt, "previous":[query["question"]]}, status=404)
     assert not call("/knowledge/query", owner, query)["sources"]
     audit_doc = call("/knowledge", owner, {"title": "Нагрузка", "parts": [
         {"location": "Страница 1", "text": "Оператор вручную ищет ответ."},
@@ -85,6 +97,11 @@ if __name__ == "__main__":
     assert len(items) == 2 and items[0]["data"]["volume"] == 1200
     assert "quote" not in items[0]["data"] and items[0]["id"] == audit_doc["id"]
     assert not call("/management", stranger)["opportunities"]
+    prompt = {"question": "Что автоматизировать в первую очередь?"}
+    priority = call("/copilot", owner, prompt)
+    assert priority["sources"][0]["id"] == audit_doc["id"]
+    assert priority["sources"][0]["hours"] == 100
+    assert not call("/copilot", stranger, prompt)["claims"]
     assert call("/knowledge/" + audit_doc["id"], owner, method="DELETE")
     call(path, owner, method="POST", status=404)
     assert not call("/management", owner)["opportunities"]

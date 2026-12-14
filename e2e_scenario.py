@@ -226,6 +226,12 @@ current = report["history"][-1]
 ok(current["requests"] == current["pilots"] == current["accepted"] == 1, "events counted once")
 ok(current["amount"] == 350000 and current["achieved"] == current["measured"], "accepted amount and KPI")
 ok(any(p["id"] == diag_id for p in report["opportunities"]), "diagnostic available for prioritization")
+s, r = req("POST", "/copilot", {"question":"Какие риски выявила диагностика?", "scope":"diagnostics",
+                                "diagnostic_id":diag_id}, cust)
+ok(s == 200 and unwrap(r)["sources"][0]["id"] == diag_id, "copilot diagnostic reference")
+s, r = req("POST", "/copilot", {"question":"Сколько принято работ по пилотам?", "scope":"management",
+                               "months":3}, cust)
+ok(s == 200 and "350 000" in unwrap(r)["claims"][0]["text"], "copilot uses actual pilot totals")
 print(f"    final pilot status={pilot2.get('status')} decided_at={pilot2.get('decided_at')}")
 
 print("=" * 70)

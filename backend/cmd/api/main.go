@@ -195,6 +195,7 @@ func main() {
 	// AI-диагностика
 	mux.Handle("GET /api/v1/management", authMiddleware(handler.Management(databasePool)))
 	library := &knowledge.Handler{DB: databasePool, Companies: companyRepo, AI: client}
+	mux.Handle("POST /api/v1/copilot", authMiddleware(aiLimiter(http.HandlerFunc(library.Copilot))))
 	mux.Handle("GET /api/v1/knowledge", authMiddleware(http.HandlerFunc(library.List)))
 	mux.Handle("POST /api/v1/knowledge", authMiddleware(aiLimiter(http.HandlerFunc(library.Add))))
 	mux.Handle("POST /api/v1/knowledge/query", authMiddleware(aiLimiter(http.HandlerFunc(library.Query))))

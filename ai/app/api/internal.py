@@ -15,7 +15,7 @@ from typing import Any
 from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
 
-from app.core import audit, knowledge
+from app.core import audit, copilot, knowledge
 from app.core.estimation import apply_estimate
 from app.core.estimation.prose import filter_estimates
 from app.core.llm import ask_llm, stream_dialogue
@@ -433,9 +433,10 @@ def internal_match_explain(request: MatchExplainRequest):
     )
 
 
-# Only the API owns storage and resolves access. AI Core has no document IDs or DB credentials.
+# Only the API owns storage and resolves source access.
 
 internal_router.post("/internal/knowledge/index")(knowledge.index_document)
 internal_router.post("/internal/knowledge/query")(knowledge.query_vector)
 internal_router.post("/internal/knowledge/answer")(knowledge.answer)
 internal_router.post("/internal/knowledge/audit")(audit.review)
+internal_router.post("/internal/copilot")(copilot.consult)
