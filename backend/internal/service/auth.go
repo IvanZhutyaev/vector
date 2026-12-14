@@ -2,9 +2,10 @@ package service
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/sha256"
 	"errors"
 	"fmt"
-	"log/slog"
 	"strings"
 	"time"
 
@@ -16,11 +17,11 @@ import (
 )
 
 type AuthService struct {
-	userRepo       *repository.UserRepository
-	notifications  *NotificationService
-	jwtSecret      []byte
-	accessTTL      time.Duration
-	refreshTTL     time.Duration
+	userRepo      *repository.UserRepository
+	notifications *NotificationService
+	jwtSecret     []byte
+	accessTTL     time.Duration
+	refreshTTL    time.Duration
 }
 
 type Tokens struct {
@@ -92,7 +93,7 @@ func (s *AuthService) Login(ctx context.Context, email, password string) (*model
 	if err != nil {
 		return nil, nil, errors.New("invalid credentials")
 	}
-	if u.PasswordHash == "" {
+	if u.PasswordHash == "" || u.Status != model.StatusActive {
 		return nil, nil, errors.New("password not set for this account")
 	}
 	if err := bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(password)); err != nil {
@@ -107,30 +108,16 @@ func (s *AuthService) Login(ctx context.Context, email, password string) (*model
 }
 
 func (s *AuthService) Refresh(ctx context.Context, refreshToken string) (*Tokens, error) {
-	claims, err := s.parseToken(refreshToken)
+	next := rand.Text()
+	sid, uid, err := s.userRepo.RotateSession(ctx, hashToken(refreshToken), hashToken(next), time.Now().Add(s.refreshTTL))
 	if err != nil {
 		return nil, err
 	}
-
-	sub, ok := claims["sub"].(string)
-	if !ok || sub == "" {
-		return nil, errors.New("invalid token claims")
-	}
-
-	// Не выпускаем новые токены для удалённого/несуществующего пользователя.
-	if _, err := s.userRepo.GetByID(ctx, sub); err != nil {
-		return nil, err
-	}
-
-	// Для MVP: выпускаем новую пару, старый токен не отзываем здесь (можно доработать)
-	return s.issueTokens(ctx, sub)
+	return s.signSession(sid, uid, next)
 }
 
 func (s *AuthService) Logout(ctx context.Context, refreshToken string) error {
-	_ = ctx
-	_ = refreshToken
-	// В MVP отзыв реализуется через БД; здесь заглушка для сигнатуры
-	return nil
+	return s.userRepo.RevokeSession(ctx, hashToken(refreshToken))
 }
 
 func (s *AuthService) GetMe(ctx context.Context, userID string) (*model.User, error) {
@@ -138,52 +125,25 @@ func (s *AuthService) GetMe(ctx context.Context, userID string) (*model.User, er
 }
 
 func (s *AuthService) issueTokens(ctx context.Context, userID string) (*Tokens, error) {
-	accessToken, err := s.createToken(userID, s.accessTTL)
+	refresh := rand.Text()
+	sid, err := s.userRepo.StartSession(ctx, userID, hashToken(refresh), time.Now().Add(s.refreshTTL))
 	if err != nil {
 		return nil, err
 	}
-	refreshToken, err := s.createToken(userID, s.refreshTTL)
-	if err != nil {
-		return nil, err
-	}
-	return &Tokens{AccessToken: accessToken, RefreshToken: refreshToken}, nil
+	return s.signSession(sid, userID, refresh)
 }
 
-func (s *AuthService) createToken(userID string, ttl time.Duration) (string, error) {
+func (s *AuthService) signSession(sid, userID, refresh string) (*Tokens, error) {
 	now := time.Now()
-	claims := jwt.MapClaims{
-		"sub": userID,
-		"iat": now.Unix(),
-		"exp": now.Add(ttl).Unix(),
-	}
-	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-	return token.SignedString(s.jwtSecret)
-}
-
-func (s *AuthService) parseToken(tokenString string) (jwt.MapClaims, error) {
-	token, err := jwt.Parse(tokenString, func(token *jwt.Token) (any, error) {
-		if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
-			return nil, errors.New("unexpected signing method")
-		}
-		return s.jwtSecret, nil
-	})
+	claims := jwt.MapClaims{"sub": userID, "sid": sid, "jti": rand.Text(), "iat": now.Unix(), "exp": now.Add(s.accessTTL).Unix()}
+	access, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(s.jwtSecret)
 	if err != nil {
 		return nil, err
 	}
-	if !token.Valid {
-		return nil, errors.New("invalid token")
-	}
-	claims, ok := token.Claims.(jwt.MapClaims)
-	if !ok {
-		return nil, errors.New("invalid claims")
-	}
-	return claims, nil
+	return &Tokens{AccessToken: access, RefreshToken: refresh}, nil
 }
 
-func hashToken(token string) string {
-	_ = slog.Default()
-	return token // упрощение для MVP
-}
+func hashToken(token string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(token))) }
 
 var ErrUserAlreadyExists = errors.New("email already registered")
 var ErrInvalidRole = errors.New("role must be customer or executor")

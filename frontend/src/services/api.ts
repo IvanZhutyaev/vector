@@ -450,7 +450,7 @@ function refreshTokens(tokens: AuthTokens): Promise<AuthTokens> {
         body: JSON.stringify({ refresh_token: tokens.refresh_token }),
       })
       const refreshed = await decodeEnvelope<AuthTokens>(response)
-      saveAuthTokens(refreshed)
+      if (readAuthTokens()?.refresh_token === tokens.refresh_token) saveAuthTokens(refreshed)
       return refreshed
     })().finally(() => {
       refreshInFlight = null
@@ -508,6 +508,7 @@ export const platformApi = {
   login: (data: ApiPayload) =>
     apiRequest<AuthResponse>('/auth/login', { method: 'POST', body: json(data) }),
   logout: async () => {
+    if (refreshInFlight) await refreshInFlight.catch(() => null)
     const tokens = readAuthTokens()
     try {
       await apiRequest('/auth/logout', {

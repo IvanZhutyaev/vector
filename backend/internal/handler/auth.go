@@ -107,7 +107,7 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *AuthHandler) Refresh(w http.ResponseWriter, r *http.Request) {
-	// Упрощённый MVP: клиент присылает refresh_token в теле
+	// Each refresh credential is consumed atomically.
 	var req struct {
 		RefreshToken string `json:"refresh_token"`
 	}
@@ -117,7 +117,7 @@ func (h *AuthHandler) Refresh(w http.ResponseWriter, r *http.Request) {
 	}
 	tokens, err := h.authService.Refresh(r.Context(), req.RefreshToken)
 	if err != nil {
-		writeError(w, http.StatusUnauthorized, "INVALID_REFRESH_TOKEN", err.Error(), nil)
+		writeError(w, http.StatusUnauthorized, "INVALID_REFRESH_TOKEN", "Сессия истекла. Войдите снова.", nil)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -136,7 +136,7 @@ func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.authService.Logout(r.Context(), req.RefreshToken); err != nil {
-		writeError(w, http.StatusInternalServerError, "LOGOUT_FAILED", err.Error(), nil)
+		writeError(w, http.StatusInternalServerError, "LOGOUT_FAILED", "Не удалось завершить сеанс.", nil)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{

@@ -86,6 +86,7 @@ jobs:
           done
           python e2e_scenario.py
           python e2e_knowledge.py
+          python scripts/check-sessions.py
       - name: Package verified build for main
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'
         run: tar -czf "$RUNNER_TEMP/vector.tar.gz" frontend/dist ai/app ai/requirements*.txt scripts -C "$RUNNER_TEMP" vector-api

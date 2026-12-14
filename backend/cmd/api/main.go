@@ -147,7 +147,7 @@ func main() {
 	notificationHandler := handler.NewNotificationHandler(notificationService)
 
 	// Middleware
-	jwtAuth := middleware.Auth([]byte(jwtSecret))
+	jwtAuth := middleware.Auth([]byte(jwtSecret), userRepo.ActiveSession)
 	authMiddleware := func(h http.Handler) http.Handler {
 		return jwtAuth(middleware.ValidateUUIDParams(h))
 	}

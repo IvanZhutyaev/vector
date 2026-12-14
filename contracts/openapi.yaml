@@ -408,7 +408,7 @@ paths:
   /api/v1/auth/refresh:
     post:
       operationId: authRefresh
-      summary: Обновление access-токена
+      summary: Однократный обмен refresh-токена на новую пару токенов
       tags: [auth]
       requestBody:
         required: true
@@ -424,7 +424,7 @@ paths:
   /api/v1/auth/logout:
     post:
       operationId: authLogout
-      summary: Выход
+      summary: Отзыв текущей сессии вместе с её access-токенами
       tags: [auth]
       requestBody:
         required: true

@@ -2,7 +2,7 @@ package middleware
 
 import (
 	"context"
-	"errors"
+
 	"net/http"
 	"strings"
 
@@ -13,7 +13,7 @@ type contextKey string
 
 const UserIDKey contextKey = "user_id"
 
-func Auth(jwtSecret []byte) func(http.Handler) http.Handler {
+func Auth(jwtSecret []byte, active func(context.Context, string, string) (bool, error)) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			authHeader := r.Header.Get("Authorization")
@@ -28,12 +28,8 @@ func Auth(jwtSecret []byte) func(http.Handler) http.Handler {
 				return
 			}
 
-			token, err := jwt.Parse(parts[1], func(token *jwt.Token) (any, error) {
-				if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
-					return nil, errors.New("unexpected signing method")
-				}
-				return jwtSecret, nil
-			})
+			token, err := jwt.Parse(parts[1], func(*jwt.Token) (any, error) { return jwtSecret, nil },
+				jwt.WithValidMethods([]string{"HS256"}), jwt.WithExpirationRequired())
 			if err != nil || !token.Valid {
 				http.Error(w, `{"success":false,"error":{"code":"UNAUTHORIZED","message":"invalid token"}}`, http.StatusUnauthorized)
 				return
@@ -48,6 +44,21 @@ func Auth(jwtSecret []byte) func(http.Handler) http.Handler {
 			userID, ok := claims["sub"].(string)
 			if !ok {
 				http.Error(w, `{"success":false,"error":{"code":"UNAUTHORIZED","message":"missing subject"}}`, http.StatusUnauthorized)
+				return
+			}
+
+			sid, _ := claims["sid"].(string)
+			if !uuidPattern.MatchString(sid) || !uuidPattern.MatchString(userID) {
+				http.Error(w, "invalid session", http.StatusUnauthorized)
+				return
+			}
+			valid, err := active(r.Context(), sid, userID)
+			if err != nil {
+				http.Error(w, "session service unavailable", http.StatusServiceUnavailable)
+				return
+			}
+			if !valid {
+				http.Error(w, "session expired", http.StatusUnauthorized)
 				return
 			}
 
