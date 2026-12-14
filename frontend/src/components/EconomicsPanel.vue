@@ -3,7 +3,7 @@ import { computed, reactive, ref } from 'vue'
 import { forecast, paybackText, roiText, rub, type Costs } from '../services/economics'
 import AppIcon from './AppIcon.vue'
 
-const props = defineProps<{ hours?: number; implementation?: number }>()
+const props = defineProps<{ hours?: number; implementation?: number; portfolio?: boolean }>()
 const costs = defineModel<Costs>({ default: () => reactive<Costs>({ hourly: '', conversion: '', upfront: '', monthly: '' }) })
 const manualHours = ref<number | ''>('')
 const saved = computed(() => props.hours ?? manualHours.value)
@@ -29,7 +29,8 @@ const chart = computed(() => {
     <div>
       <span class="eyebrow"><AppIcon name="sales" :size="17" /> ПРОГНОЗ НА 12 МЕСЯЦЕВ</span>
       <h2>Экономика внедрения</h2>
-      <p v-if="hours !== undefined">В расчёте {{ hours.toLocaleString('ru-RU', { maximumFractionDigits: 2 }) }} ч в месяц из сценария выше. Суммы для примера можно изменить.</p>
+      <p v-if="portfolio && hours !== undefined">В расчёте {{ hours.toLocaleString('ru-RU', { maximumFractionDigits: 2 }) }} ч в месяц по выбранным направлениям. Затраты укажите для всего набора. Значения остаются в браузере до ухода со страницы.</p>
+      <p v-else-if="hours !== undefined">В расчёте {{ hours.toLocaleString('ru-RU', { maximumFractionDigits: 2 }) }} ч в месяц из сценария выше. Суммы для примера можно изменить.</p>
       <p v-else>Введите свои данные. Эти значения останутся в браузере до ухода со страницы и не попадут в публикацию.</p>
       <div class="cost-fields" @keydown.enter.prevent>
         <label v-if="hours === undefined">Освободится, ч/мес.

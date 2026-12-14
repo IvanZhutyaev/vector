@@ -1,0 +1,87 @@
+.management { font-variant-numeric: tabular-nums; --panel: clamp(18px, 1.8vw, 28px); --gap: clamp(14px, 1.4vw, 22px) }
+.management :deep(h2) { font-size: clamp(19px, 1.5vw, 23px) }
+.management :deep(.surface) { border-radius: 21px }
+.top, .company, .tools, .switch, .welcome, .choice, .todo, .entry, .alerts { display: flex; align-items: center; flex-wrap: wrap; gap: 10px }
+.top, .choice, .welcome { justify-content: space-between }
+.top h1 { font-size: clamp(28px, 2.45vw, 38px) }
+.company { font-size: .9rem; color: var(--muted); margin-top: 8px; gap: 8px }
+.tools { gap: 8px }
+.tools .button { min-height: 44px; padding: 10px 15px; border-radius: 14px }
+.tools .quiet, .tools .icon-button { background: white; border: 1px solid var(--line); color: var(--depth) }
+.badge, .notice { border-radius: 12px; color: #69430f; background: #fff3d8; font-size: .85rem }
+.badge { padding: 3px 8px; font-size: .75rem; font-weight: 730 }
+.notice { padding: 11px 16px }
+.welcome { padding: 24px; background: radial-gradient(ellipse at 100% 0, #e1eaff, transparent 70%),white }
+.welcome > div { flex: 1 1 370px }
+.welcome p, .attention p, .priority > p { font-size: .91rem; margin-top: 8px }
+.period { margin-top: 6px }
+.switch { background: #e5eaf2; border-radius: 13px; padding: 4px; gap: 2px }
+.switch button { font-size: .83rem; font-weight: 730; border-radius: 10px; padding: 8px 14px; color: var(--muted) }
+.switch button[aria-pressed=true] { color: var(--primary); background: white; box-shadow: var(--shadow) }
+.kpis { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: var(--gap) }
+.kpis article { padding: clamp(16px,1.5vw,24px); display: grid; gap: 5px; align-content: start; position: relative; overflow: hidden }
+.kpis article div { color: var(--muted); font-weight: 680; display: flex; align-items: center; gap: 9px; font-size: .85rem }
+.kpis svg { width: 31px; height: 31px; border-radius: 10px; padding: 6px; background: #eaf0ff; color: #315af1 }
+.kpis article:nth-child(3) svg { background: #f2ecff; color: #8251c8 }
+.kpis article:nth-child(4) svg { background: #ddf8f2; color: #087c6e }
+.kpis strong { font-size: clamp(24px, 2.08vw, 34px); letter-spacing: -.045em; line-height: 1.2; margin-top: 9px }
+.kpis .featured { background: linear-gradient(118deg, #173ace, #3863ff); border-color: transparent; color: white; isolation: isolate }
+.featured::after { content: ''; position: absolute; z-index: -1; width: 190px; height: 190px; right: -112px; top: -40px; border-radius: 50%; background: repeating-radial-gradient(circle, transparent 0 7px, #ffffff27 7px 8px); transform: scaleY(1.7) rotate(25deg) }
+.kpis .featured div, .featured small { color: #f4f7ff }
+.featured svg { background: #ffffff25; color: white }
+.two { display: grid; grid-template-columns: minmax(0,1.48fr) minmax(0,1fr); gap: var(--gap) }
+.decisions { align-items: start }
+.notes { font-size: .82rem; color: var(--muted); margin: -4px 4px 0 }
+.notes summary { cursor: pointer; font-weight: 700 }
+.notes p { max-width: 100ch; margin-top: 10px }
+.priority .section-heading select { width: auto; font-size: .82rem; font-weight: 650; min-height: 38px; padding: 6px 9px; border-radius: 10px; border-color: var(--line) }
+.priority .capacity { margin-bottom: 5px }
+.capacity strong { color: var(--primary); margin-left: 4px }
+.priorities { margin-top: 15px; border-bottom: 1px solid var(--line) }
+.priorities.scrollable { max-height: 600px; overflow-y: auto }
+.opportunity { border-top: 1px solid var(--line) }
+.entry { flex-wrap: nowrap; padding: 3px 5px }
+.entry input { margin: 0 }
+.process { flex: 1; display: grid; grid-template-columns: minmax(100px,1fr) minmax(70px,1fr) minmax(65px,auto) 16px; gap: 12px; align-items: center; text-align: left; font-size: .9rem; border-radius: 12px; padding: 12px 6px }
+.process:hover, .process[aria-expanded=true] { background: #f3f7ff }
+.process small, .todo small { display: block; margin-top: 3px }
+.process > b { text-align: right; color: var(--depth); font-size: .84rem }
+.meter { display: block; height: 8px; border-radius: 8px; background: var(--tint) }
+.meter i { display: block; height: 100%; background: linear-gradient(90deg, #315af1, #7396ff); border-radius: inherit }
+.evidence { font-size: .85rem; display: grid; gap: 7px; padding: 14px; border-radius: 14px; background: #f4f7fd; margin-bottom: 8px }
+.evidence select { max-width: 100%; font-size: .84rem; text-overflow: ellipsis }
+.evidence a { justify-self: start }
+.choice { margin-top: 9px }
+.alerts { margin: 18px 0 12px; gap: 7px }
+.alerts span { font-size: .81rem; color: var(--muted); background: var(--canvas); padding: 6px 10px; border-radius: 10px }
+.alerts b { margin-left: 3px }
+.alerts .late { background: #fff0e6 }
+.alerts .late, .todo .late { color: #a74316 }
+.todo { flex-wrap: nowrap; padding: 15px 0; border-top: 1px solid var(--line); color: var(--ink); font-size: .88rem; justify-content: space-between }
+a.todo:hover { color: var(--primary) }
+.forecast-wrap { scroll-margin-block: 20px }
+.forecast-wrap :deep(.economics) { margin-top: 0; gap: var(--gap); grid-template-columns: minmax(0,1.48fr) minmax(0,1fr) }
+.forecast-wrap :deep(.economics > div) { padding: var(--panel); border-radius: 21px }
+@media (max-width: 1190px) {
+  .kpis { grid-template-columns: repeat(2, minmax(0,1fr)) }
+  .two, .forecast-wrap :deep(.economics) { grid-template-columns: minmax(0,1fr) minmax(0,.82fr) }
+  .process { grid-template-columns: 1fr auto 16px; gap: 8px }
+  .meter { grid-column: 1/-1; grid-row: 2; height: 5px }
+}
+@media (max-width: 1040px) {
+  .two, .forecast-wrap :deep(.economics) { grid-template-columns: minmax(0,1fr) }
+}
+@media (max-width: 570px) {
+  .kpis { gap: 10px }
+  .kpis article { padding: 14px; border-radius: 17px }
+  .kpis article div { font-size: .77rem; gap: 6px; flex-wrap: wrap }
+  .kpis svg { width: 23px; height: 23px; padding: 3px; border-radius: 7px }
+  .kpis small { font-size: .74rem }
+  .kpis strong { font-size: clamp(18px, 4.7vw, 23px) }
+  .tools { margin-top: 6px; gap: 6px }
+  .tools .button { font-size: .8rem; padding: 10px 12px }
+  .process { gap: 6px; padding-inline: 1px; font-size: .84rem }
+  .process > b { font-size: .77rem }
+  .switch { width: 100% }
+  .switch button { flex: 1; padding-inline: 4px }
+}

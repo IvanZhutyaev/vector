@@ -42,6 +42,7 @@ function download() {
   <article class="surface audit">
     <header class="section-heading">
       <h2>Аудит затрат</h2>
+      <RouterLink class="text-button" to="/management">К аналитике <AppIcon name="arrow" /></RouterLink>
       <small>Проверено фрагментов {{ report.total - report.blocked }} из {{ report.total }}</small>
     </header>
     <p v-if="report.blocked" class="warn">Защитный фильтр исключил часть текста из аудита.</p>

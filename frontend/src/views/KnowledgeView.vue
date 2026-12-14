@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import AppIcon from '../components/AppIcon.vue'
 import BusinessAudit from '../components/BusinessAudit.vue'
 import { auditExample, type Audit } from '../services/audit'
@@ -8,6 +9,7 @@ import ProcessFlow from '../components/ProcessFlow.vue'
 import { apiRequest, ApiError } from '../services/api'
 import { example, type KnowledgeDocument, type Reading } from '../services/knowledge'
 
+const route = useRoute()
 const importer = ref<InstanceType<typeof KnowledgeImport>>()
 const docs = ref<KnowledgeDocument[]>([])
 const selected = ref('')
@@ -50,7 +52,10 @@ function select(id: string) {
 function load() {
   run('Загружаем документы…', async () => {
     docs.value = await apiRequest<KnowledgeDocument[]>('/knowledge')
-    select(docs.value[0]?.id || '')
+    const requested = route.query.document
+    const match = docs.value.find(doc => doc.id === requested)
+    select(match?.id || (requested ? '' : docs.value[0]?.id || ''))
+    if (requested && !match) error.value = 'Документ больше не доступен.'
     loaded.value = true
   })
 }

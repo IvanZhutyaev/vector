@@ -1,14 +1,24 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { nextTick, onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import AppIcon from '../AppIcon.vue'
 import { usePlatformStore } from '../../stores/platform'
 import { diagnosticStatusText, diagnosticTitle } from '../../utils/labels'
 
+const route = useRoute()
+const detail = ref<HTMLElement>()
 const platform = usePlatformStore()
 
 onMounted(async () => {
   await platform.refreshMe()
   await platform.loadDiagnostics()
+  const requested = route.query.report
+  if (typeof requested === 'string' && /^[a-f0-9-]{36}$/i.test(requested)) {
+    platform.diagnosticDetail = null
+    await platform.openDiagnostic(requested)
+    await nextTick()
+    detail.value?.scrollIntoView()
+  }
 })
 </script>
 
@@ -51,7 +61,7 @@ onMounted(async () => {
 <p>Начните новую диагностику, чтобы сформировать запрос.</p>
 <RouterLink class="button primary" to="/new-request">Новая диагностика</RouterLink>
 </div>
-<section v-if="platform.diagnosticDetail" class="surface content-section">
+<section ref="detail" v-if="platform.diagnosticDetail" class="surface content-section">
 <div class="section-heading">
 <div>
 <span class="eyebrow">ДИАГНОСТИКА</span>

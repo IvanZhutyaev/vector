@@ -40,6 +40,7 @@ onMounted(async () => {
 </h1>
 <p>Управляйте запросами и сравнивайте предложения специалистов.</p>
 </div>
+<RouterLink class="button outline" to="/management"><AppIcon name="sales" /> Аналитика</RouterLink>
 <RouterLink class="button primary" :class="{ 'dashboard-primary-action': !relevantProposals.length }" to="/new-request">
 <AppIcon name="plus" :size="18" /> Новый запрос</RouterLink>
 </div>
