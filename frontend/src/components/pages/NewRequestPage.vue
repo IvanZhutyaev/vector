@@ -90,6 +90,12 @@ async function sendChat() {
 }
 
 onMounted(async () => {
+  if (workspace.auditInput && !chatComplete.value && !chatStage.value) {
+    chatInput.value = workspace.auditInput
+    workspace.auditInput = ''
+    await nextTick()
+    document.getElementById('request-chat-answer')?.focus()
+  }
   platform.syncDraftFromChat()
   await platform.refreshMe()
   await platform.loadWorkspace()

@@ -180,6 +180,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   const diagnosticKpis = ref<Array<Record<string, unknown>>>(initial.diagnosticKpis)
   const chatHistory = ref<ChatSession[]>(initial.chatHistory)
   const toast = ref('')
+  // One-time handoff to the composer, deliberately outside persisted workspace state.
+  const auditInput = ref('')
 
   const catalog = reactive({ developers: [] as Developer[] })
 
@@ -219,6 +221,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   // diagnosticId и черновик чата принадлежат пользователю — при смене
   // аккаунта их нужно очистить, иначе backend отвечает 403.
   function resetSessionState() {
+    auditInput.value = ''
     companyId.value = ''
     executorProfileId.value = ''
     diagnosticId.value = ''
@@ -259,6 +262,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   }
 
   return {
+    auditInput,
     registered,
     backendRole,
     profile,

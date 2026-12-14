@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from 'vue'
 import AppIcon from '../components/AppIcon.vue'
+import BusinessAudit from '../components/BusinessAudit.vue'
+import { auditExample, type Audit } from '../services/audit'
 import KnowledgeImport from '../components/KnowledgeImport.vue'
 import ProcessFlow from '../components/ProcessFlow.vue'
 import { apiRequest, ApiError } from '../services/api'
@@ -16,6 +18,7 @@ const busy = ref('')
 const loaded = ref(false)
 const error = ref('')
 const response = ref<Reading>()
+const report = ref<Audit>()
 const citation = ref(0)
 const sourcePanel = ref<HTMLElement>()
 const excerpts = computed(() => ['extract', 'fallback'].includes(response.value?.provider || ''))
@@ -40,6 +43,7 @@ function select(id: string) {
   selected.value = id
   citation.value = 0
   response.value = undefined
+  report.value = undefined
   error.value = ''
   prompt.value = ''
 }
@@ -66,6 +70,7 @@ function remove(doc: KnowledgeDocument) {
 function ask(analysis: boolean) {
   if (analysis ? !current.value : !prompt.value.trim()) return
   response.value = undefined
+  report.value = undefined
   citation.value = 0
   if (analysis) prompt.value = ''
   question.value = prompt.value.trim()
@@ -73,6 +78,14 @@ function ask(analysis: boolean) {
     response.value = await apiRequest<Reading>('/knowledge/query', {
       method: 'POST', body: JSON.stringify({ question: question.value, analysis, document_id: selected.value }),
     }, 110000)
+  })
+}
+function audit() {
+  if (!current.value) return
+  response.value = undefined
+  report.value = undefined
+  run('Проверяем нагрузку и готовим предложения по автоматизации…', async () => {
+    report.value = await apiRequest<Audit>('/knowledge/' + selected.value + '/audit', { method: 'POST' }, 110000)
   })
 }
 async function cite(index: number) {
@@ -101,7 +114,8 @@ async function cite(index: number) {
         <span class="kicker"><AppIcon name="spark" :size="17" /> Пример разбора</span>
         <h2>Как устроен возврат товара?</h2>
         <p>Откройте тестовый регламент, сохраните его и спросите, сколько времени есть у склада на проверку. Сверьте ответ с текстом и постройте схему.</p>
-        <button class="button primary" @click="importer?.open(true)">Открыть пример <AppIcon name="arrow" /></button>
+        <button class="button primary" @click="importer?.open(example)">Открыть пример <AppIcon name="arrow" /></button>
+        <button class="text-button audit-demo" @click="importer?.open(auditExample)"><AppIcon name="sales" /> Пример аудита</button>
         <small>Или добавьте свой PDF, XLSX, TXT или MD</small>
       </div>
       <ProcessFlow title="Схема возврата" :steps="sample" />
@@ -120,7 +134,8 @@ async function cite(index: number) {
             <span>{{ doc.title }}<small>{{ doc.encoder === 'lexical' ? 'Текст' : 'E5 + текст' }} · Фрагментов {{ doc.count }}</small></span>
           </button>
         </div>
-        <button v-if="docs.length < 20 && !docs.some(d => d.title === example.title)" class="text-button" :disabled="!!busy" @click="importer?.open(true)">Открыть пример <AppIcon name="arrow" /></button>
+        <button v-if="docs.length < 20 && !docs.some(d => d.title === example.title)" class="text-button" :disabled="!!busy" @click="importer?.open(example)">Открыть пример <AppIcon name="arrow" /></button>
+        <button v-if="docs.length < 20 && !docs.some(d => d.title === auditExample.title)" class="text-button" :disabled="!!busy" @click="importer?.open(auditExample)"><AppIcon name="sales" /> Пример аудита</button>
       </aside>
 
       <div class="desk">
@@ -136,11 +151,13 @@ async function cite(index: number) {
           <button v-if="current?.title === example.title && !prompt" class="hint" :disabled="!!busy" @click="prompt = example.question">{{ example.question }}</button>
           <div class="actions">
             <button class="button quiet" :disabled="!!busy || !current" @click="ask(true)"><AppIcon name="network" /> Анализ и схема</button>
-            <small>{{ current ? 'Выделить главные факты и порядок действий' : 'Для схемы выберите один документ' }}</small>
+            <button class="button dark" :disabled="!!busy || !current" @click="audit"><AppIcon name="sales" /> Аудит затрат</button>
+            <small v-if="!current">Для анализа выберите один документ</small>
           </div>
         </section>
 
         <section v-if="busy" class="surface loading" role="status"><i />{{ busy }}</section>
+        <BusinessAudit v-else-if="report" :report="report" />
         <article v-else-if="response" class="surface result">
           <div class="badges">
             <span>{{ method[response.search] }}</span><span>{{ engine[response.provider] }}</span>
@@ -178,6 +195,7 @@ async function cite(index: number) {
 .lead h2 { margin: 20px 0 14px; font-size: clamp(27px, 2.45vw, 40px); line-height: 1.16 }
 .lead p { max-width: 46ch }
 .lead button { margin: 26px 0 12px }
+.lead .audit-demo { margin-left: 12px }
 .lead small, .doc-list small, .source small { display: block }
 .library { display: grid; grid-template-columns: minmax(232px, 26%) minmax(0,1fr); align-items: start; gap: var(--gap) }
 .documents { padding: 14px }

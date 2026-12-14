@@ -3,7 +3,7 @@ import { computed, onUnmounted, ref } from 'vue'
 import { apiRequest, ApiError } from '../services/api'
 import { readKnowledgeFile, type DocumentPart } from '../services/documentReader'
 import AppIcon from './AppIcon.vue'
-import { example, type KnowledgeDocument } from '../services/knowledge'
+import type { KnowledgeDocument } from '../services/knowledge'
 
 const emit = defineEmits<{ saved: [doc: KnowledgeDocument] }>()
 const dialog = ref<HTMLDialogElement>()
@@ -27,11 +27,11 @@ function reset() {
   if (file.value) file.value.value = ''
 }
 onUnmounted(reset)
-function open(sample = false) {
+function open(sample?: { title: string; text: string }) {
   reset()
   if (sample) {
-    title.value = example.title
-    draft.value = example.text
+    title.value = sample.title
+    draft.value = sample.text
   }
   dialog.value?.showModal()
 }
