@@ -1,5 +1,7 @@
 import json
 import time
+from threading import Lock
+from fastapi import HTTPException
 import uuid
 import base64
 import ssl
@@ -10,6 +12,11 @@ from app.core.config import settings
 from app.core.mock import get_mock_response
 from app.core.security import mask_pii, unmask_pii
 
+TOKEN_URL = "https://ngw.devices.sberbank.ru:9443/api/v2/oauth"
+API_BASE = "https://gigachat.devices.sberbank.ru/api/v1"
+_token_lock = Lock()
+
+
 def provider_verify() -> ssl.SSLContext:
     return ssl.create_default_context(cafile=settings.GIGACHAT_CA_BUNDLE or None)
 
@@ -18,10 +25,15 @@ _token_cache = {"token": None, "expires_at": 0}
 
 
 def get_access_token() -> str:
+    with _token_lock:
+        return _access_token()
+
+
+def _access_token() -> str:
     if _token_cache["token"] and time.time() < _token_cache["expires_at"]:
         return _token_cache["token"]
 
-    url = "https://ngw.devices.sberbank.ru:9443/api/v2/oauth"
+    url = TOKEN_URL
     payload = f"scope={settings.GIGACHAT_SCOPE}"
 
     raw_key = settings.GIGACHAT_AUTH_KEY
@@ -42,7 +54,7 @@ def get_access_token() -> str:
     data = response.json()
 
     _token_cache["token"] = data["access_token"]
-    _token_cache["expires_at"] = time.time() + 1700
+    _token_cache["expires_at"] = min(time.time() + 1700, float(data.get("expires_at", 0))/1000 - 60) if data.get("expires_at") else time.time() + 1700
     return data["access_token"]
 
 
@@ -100,7 +112,7 @@ def ask_llm(prompt: str, kind: str = "generic") -> tuple[str, str, dict | None]:
 
         with OpenAI(
             api_key=token,
-            base_url="https://gigachat.devices.sberbank.ru/api/v1",
+            base_url=API_BASE,
             http_client=httpx.Client(verify=provider_verify()),
             max_retries=0,
         ) as client:
@@ -130,6 +142,8 @@ def ask_llm(prompt: str, kind: str = "generic") -> tuple[str, str, dict | None]:
     except Exception as e:
         print(f"[GigaChat Error] {type(e).__name__}", flush=True)
 
+        if settings.APP_ENV == "production":
+            raise HTTPException(503, "Provider unavailable") from None
         # Fallback на mock — но восстанавливать PII не нужно:
         # get_mock_response не знает о плейсхолдерах, а промпт уже был замаскирован.
         # Поэтому передаём ОРИГИНАЛЬНЫЙ prompt в mock, чтобы он работал корректно.
@@ -145,7 +159,7 @@ def stream_dialogue(prompt: str):
     if not settings.USE_MOCK and settings.GIGACHAT_AUTH_KEY:
         try:
             masked, _ = mask_pii(prompt)
-            with OpenAI(api_key=get_access_token(), base_url="https://gigachat.devices.sberbank.ru/api/v1",
+            with OpenAI(api_key=get_access_token(), base_url=API_BASE,
                         http_client=httpx.Client(verify=provider_verify()), max_retries=0) as client:
                 with client.chat.completions.create(
                     model="GigaChat", messages=[{"role": "user", "content": masked}],
@@ -163,6 +177,9 @@ def stream_dialogue(prompt: str):
             return
         except Exception as exc:
             print(f"[GigaChat stream] {type(exc).__name__}", flush=True)
+    if settings.APP_ENV == "production":
+        yield {"source": "unavailable"}
+        return
     latency = (time.monotonic() - started) * 1000
     log_usage("dialogue", "mock", latency)
     yield _usage_entry("dialogue", "mock", latency)

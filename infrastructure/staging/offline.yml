@@ -1,0 +1,16 @@
+services:
+  frontend:
+    build:
+      args: {VITE_OFFLINE_STAND: '1'}
+  ai:
+    command: ["python", "/app/fixture.py"]
+    volumes:
+      - ./staging/fixture.py:/app/fixture.py:ro
+    environment:
+      GIGACHAT_AUTH_KEY: offline-fixture
+  caddy:
+    environment:
+      SITE_ADDRESS: localhost
+    ports: !override ["127.0.0.1:58443:443"]
+networks:
+  provider: {internal: true}

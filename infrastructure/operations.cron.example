@@ -1,0 +1,7 @@
+# User crontab on the Docker host. Replace /srv/vector and run as the release user.
+# Keep the environment file private. Route failed jobs to your alerting system.
+SHELL=/bin/bash
+PATH=/usr/local/bin:/usr/bin:/bin
+*/5 * * * * cd /srv/vector && ./deploy.sh prod monitor >/dev/null
+10 2 * * * cd /srv/vector && ./deploy.sh prod backup
+20 3 * * 0 cd /srv/vector && ./deploy.sh prod restore-check

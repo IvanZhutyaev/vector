@@ -25,3 +25,14 @@ tmp/
 
 .DS_Store
 Thumbs.db
+
+# Isolated release credentials, local CAs, operational state and database dumps
+.env.offline
+.env.stage
+.operations/
+*.dump
+*.dump.sha256
+.env.prod.*
+!.env.prod.example
+.env.stage.*
+.env.offline.*

@@ -3,6 +3,7 @@ from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
+    APP_ENV: str = "development"
     AI_PORT: int = 8000
     AI_HOST: str = "0.0.0.0"
     RAG_ENCODER_DIR: str = ""
@@ -31,4 +32,14 @@ class Settings(BaseSettings):
         env_file=".env", env_file_encoding="utf-8", extra="ignore"
     )
 
+    def validate_release(self):
+        if self.APP_ENV != "production":
+            return
+        if self.USE_MOCK or self.RAG_LLM_URL or not self.GIGACHAT_AUTH_KEY.strip():
+            raise ValueError("Production requires GigaChat with mocks and local generation disabled")
+        if not self.RAG_ENCODER_DIR:
+            raise ValueError("Production requires a local document encoder")
+
+
 settings = Settings()
+settings.validate_release()

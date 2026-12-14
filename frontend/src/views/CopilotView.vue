@@ -15,7 +15,7 @@ const scope = ref<Scope>(route.query.document ? 'documents' : route.query.report
 const source = ref(String(route.query.document || route.query.report || ''))
 const months = ref([3,6,12].includes(Number(route.query.months)) ? Number(route.query.months) : 6)
 const turns = ref<Turn[]>([])
-const text = ref('')
+const text = ref(scope.value === 'all' && route.query.intent === 'priority' ? 'Что автоматизировать в первую очередь и почему?' : '')
 const error = ref('')
 const unavailable = ref(false)
 const input = ref<HTMLTextAreaElement>()

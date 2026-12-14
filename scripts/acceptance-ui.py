@@ -1,0 +1,86 @@
+"""Optional Linux/Chromium check. Only trusts the offline Caddy CA in a disposable profile."""
+from pathlib import Path
+import json
+import os
+import secrets
+import subprocess
+import tempfile
+import ssl
+import urllib.request
+
+from playwright.sync_api import sync_playwright
+
+url = "https://localhost:58443"
+ca = Path(".operations/offline/ca.pem").resolve()
+tls = ssl.create_default_context(cafile=str(ca))
+email, password = secrets.token_hex(10)+"@test.invalid", secrets.token_hex(18)
+
+
+def post(path, payload, token=""):
+    req = urllib.request.Request(url+"/api/v1/"+path, data=json.dumps(payload).encode(),
+                                 headers={"Authorization":"Bearer "+token, "Content-Type":"application/json"})
+    with urllib.request.urlopen(req, context=tls, timeout=12) as res:
+        return json.load(res)["data"]
+
+
+with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
+    for directory in (".pki/nssdb", ".local/share/pki/nssdb"):
+        folder = Path(home, directory)
+        folder.mkdir(parents=True)
+        cmd = ["certutil", "-d", "sql:" + str(folder)]
+        subprocess.run(cmd+["-N", "--empty-password"], check=True)
+        subprocess.run(cmd+["-A", "-t", "C,,", "-n", "vector-offline", "-i", str(ca)], check=True)
+    browser = driver.chromium.launch(executable_path="/usr/bin/chromium", headless=True,
+        env={**os.environ, "HOME":home, "XDG_DATA_HOME":str(Path(home, ".local/share"))})
+    page = browser.new_page(viewport={"width":1360,"height":920})
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.on("response", lambda r: errors.append((r.url, r.status)) if r.status >= 400 else None)
+    page.set_default_timeout(12000)
+    page.goto(url+"/login")
+    user = post("auth/register", dict(email=email,password=password,first_name="Антон",
+                                      last_name="Тестов",role="customer"))
+    post("companies", dict(name="Кофейня «Апрель»",industry="cafe",description="Приёмка",
+                           employee_count=15), user["tokens"]["access_token"])
+    page.locator("input[type=email]").fill(email)
+    page.locator("input[type=password]").fill(password)
+
+    def click(label, role="button"):
+        page.get_by_role(role, name=label, exact=True).click()
+
+    def layout():
+        page.wait_for_timeout(350)
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        assert not errors, errors
+
+    click("Войти")
+    page.wait_for_url("**/dashboard")
+    page.locator(".offline-notice").wait_for()
+    layout()
+    click("Аудит документа","link")
+    click("Пример аудита")
+    click("Сохранить в базе")
+    click("Запустить аудит")
+    page.locator(".audit .ranking").wait_for()
+    layout()
+    page.set_viewport_size({"width":390, "height":844})
+    layout()
+    click("Обсудить приоритеты","link")
+    assert "автоматизировать" in page.get_by_label("Вопрос копилоту").input_value()
+    click("Отправить вопрос")
+    page.locator(".fact-line").first.wait_for()
+    assert "100 ч/мес" in page.locator(".fact-line").first.inner_text()
+    page.locator(".fact-line button").first.click()
+    assert "Нагрузка отделов" in page.locator(".citation.open").inner_text()
+    layout()
+    click("Сравнить бюджеты")
+    for i, value in enumerate([100,900,50,14000,180000,240000]):
+        page.locator(".scenario input").nth(i).fill(str(value))
+    assert "-60000" in "".join(page.locator(".scenario [role=status]").inner_text().split())
+    layout()
+    click("Открыть источник","link")
+    page.wait_for_url("**/knowledge?document=*")
+    page.locator(".console h2").filter(has_text="Нагрузка отделов за месяц").wait_for()
+    layout()
+    browser.close()
+    print("Chromium HTTPS desktop/mobile journey OK")

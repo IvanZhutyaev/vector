@@ -1,0 +1,18 @@
+services:
+  backend:
+    build:
+      context: ../backend
+      secrets: [build_ca]
+  migrate:
+    build:
+      context: ../backend
+      secrets: [build_ca]
+  frontend:
+    build:
+      secrets: [build_ca]
+  ai:
+    build:
+      secrets: [pip_ca]
+secrets:
+  build_ca: {file: "${VECTOR_BUILD_CA:?}"}
+  pip_ca: {file: "${VECTOR_BUILD_CA:?}"}

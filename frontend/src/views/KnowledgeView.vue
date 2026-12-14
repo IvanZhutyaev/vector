@@ -10,6 +10,7 @@ import { apiRequest, ApiError } from '../services/api'
 import { example, type KnowledgeDocument, type Reading } from '../services/knowledge'
 
 const route = useRoute()
+const auditMode = ref(route.query.audit === '1')
 const importer = ref<InstanceType<typeof KnowledgeImport>>()
 const docs = ref<KnowledgeDocument[]>([])
 const selected = ref('')
@@ -110,6 +111,23 @@ async function cite(index: number) {
       </button>
     </div>
     <KnowledgeImport ref="importer" @saved="saved" />
+    <section v-if="auditMode && loaded && !report && !error" class="surface guide">
+      <div>
+        <small>Аудит документа · шаг {{ current ? '2 из 3' : '1 из 3' }}</small>
+        <h2>{{ current ? 'Проверьте выбранный документ' : 'Добавьте данные о процессе' }}</h2>
+        <p>{{ current ? 'Выбран документ «' + current.title + '». Аудит найдёт ручные операции и оценит резерв времени.' : 'Укажите объём за месяц, текущее и целевое время одной операции. Можно начать с примера ниже.' }}</p>
+      </div>
+      <button class="button primary" :disabled="!!busy" @click="current ? audit() : importer?.open()">{{ current ? 'Запустить аудит' : 'Выбрать документ' }} <AppIcon name="arrow" /></button>
+      <button class="icon-button" aria-label="Скрыть подсказку" @click="auditMode=false"><AppIcon name="close" /></button>
+    </section>
+    <section v-if="auditMode && report?.items.length && !busy" class="surface guide">
+      <div>
+        <small>Аудит документа · шаг 3 из 3</small>
+        <h2>Сравните результаты с другими процессами</h2>
+        <p>Замеры добавлены в аналитику компании. В копилоте можно проверить источники и сравнить бюджеты внедрения.</p>
+      </div>
+      <RouterLink class="button primary" to="/copilot?intent=priority"><AppIcon name="copilot" /> Обсудить приоритеты</RouterLink>
+    </section>
     <div v-if="error" role="alert" class="empty-block">
       <p>{{ error }}</p><button v-if="!loaded" class="text-button" @click="load">Обновить</button>
     </div>
@@ -195,6 +213,12 @@ async function cite(index: number) {
 </template>
 
 <style scoped>
+.guide { background: linear-gradient(110deg, #f8fbff, #e6eeff); display:flex; gap:14px; align-items:center; flex-wrap:wrap }
+.guide div { flex: 1 1 320px; min-width: 0; overflow-wrap:anywhere }
+.guide small { color:var(--primary); font-weight:750 }
+.guide h2 { font-size:1.13rem; margin:5px 0 }
+.guide p { color:var(--muted); font-size:.88rem; max-width:66ch }
+
 .welcome { display: grid; grid-template-columns: 2fr 3fr; align-items: center; gap: clamp(24px, 3vw, 52px); padding: clamp(22px, 3.2vw, 54px); background: radial-gradient(ellipse at 0 0, #e0ebff, transparent 65%), white }
 .kicker, .actions, .badges, .loading { display: flex; align-items: center; gap: 10px; flex-wrap: wrap }
 .kicker { font-size: .86rem; font-weight: 750; color: var(--primary) }

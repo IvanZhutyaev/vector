@@ -219,3 +219,6 @@
   .workspace-banner h2 { max-width: 77%; font-size: 1.38rem }
   .workspace-banner p { font-size: .86rem; margin-top: 16px }
 }
+
+.journey-actions { display: flex; flex-wrap: wrap; gap: 10px }
+@media (max-width: 470px) { .journey-actions .button { width: 100%; padding-inline: 8px } }

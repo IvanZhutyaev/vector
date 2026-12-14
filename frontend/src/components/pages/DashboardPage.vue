@@ -48,8 +48,12 @@ onMounted(async () => {
         <div>
           <span class="eyebrow">ДИАГНОСТИКА БИЗНЕСА</span>
           <h2>{{ workspace.diagnosticId ? 'Продолжите работу над запросом' : 'Что стоит автоматизировать?' }}</h2>
-          <p>{{ workspace.diagnosticId ? 'Ваши ответы сохранены. Вернитесь к диагностике и проверьте черновик.' : 'Сравните затраты времени до и после внедрения на примере своего процесса.' }}</p>
-          <RouterLink class="button primary" :to="workspace.diagnosticId ? '/new-request' : '/demo'">{{ workspace.diagnosticId ? 'К запросу' : 'Рассчитать эффект' }} <AppIcon name="arrow" /></RouterLink>
+          <p>{{ workspace.diagnosticId ? 'Ваши ответы сохранены. Вернитесь к диагностике и проверьте черновик.' : 'Загрузите регламент или таблицу. Аудит покажет, где команда теряет время. Обсудите с копилотом, какой процесс выбрать для пилота.' }}</p>
+          <div class="journey-actions">
+            <RouterLink v-if="workspace.diagnosticId" class="button primary" to="/new-request">К запросу <AppIcon name="arrow" /></RouterLink>
+            <RouterLink v-else class="button primary" to="/knowledge?audit=1"><AppIcon name="documents" /> Аудит документа</RouterLink>
+            <RouterLink class="button outline" to="/copilot?intent=priority"><AppIcon name="copilot" /> Обсудить приоритеты</RouterLink>
+          </div>
         </div>
         <img src="../../assets/prism.webp" alt="" />
       </section>

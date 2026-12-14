@@ -9,10 +9,17 @@ from app.core.limiter import limiter
 import os
 import uvicorn
 
+if settings.APP_ENV == "production":
+    # Warm up the same cached encoder instance used for document search.
+    from app.core.knowledge import encode
+    if not encode(["проверка"], "query")[0]:
+        raise RuntimeError("Encoder unavailable")
+
 app = FastAPI(
     title="Vector AI Core",
     description="Сервис AI-диагностики и матчинга",
     version="1.0.0",
+    openapi_url=None if settings.APP_ENV == "production" else "/openapi.json",
 )
 
 # Rate limiting
@@ -57,7 +64,7 @@ if __name__ == "__main__":
     # reload=True в Docker даёт лишний процесс-наблюдатель и может подвешивать контейнер.
     # Локальный hot-reload включается явно: AI_RELOAD=1 python -m app.main
     uvicorn.run(
-        "app.main:app",
+        "app.main:app" if os.getenv("AI_RELOAD") == "1" else app,
         host=settings.AI_HOST,
         port=settings.AI_PORT,
         reload=os.getenv("AI_RELOAD") == "1",

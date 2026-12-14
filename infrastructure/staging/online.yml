@@ -1,0 +1,4 @@
+services:
+  caddy:
+    environment: {SITE_ADDRESS: localhost}
+    ports: !override ["127.0.0.1:59443:443"]

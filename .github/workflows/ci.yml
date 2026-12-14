@@ -52,6 +52,19 @@ jobs:
           python-version: '3.13'
           cache: pip
           cache-dependency-path: ai/requirements.txt
+      - name: Validate release manifests
+        run: |
+          bash -n deploy.sh
+          ./deploy.sh offline init
+          GIGACHAT_AUTH_KEY=offline-fixture docker compose --env-file .env.offline -f infrastructure/docker-compose.prod.yml -f infrastructure/staging/offline.yml config --format json | python scripts/check-release.py offline
+          ./deploy.sh stage init
+          if docker compose --env-file .env.stage -f infrastructure/docker-compose.prod.yml -f infrastructure/staging/online.yml config --quiet 2>/dev/null; then
+            echo "Missing GigaChat credential accepted"
+            exit 1
+          fi
+          GIGACHAT_AUTH_KEY=synthetic-ci-configuration docker compose --env-file .env.stage -f infrastructure/docker-compose.prod.yml -f infrastructure/staging/online.yml config --format json | python scripts/check-release.py stage
+          ./deploy.sh prod init vector.example.org
+          GIGACHAT_AUTH_KEY=synthetic-ci-configuration docker compose --env-file .env.prod -f infrastructure/docker-compose.prod.yml config --format json | python scripts/check-release.py prod
       - name: Test and build Vue
         working-directory: frontend
         run: |
@@ -89,7 +102,7 @@ jobs:
           python scripts/check-sessions.py
       - name: Package verified build for main
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-        run: tar -czf "$RUNNER_TEMP/vector.tar.gz" frontend/dist ai/app ai/requirements*.txt scripts -C "$RUNNER_TEMP" vector-api
+        run: tar -czf "$RUNNER_TEMP/vector.tar.gz" frontend/dist ai/app ai/requirements*.txt scripts infrastructure deploy.sh DEPLOY.md -C "$RUNNER_TEMP" vector-api vector-migrate
       - name: Keep verified build for main
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

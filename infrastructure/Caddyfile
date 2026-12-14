@@ -1,24 +1,22 @@
-# HTTPS-терминация для «Вектор».
-# SITE_ADDRESS задаётся в .env.prod, например:
-#   203.0.113.10.sslip.io   — бесплатный домен по IP (sslip.io/nip.io)
-#   demo.duckdns.org        — DuckDNS (бесплатный аккаунт)
-# Caddy сам получит Let's Encrypt сертификат.
+{
+	metrics
+}
 
 {$SITE_ADDRESS} {
 	encode zstd gzip
-
-	# Долгие запросы: диагностика/отчёт ИИ может идти 30-120 секунд.
-	reverse_proxy frontend:80 {
-		transport http {
-			read_timeout 300s
-		}
-	}
-
-	# Базовые security-заголовки.
 	header {
-		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options nosniff
 		X-Frame-Options DENY
 		Referrer-Policy strict-origin-when-cross-origin
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		Content-Security-Policy "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; script-src 'self' 'wasm-unsafe-eval'"
+	}
+	reverse_proxy frontend:80 {
+		header_up X-Real-IP {remote_host}
+		transport http {
+			read_timeout 250s
+		}
 	}
 }

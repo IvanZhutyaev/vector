@@ -8,5 +8,6 @@ RUN --mount=type=secret,id=pip_ca \
     if [ "$RAG_DEPS" = "1" ]; then set -- -r requirements-rag.txt; fi && \
     pip install --no-cache-dir -r requirements.txt "$@"
 COPY app ./app
+RUN chmod -R a+rX /app/app
 EXPOSE 8000
 CMD ["python", "-m", "app.main"]

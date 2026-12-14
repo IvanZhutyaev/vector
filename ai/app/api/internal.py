@@ -12,7 +12,8 @@ import json
 import re
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
+from app.core.config import settings
 from fastapi.responses import StreamingResponse
 
 from app.core import audit, copilot, knowledge
@@ -351,6 +352,9 @@ def _dialogue_events(request: InternalDiagnosticRequest):
                     preview = text
                     yield {"type": "preview", "text": text}
         else:
+            if chunk["source"] == "unavailable":
+                yield {"type": "error", "code": "PROVIDER_UNAVAILABLE"}
+                return
             result = _dialogue_result(request, raw, chunk["source"], chunk)
             if result.message != preview:
                 yield {"type": "preview", "text": result.message}
@@ -403,6 +407,8 @@ def internal_diagnostic_complete(request: InternalDiagnosticRequest):
             print(f"[Internal report] попытка {attempt + 1}: {', '.join(problems)}")
 
     if result is None:
+        if settings.APP_ENV == "production":
+            raise HTTPException(503, "Could not validate diagnostic report")
         result = local_report(request)
         source = "mock"
 

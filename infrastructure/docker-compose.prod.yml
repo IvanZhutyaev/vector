@@ -1,50 +1,74 @@
-# Отдельный project name: dev-стек (docker-compose.yml) живёт в проекте
-# "infrastructure" — без этого контейнеры prod и dev пересеклись бы по именам.
 name: vector-prod
 
-# Production-стек «Вектор»: Caddy (HTTPS) -> nginx+SPA -> backend -> ai -> postgres.
-# Наружу открыты только 80/443 (Caddy). Остальные сервисы — во внутренней сети.
-#
-# Запуск (из корня репо):
-#   docker compose --env-file .env.prod -f infrastructure/docker-compose.prod.yml up -d --build
-#
-# Обновление кода:
-#   docker compose --env-file .env.prod -f infrastructure/docker-compose.prod.yml up -d --build backend ai frontend
+x-service: &service
+  restart: unless-stopped
+  logging:
+    driver: local
+    options: {max-size: "10m", max-file: "5"}
+  security_opt: ["no-new-privileges:true"]
+
+x-api: &api
+  image: vector-api:${RELEASE_TAG:-local}
+  build: ../backend
+  read_only: true
+  cap_drop: [ALL]
 
 services:
   caddy:
+    <<: *service
     image: caddy:2-alpine
-    restart: unless-stopped
     ports:
-      - "80:80"
-      - "443:443"
+      - "${HTTP_BIND:-80}:80"
+      - "${HTTPS_BIND:-443}:443"
+    networks: [public, edge]
     environment:
-      SITE_ADDRESS: ${SITE_ADDRESS:?Задайте SITE_ADDRESS в .env.prod, например 1.2.3.4.sslip.io}
+      SITE_ADDRESS: ${SITE_ADDRESS:?SITE_ADDRESS required}
+      NO_PROXY: "${NO_PROXY:-},frontend,localhost,127.0.0.1"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
     depends_on:
-      - frontend
+      frontend: {condition: service_healthy}
 
   frontend:
+    <<: *service
+    image: vector-web:${RELEASE_TAG:-local}
     build:
       context: ../frontend
       dockerfile: Dockerfile.prod
-    restart: unless-stopped
+    networks: [edge, web]
     depends_on:
-      - backend
+      backend: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "wget", "-Y", "off", "-qO", "/dev/null", "http://127.0.0.1/index.html"]
+      interval: 10s
+      timeout: 4s
+      retries: 5
+
+  migrate:
+    <<: *api
+    restart: "no"
+    entrypoint: ["/app/migrate"]
+    networks: [data]
+    environment:
+      APP_ENV: production
+      DATABASE_URL: postgres://vector:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD required}@postgres:5432/vector?sslmode=disable
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?APP_DB_PASSWORD required}
+    depends_on:
+      postgres: {condition: service_healthy}
 
   backend:
-    build:
-      context: ../backend
-    restart: unless-stopped
+    <<: [*api, *service]
+    networks: [web, data, inference]
+    stop_grace_period: 45s
     environment:
+      APP_ENV: production
       BACKEND_PORT: 8080
       AI_BASE_URL: http://ai:8000
-      # Same-origin: Caddy/nginx проксируют /api, CORS не нужен, но оставляем *.
-      CORS_ORIGIN: ${CORS_ORIGIN:-*}
-      JWT_SECRET: ${JWT_SECRET:?Задайте JWT_SECRET в .env.prod}
+      NO_PROXY: "${NO_PROXY:-},ai,localhost,127.0.0.1"
+      CORS_ORIGIN: https://${SITE_ADDRESS:?SITE_ADDRESS required}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET required}
       AI_RATE_LIMIT_RPM: ${AI_RATE_LIMIT_RPM:-20}
       AUTH_RATE_LIMIT_RPM: ${AUTH_RATE_LIMIT_RPM:-10}
       SCORING_WEIGHTS_JSON: ${SCORING_WEIGHTS_JSON:-}
@@ -53,38 +77,70 @@ services:
       PLATFORM_COMMISSION_PCT: ${PLATFORM_COMMISSION_PCT:-12}
       AI_INPUT_TOKEN_PRICE_RUB: ${AI_INPUT_TOKEN_PRICE_RUB:-500}
       AI_OUTPUT_TOKEN_PRICE_RUB: ${AI_OUTPUT_TOKEN_PRICE_RUB:-500}
-      DATABASE_URL: postgres://${POSTGRES_USER:-vector}:${POSTGRES_PASSWORD:-vector}@postgres:5432/${POSTGRES_DB:-vector}?sslmode=disable
+      DATABASE_URL: postgres://vector_app:${APP_DB_PASSWORD:?APP_DB_PASSWORD required}@postgres:5432/vector?sslmode=disable
     depends_on:
-      postgres:
-        condition: service_healthy
-      ai:
-        condition: service_started
+      migrate: {condition: service_completed_successfully}
+      ai: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "wget", "-Y", "off", "-qO", "/dev/null", "http://127.0.0.1:8080/readyz"]
+      interval: 10s
+      timeout: 6s
+      retries: 4
+      start_period: 20s
 
   ai:
+    <<: *service
+    image: vector-ai:${RELEASE_TAG:-local}
     build:
       context: ../ai
-    restart: unless-stopped
-    env_file:
-      - path: ../.env.prod
-        required: true
+      args: {RAG_DEPS: "1"}
+    networks: [inference, provider]
+    user: "${MODEL_UID:-65534}:${MODEL_GID:-65534}"
+    read_only: true
+    cap_drop: [ALL]
+    tmpfs: ["/tmp:size=128m"]
     environment:
-      AI_PORT: 8000
+      APP_ENV: production
+      USE_MOCK: "0"
+      RAG_ENCODER_DIR: /models
+      GIGACHAT_AUTH_KEY: ${GIGACHAT_AUTH_KEY:?GIGACHAT_AUTH_KEY required}
+      GIGACHAT_SCOPE: ${GIGACHAT_SCOPE:-GIGACHAT_API_PERS}
+      GIGACHAT_CA_BUNDLE: /run/ca.pem
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - ../tmp/models/model.onnx:/models/model.onnx:ro
+      - ../tmp/models/tokenizer.json:/models/tokenizer.json:ro
+      - ${GIGACHAT_CA_BUNDLE:-/etc/ssl/certs/ca-certificates.crt}:/run/ca.pem:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health',timeout=4)"]
+      interval: 15s
+      timeout: 6s
+      retries: 5
+      start_period: 45s
 
   postgres:
+    <<: *service
     image: postgres:16-alpine
-    restart: unless-stopped
+    networks: [data]
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-vector}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-vector}
-      POSTGRES_DB: ${POSTGRES_DB:-vector}
+      POSTGRES_USER: vector
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD required}
+      POSTGRES_DB: vector
     volumes:
       - vector_pg_prod:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-vector} -d ${POSTGRES_DB:-vector}"]
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "vector", "-d", "vector"]
       interval: 5s
-      timeout: 5s
-      retries: 10
+      timeout: 4s
+      retries: 12
 
+networks:
+  public: {}
+  edge: {internal: true}
+  web: {internal: true}
+  data: {internal: true}
+  inference: {internal: true}
+  provider: {}
 volumes:
   caddy_data:
   caddy_config:

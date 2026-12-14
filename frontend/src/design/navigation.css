@@ -95,3 +95,5 @@
 .account-copy { min-width: 0 }
 .account-copy > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .account-card > svg { display: none }
+
+.offline-notice { padding: 10px 20px; color: #724300; background: #fff3d4; text-align:center; font-size: .82rem; font-weight: 650 }

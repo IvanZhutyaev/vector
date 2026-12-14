@@ -10,6 +10,7 @@ import httpx
 from openai import OpenAI
 from pydantic import BaseModel, Field
 
+from app.core import llm
 from app.core.config import settings
 from app.core.llm import get_access_token, provider_verify, log_usage
 from app.core.security import detect_prompt_injection, mask_pii
@@ -165,7 +166,7 @@ def structured_completion(system: str, payload: str, schema: dict, max_tokens: i
     started = monotonic()
     model = settings.RAG_LLM_MODEL if local else "GigaChat"
     with OpenAI(api_key=settings.RAG_LLM_KEY or "local" if local else get_access_token(),
-                base_url=settings.RAG_LLM_URL if local else "https://gigachat.devices.sberbank.ru/api/v1",
+                base_url=settings.RAG_LLM_URL if local else llm.API_BASE,
                 http_client=httpx.Client(verify=True if local else provider_verify(), trust_env=not local),
                 max_retries=0) as client:
         completion = client.chat.completions.create(

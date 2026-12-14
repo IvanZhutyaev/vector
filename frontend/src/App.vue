@@ -5,6 +5,7 @@ import AppIcon from './components/AppIcon.vue'
 import { useWorkspaceStore } from './stores/workspace'
 import { platformApi, hasAuthTokens, type ApiNotification } from './services/api'
 const workspace = useWorkspaceStore()
+const offline = import.meta.env.VITE_OFFLINE_STAND === '1'
 const route = useRoute()
 const router = useRouter()
 const mobileOpen = ref(false)
@@ -59,6 +60,7 @@ onUnmounted(() => { window.removeEventListener('resize', closeWideMenu); if (not
     </aside>
     <button v-if="mobileOpen" class="scrim" type="button" aria-label="Закрыть меню" @click="mobileOpen = false"></button>
     <div class="main-frame"><header class="topbar"><div class="topbar-start"><button class="mobile-menu icon-button" type="button" :aria-expanded="mobileOpen" aria-label="Открыть меню" @click="mobileOpen = true"><AppIcon name="menu" /></button><div class="topbar-breadcrumb"><span>{{ workspace.profile.role === 'customer' ? 'Бизнес' : 'Разработчик' }}</span><span class="crumb-sep">/</span><strong>{{ title }}</strong></div></div><div class="topbar-end"><RouterLink to="/demo" class="demo-link"><AppIcon name="spark" :size="16" /> Демо</RouterLink><div class="notif-wrap"><button class="icon-button notif-bell" type="button" aria-label="Уведомления" @click="notifOpen = !notifOpen"><AppIcon name="bell" :size="19" /><span v-if="unreadCount" class="notif-badge">{{ unreadCount }}</span></button><div v-if="notifOpen" class="notif-panel surface"><div class="notif-head"><strong>Уведомления</strong><button v-if="unreadCount" class="button quiet" type="button" @click="markAllRead">Прочитать все</button></div><div v-if="!notifications.length" class="empty-block"><p>Пока пусто</p></div><button v-for="n in notifications" :key="n.id" class="notif-item" :class="{ unread: !n.is_read }" type="button" @click="openNotification(n)"><strong>{{ n.title }}</strong><p v-if="n.message">{{ n.message }}</p><small>{{ new Date(n.created_at).toLocaleString('ru-RU') }}</small></button></div></div><RouterLink to="/profile" class="topbar-avatar" aria-label="Открыть профиль">{{ (workspace.profile.role === 'customer' ? workspace.profile.company : workspace.profile.name).slice(0, 1).toUpperCase() }}</RouterLink></div></header><main>
+      <p v-if="offline" class="offline-notice" role="status">Изолированный стенд · Ответы GigaChat имитируются. Используйте только тестовые данные.</p>
       <RouterView v-slot="{ Component }">
         <Transition name="section-in"><component :is="Component" /></Transition>
       </RouterView>
