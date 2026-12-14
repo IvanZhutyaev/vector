@@ -69,9 +69,6 @@
 .demo-control input::-moz-range-thumb { background: var(--primary); border: 3px solid white; box-shadow: var(--shadow) }
 .instant-result { display: none }
 .demo-actions { flex-wrap: wrap; margin-top: auto; padding: 16px 0 21px; border-top: 1px solid var(--line) }
-.demo-plan { counter-reset: item; list-style: none; padding: 0; font-size: .94rem }
-.demo-plan li { display: flex; gap: 12px; margin: 14px 0 }
-.demo-plan li::before { counter-increment: item; content: '0' counter(item); color: var(--primary); font-weight: 780 }
 .demo-note-box { padding: 14px 18px; background: var(--tint); border-radius: 14px; font-size: .88rem; color: var(--depth) }
 .demo-note-box b { display: block; margin-bottom: 4px }
 .demo-body .tag-row { margin: 16px 0 24px }

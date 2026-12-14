@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import ProcessFlow from '../components/ProcessFlow.vue'
 import BusinessMap from '../components/BusinessMap.vue'
 import PilotDemo from '../components/PilotDemo.vue'
 import type { Inputs } from '../services/description'
@@ -178,9 +179,7 @@ onMounted(load)
                 <template v-else-if="step === 1">
                   <h2>{{ current.title }}</h2>
                   <p>{{ current.solution }}</p>
-                  <ol class="demo-plan">
-                    <li v-for="action in current.steps" :key="action">{{ action }}</li>
-                  </ol>
+                  <ProcessFlow :steps="current.steps.map(text => ({text}))" title="План пилота" />
                   <div class="demo-note-box"><b>Риск пилота</b> {{ current.risk }} {{ current.safeguard }}</div>
                 </template>
 

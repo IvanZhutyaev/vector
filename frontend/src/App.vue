@@ -9,7 +9,7 @@ const route = useRoute()
 const router = useRouter()
 const mobileOpen = ref(false)
 const isRegistration = computed(() => ['/register', '/login', '/demo'].includes(route.path))
-const customerNav = [{ label: 'Обзор', to: '/dashboard', icon: 'grid' }, { label: 'Мои запросы', to: '/requests', icon: 'briefcase' }, { label: 'Предложения', to: '/proposals', icon: 'file' }, { label: 'Специалисты', to: '/specialists', icon: 'users' }, { label: 'Диагностика', to: '/diagnostics', icon: 'spark' }]
+const customerNav = [{ label: 'Обзор', to: '/dashboard', icon: 'grid' }, { label: 'Мои запросы', to: '/requests', icon: 'briefcase' }, { label: 'Предложения', to: '/proposals', icon: 'file' }, { label: 'Специалисты', to: '/specialists', icon: 'users' }, { label: 'Диагностика', to: '/diagnostics', icon: 'spark' }, { label: 'База знаний', to: '/knowledge', icon: 'documents' }]
 const developerNav = [{ label: 'Обзор', to: '/dashboard', icon: 'grid' }, { label: 'Возможности', to: '/opportunities', icon: 'compass' }, { label: 'Мои предложения', to: '/my-proposals', icon: 'send' }, { label: 'Сохранённое', to: '/saved', icon: 'bookmark' }]
 const adminNav = [{ label: 'Администрирование', to: '/admin', icon: 'sliders' }]
 const nav = computed(() => {
@@ -37,7 +37,7 @@ async function openNotification(n: ApiNotification) {
 async function markAllRead() {
   try { await platformApi.markAllNotificationsRead(); notifications.value.forEach(n => { n.is_read = true }) } catch { /* ignore */ }
 }
-const title = computed(() => ({ dashboard: 'Обзор', requests: 'Мои запросы', proposals: 'Предложения', specialists: 'Специалисты', opportunities: 'Возможности', 'my-proposals': 'Мои предложения', saved: 'Сохранённое', profile: 'Профиль', 'new-request': 'Новый запрос', request: 'Запрос', opportunity: 'Возможность', compare: 'Сравнение предложений', specialist: 'Профиль специалиста', diagnostics: 'Диагностика', admin: 'Администрирование' } as Record<string,string>)[String(route.name)] || 'Рабочее пространство')
+const title = computed(() => ({ dashboard: 'Обзор', requests: 'Мои запросы', proposals: 'Предложения', specialists: 'Специалисты', opportunities: 'Возможности', 'my-proposals': 'Мои предложения', saved: 'Сохранённое', profile: 'Профиль', 'new-request': 'Новый запрос', request: 'Запрос', opportunity: 'Возможность', compare: 'Сравнение предложений', specialist: 'Профиль специалиста', diagnostics: 'Диагностика', knowledge: 'База знаний', admin: 'Администрирование' } as Record<string,string>)[String(route.name)] || 'Рабочее пространство')
 onMounted(() => {
   window.addEventListener('resize', closeWideMenu)
   void loadNotifications()

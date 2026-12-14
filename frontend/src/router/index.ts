@@ -34,6 +34,7 @@ export const router = createRouter({
     { path: '/compare/:id', name: 'compare', component: ComparePage },
     { path: '/specialists', name: 'specialists', component: SpecialistsPage },
     { path: '/specialist/:id', name: 'specialist', component: SpecialistProfilePage },
+    { path: '/knowledge', name: 'knowledge', component: () => import('../views/KnowledgeView.vue') },
     { path: '/diagnostics', name: 'diagnostics', component: DiagnosticsPage },
     { path: '/profile', name: 'profile', component: ProfilePage },
     { path: '/admin', name: 'admin', component: AdminPage },
@@ -44,6 +45,7 @@ export const router = createRouter({
 router.beforeEach(to => {
   const workspace = useWorkspaceStore()
   if (to.path === '/demo') return
+  if (to.path === '/knowledge' && workspace.profile.role === 'developer') return '/dashboard'
   const guestPages = ['/register', '/login']
   if (!workspace.registered && !guestPages.includes(to.path)) return '/login'
   if (workspace.registered && guestPages.includes(to.path)) return '/dashboard'

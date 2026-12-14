@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import EconomicsPanel from '../EconomicsPanel.vue'
+import ProcessFlow from '../ProcessFlow.vue'
 import DocumentImport from '../DocumentImport.vue'
 import MemoryPicker from '../MemoryPicker.vue'
 import AppIcon from '../AppIcon.vue'
@@ -177,6 +178,7 @@ onMounted(async () => {
             </button>
           </div>
           <div class="chat-sources" v-if="!selectedChat && !chatComplete && !platform.chatBusy && chatStage < platform.chatLimit">
+            <RouterLink class="text-button" to="/knowledge"><AppIcon name="documents" /> База знаний</RouterLink>
             <DocumentImport @insert="appendContext" />
             <MemoryPicker v-if="!chatStage && workspace.companyId" :company="workspace.companyId" @insert="appendContext" />
           </div>
@@ -229,7 +231,7 @@ onMounted(async () => {
   <p>{{ platform.diagResult.ai_fit }}</p>
   <details>
     <summary>Этапы, риски и оценка</summary>
-    <ol><li v-for="item in platform.diagResult.next_actions" :key="item">{{ item }}</li></ol>
+    <ProcessFlow v-if="platform.diagResult.next_actions?.length" :steps="platform.diagResult.next_actions.map((text: string) => ({text}))" title="План внедрения" />
     <p v-for="risk in platform.diagResult.risks" :key="risk">{{ risk }}</p>
     <p v-for="note in platform.diagResult.limitations" :key="note">{{ note }}</p>
     <p>Срок — {{ platform.draft.timeline || 'уточняется' }} · Бюджет — {{ platform.draft.budget || 'уточняется' }}</p>
