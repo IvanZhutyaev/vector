@@ -119,13 +119,18 @@ _ITEM = {"type": "object", "properties": {"text": {"type": "string"}, "source": 
          "required": ["text", "source"], "additionalProperties": False}
 
 
+_COMPARE = re.compile(r"сравн|отлич|разниц|перечислите|список", re.I)
+
+
 def generate(data: Reading, passages: list[str]) -> tuple[dict, str]:
     local = bool(settings.RAG_LLM_URL)
     if not local and (settings.USE_MOCK or not settings.GIGACHAT_AUTH_KEY):
         return {}, "extract"
     fields = ["claims", "steps"] if data.analysis else ["claims"]
+    compare = not data.analysis and _COMPARE.search(data.question)
+    max_claims = 3 if data.analysis or compare else 1
     schema = {"type": "object", "properties": {
-        name: {"type": "array", "items": _ITEM, "maxItems": 6 if name == "steps" else 3}
+        name: {"type": "array", "items": _ITEM, "maxItems": 6 if name == "steps" else max_claims}
         for name in fields}, "required": fields, "additionalProperties": False}
     system = (
         "Ты аналитик бизнес-процессов. Отвечай на русском языке только по фактам из источников. "
@@ -137,10 +142,18 @@ def generate(data: Reading, passages: list[str]) -> tuple[dict, str]:
         system += ("В claims опиши цель, важные ограничения и риски. В steps перечисли в порядке выполнения "
                    "до шести отдельных действий из документа. Каждый шаг содержит text (кто что делает, "
                    "до 90 символов) и source. Не включай в схему то, чего нет в документе.")
+        payload = json.dumps({"question": mask_pii(data.question)[0],
+                              "sources": [{"id": i, "text": s} for i, s in enumerate(passages, 1)]}, ensure_ascii=False)
     else:
-        system += "Дай прямой ответ на вопрос в 1–3 утверждениях. Пример формата: " + '{"claims":[{"text":"Ответ","source":1}]}'
-    payload = json.dumps({"question": mask_pii(data.question)[0],
-                          "sources": [{"id": i, "text": s} for i, s in enumerate(passages, 1)]}, ensure_ascii=False)
+        if compare:
+            system += "Приведи до трёх фактов для сравнения. Укажи источник каждого факта. "
+        else:
+            system += ('Найди одно предложение, которое прямо отвечает на вопрос пользователя. Учитывай синонимы. '
+                       'Верни только это предложение целиком, сохрани исполнителя и условие. '
+                       'Если такого предложения нет, верни {"claims":[]}. ')
+        system += 'Пример формата: {"claims":[{"text":"Ответ","source":1}]}'
+        payload = "\n".join(f"Источник {i}: " + json.dumps(s, ensure_ascii=False)
+                            for i, s in enumerate(passages, 1)) + "\nВопрос: " + mask_pii(data.question)[0]
     options = {}
     if local:
         options["response_format"] = {"type": "json_schema", "json_schema": {
@@ -233,10 +246,10 @@ def answer(data: Reading) -> dict:
     if provider in ("extract", "fallback"):
         raw = _excerpt(clean, data.analysis)
     claims = _validate(raw.get("claims"), clean, 3)
-    if not data.analysis:
+    if not data.analysis and not _COMPARE.search(data.question) and len(claims) > 1:
         overlap = [len(_terms(c["text"]) & _terms(data.question)) for c in claims]
-        focused = [c for c, score in zip(claims, overlap) if score >= min(2, max(overlap))]
-        claims = focused
+        threshold = min(2, max(overlap))
+        claims = [c for c, score in zip(claims, overlap) if score >= threshold]
     steps = _validate(raw.get("steps"), clean, 6) if data.analysis else []
     for item in claims + steps:
         item["source"] = positions[item["source"] - 1]

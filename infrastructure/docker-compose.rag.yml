@@ -1,0 +1,28 @@
+# Use with docker-compose.yml after running scripts/download-rag.sh.
+services:
+  ai:
+    build:
+      args:
+        RAG_DEPS: "1"
+    environment:
+      RAG_ENCODER_DIR: /models
+      RAG_LLM_URL: http://llm:8080/v1
+      RAG_LLM_MODEL: qwen2.5
+      RAG_LLM_KEY: ""
+    volumes:
+      - ../tmp/models:/models:ro
+    depends_on:
+      llm:
+        condition: service_healthy
+  llm:
+    image: ghcr.io/ggml-org/llama.cpp:server@sha256:5fc51507788384a3ff965ce5a9e970a26e6d2d8a869c10447834c320018f5f2a
+    restart: unless-stopped
+    volumes:
+      - ../tmp/models/qwen.gguf:/models/qwen.gguf:ro
+    command: ["-m", "/models/qwen.gguf", "--alias", "qwen2.5", "--host", "0.0.0.0", "--port", "8080", "-c", "8192", "-np", "1", "--no-webui", "--log-disable"]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+      start_period: 30s

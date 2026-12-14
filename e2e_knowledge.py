@@ -47,6 +47,13 @@ if __name__ == "__main__":
     call("/knowledge/"+doc["id"], stranger, method="DELETE", status=404)
     response = call("/knowledge/query", owner, query)
     print("Question", response["search"], response["provider"], response["claims"])
+    if os.getenv("VECTOR_REQUIRE_RAG") == "1":
+        assert doc["encoder"].startswith("multilingual-e5-")
+        assert response["search"] == "hybrid" and response["provider"] in ("local", "gigachat")
+        # No shared lexical roots between this question and its evidence.
+        paraphrase = call("/knowledge/query", owner, {"question": "Когда вернут средства?"})
+        assert any("5" in c["text"] and "Бухгалтерия" in paraphrase["sources"][c["source"]-1]["text"]
+                   for c in paraphrase["claims"]), paraphrase
     assert response["sources"][0]["location"] == "Страница 2"
     assert "test@example.org" not in str(response)
     assert any("48" in item["text"] and "48" in response["sources"][item["source"]-1]["text"]
@@ -55,6 +62,8 @@ if __name__ == "__main__":
     assert not irrelevant["claims"], irrelevant
     report = call("/knowledge/query", owner, {"document_id": doc["id"], "analysis": True})
     print("Analysis", report["provider"], report["steps"])
+    if os.getenv("VECTOR_REQUIRE_RAG") == "1":
+        assert report["provider"] in ("local", "gigachat")
     assert len(report["steps"]) >= 2
     assert all(1 <= row["source"] <= len(report["sources"]) for row in report["steps"])
     assert call("/knowledge/"+doc["id"], owner, method="DELETE")

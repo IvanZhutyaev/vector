@@ -109,6 +109,10 @@ async function cite(index: number) {
     <div v-else-if="loaded" class="library">
       <aside class="surface documents">
         <div class="section-heading"><strong>Документы</strong><small>{{ docs.length }} / 20</small></div>
+        <select class="mobile-docs" aria-label="Где искать" :value="selected" :disabled="!!busy" @change="select(($event.target as HTMLSelectElement).value)">
+          <option value="">Все документы</option>
+          <option v-for="doc in docs" :key="doc.id" :value="doc.id">{{ doc.title }}</option>
+        </select>
         <div class="doc-list">
           <button :disabled="!!busy" :aria-pressed="!selected" @click="select('')"><AppIcon name="documents" /> Все документы</button>
           <button v-for="doc in docs" :key="doc.id" :disabled="!!busy" :aria-pressed="doc.id === selected" @click="select(doc.id)">
@@ -179,6 +183,7 @@ async function cite(index: number) {
 .documents { padding: 14px }
 .documents .section-heading { padding: 6px 9px 15px }
 .documents > button { padding: 6px 10px }
+.mobile-docs { display: none }
 .doc-list { display: grid; gap: 5px; max-height: 65vh; overflow: auto; padding: 4px }
 .doc-list button { display: flex; text-align: left; align-items: center; padding: 14px 12px; gap: 11px; font-weight: 700; font-size: .9rem; border-radius: 14px }
 .doc-list button:hover, .source:hover { background: #f5f8fc }
@@ -215,9 +220,8 @@ async function cite(index: number) {
 @keyframes spin { to { transform: rotate(360deg) } }
 @media (max-width: 1080px) {
   .welcome, .library { grid-template-columns: minmax(0,1fr) }
-  .doc-list { display: flex; overflow: auto; max-height: 165px }
-  .doc-list button { flex: 0 0 auto; max-width: 230px }
-  .doc-list span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+  .doc-list { display: none }
+  .mobile-docs { display: block; margin-top: 6px; text-overflow: ellipsis }
   .documents .section-heading { padding-bottom: 5px }
 }
 @media (max-width: 540px) {

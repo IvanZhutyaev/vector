@@ -39,7 +39,7 @@ func retrieve(items []passage, analysis bool) []passage {
 	for _, value := range []func(passage) float64{
 		func(p passage) float64 { return p.lexical },
 		func(p passage) float64 {
-			if p.semantic < 0.80 {
+			if p.semantic < 0.785 {
 				return 0
 			}
 			return p.semantic
