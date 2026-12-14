@@ -68,4 +68,18 @@ if __name__ == "__main__":
     assert all(1 <= row["source"] <= len(report["sources"]) for row in report["steps"])
     assert call("/knowledge/"+doc["id"], owner, method="DELETE")
     assert not call("/knowledge/query", owner, query)["sources"]
-    print("Knowledge journey OK")
+    audit_doc = call("/knowledge", owner, {"title": "Нагрузка", "parts": [
+        {"location": "Страница 1", "text": "Оператор вручную ищет ответ."},
+        {"location": "Страница 2", "text": "Склад. 1200 позиций в месяц. Снизить время с 8 до 3 минут."},
+    ]}, status=201)
+    path = "/knowledge/" + audit_doc["id"] + "/audit"
+    call(path, stranger, method="POST", status=404)
+    audit = call(path, owner, method="POST")
+    assert audit["total"] == audit["found"] == 2
+    best, other = audit["items"]
+    assert (best["volume"], best["minutes"], best["target"]) == (1200, 8, 3)
+    assert best["location"] == "Страница 2" and "1200" in best["quote"]
+    assert other["volume"] is None and other["action"]
+    assert call("/knowledge/" + audit_doc["id"], owner, method="DELETE")
+    call(path, owner, method="POST", status=404)
+    print("Knowledge and audit journey OK")

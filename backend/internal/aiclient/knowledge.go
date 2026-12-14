@@ -40,3 +40,28 @@ func (c *Client) Read(ctx context.Context, question string, analysis bool, passa
 		"question": question, "analysis": analysis, "passages": passages,
 	})
 }
+
+type AuditItem struct {
+	Source   int      `json:"source"`
+	Quote    string   `json:"quote"`
+	Location string   `json:"location"`
+	Label    string   `json:"label"`
+	Signal   string   `json:"signal"`
+	Volume   *int     `json:"volume"`
+	Minutes  *float64 `json:"minutes"`
+	Target   *float64 `json:"target"`
+	Action   string   `json:"action"`
+	Check    string   `json:"check"`
+	Provider string   `json:"provider"`
+}
+
+type Audit struct {
+	Items   []AuditItem `json:"items"`
+	Found   int         `json:"found"`
+	Blocked int         `json:"blocked"`
+	Total   int         `json:"total"`
+}
+
+func (c *Client) Audit(ctx context.Context, texts []string) (Audit, error) {
+	return postJSON[Audit](ctx, c, "/internal/knowledge/audit", map[string]any{"passages": texts})
+}

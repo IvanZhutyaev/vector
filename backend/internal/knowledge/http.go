@@ -217,3 +217,43 @@ func (h *Handler) read(ctx context.Context, s scope, input query) (result, error
 	out.Answer, err = h.AI.Read(ctx, input.Question, input.Analysis, texts)
 	return out, err
 }
+
+// Audit scans the entire bounded document. The owner and locations are resolved here.
+func (h *Handler) Audit(w http.ResponseWriter, r *http.Request) {
+	s, ok := h.scope(w, r)
+	if !ok {
+		return
+	}
+	id := r.PathValue("id")
+	if len(id) != 36 {
+		invalid(w, "Выберите документ для аудита.")
+		return
+	}
+	items, err := s.search(r.Context(), id, "", aiclient.Vector{})
+	if err != nil {
+		unavailable(w)
+		return
+	}
+	if len(items) == 0 {
+		response.Error(w, 404, "NOT_FOUND", "Документ не найден.", nil)
+		return
+	}
+	texts := make([]string, len(items))
+	for i, item := range items {
+		texts[i] = item.Text
+	}
+	out, err := h.AI.Audit(r.Context(), texts)
+	if err != nil {
+		unavailable(w)
+		return
+	}
+	out.Total = len(items)
+	for i, item := range out.Items {
+		if item.Source < 1 || item.Source > len(items) || item.Quote == "" || !strings.Contains(texts[item.Source-1], item.Quote) {
+			unavailable(w)
+			return
+		}
+		out.Items[i].Location = items[item.Source-1].Location
+	}
+	response.OK(w, out)
+}

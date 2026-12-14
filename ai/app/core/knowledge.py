@@ -123,9 +123,6 @@ _COMPARE = re.compile(r"сравн|отлич|разниц|перечислит�
 
 
 def generate(data: Reading, passages: list[str]) -> tuple[dict, str]:
-    local = bool(settings.RAG_LLM_URL)
-    if not local and (settings.USE_MOCK or not settings.GIGACHAT_AUTH_KEY):
-        return {}, "extract"
     fields = ["claims", "steps"] if data.analysis else ["claims"]
     compare = not data.analysis and _COMPARE.search(data.question)
     max_claims = 3 if data.analysis or compare else 1
@@ -154,6 +151,13 @@ def generate(data: Reading, passages: list[str]) -> tuple[dict, str]:
         system += 'Пример формата: {"claims":[{"text":"Ответ","source":1}]}'
         payload = "\n".join(f"Источник {i}: " + json.dumps(s, ensure_ascii=False)
                             for i, s in enumerate(passages, 1)) + "\nВопрос: " + mask_pii(data.question)[0]
+    return structured_completion(system, payload, schema, 680 if data.analysis else 320)
+
+
+def structured_completion(system: str, payload: str, schema: dict, max_tokens: int) -> tuple[dict, str]:
+    local = bool(settings.RAG_LLM_URL)
+    if not local and (settings.USE_MOCK or not settings.GIGACHAT_AUTH_KEY):
+        return {}, "extract"
     options = {}
     if local:
         options["response_format"] = {"type": "json_schema", "json_schema": {
@@ -166,7 +170,7 @@ def generate(data: Reading, passages: list[str]) -> tuple[dict, str]:
                 max_retries=0) as client:
         completion = client.chat.completions.create(
             model=model, messages=[{"role": "system", "content": system}, {"role": "user", "content": payload}],
-            temperature=0, max_tokens=680 if data.analysis else 320, timeout=70, **options)
+            temperature=0, max_tokens=max_tokens, timeout=70, **options)
     usage = completion.usage
     source = "local" if local else "gigachat"
     log_usage("knowledge", source, (monotonic() - started) * 1000,

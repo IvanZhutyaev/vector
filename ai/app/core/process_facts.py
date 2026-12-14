@@ -21,7 +21,10 @@ _TOOLS = {
 
 
 def process_facts(request: InternalDiagnosticRequest) -> dict:
-    answers = answers_for(request)
+    return extract_facts(answers_for(request))
+
+
+def extract_facts(answers: list[str]) -> dict:
     case = classify(answers)
     text = "\n".join(answers).lower().replace("ё", "е")
     text = re.sub(r"(?<=\d)[ \u00a0\u202f](?=\d{3}\b)", "", text)

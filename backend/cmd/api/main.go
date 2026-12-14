@@ -197,6 +197,7 @@ func main() {
 	mux.Handle("GET /api/v1/knowledge", authMiddleware(http.HandlerFunc(library.List)))
 	mux.Handle("POST /api/v1/knowledge", authMiddleware(aiLimiter(http.HandlerFunc(library.Add))))
 	mux.Handle("POST /api/v1/knowledge/query", authMiddleware(aiLimiter(http.HandlerFunc(library.Query))))
+	mux.Handle("POST /api/v1/knowledge/{id}/audit", authMiddleware(aiLimiter(http.HandlerFunc(library.Audit))))
 	mux.Handle("DELETE /api/v1/knowledge/{id}", authMiddleware(http.HandlerFunc(library.Delete)))
 
 	mux.Handle("POST /api/v1/diagnostics", authMiddleware(aiLimiter(http.HandlerFunc(diagnosticHandler.Start))))
