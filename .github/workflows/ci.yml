@@ -99,6 +99,7 @@ jobs:
           done
           python e2e_scenario.py
           python e2e_knowledge.py
+          python e2e_processes.py
           python scripts/check-sessions.py
       - name: Package verified build for main
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'

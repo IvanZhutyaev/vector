@@ -97,7 +97,7 @@ async function save() {
         <h2 id="import-title">{{ previous ? 'Новая версия документа' : 'Добавить документ' }}</h2>
         <button type="button" class="icon-button" aria-label="Закрыть" :disabled="busy" @click="dialog?.close()"><AppIcon name="close" /></button>
       </div>
-      <p v-if="previous">Текущий текст «{{ previous.title }}» и результаты аудита будут удалены после сохранения. Восстановить версию {{ previous.version }} нельзя.</p>
+      <p v-if="previous">Текущий текст «{{ previous.title }}», результаты аудита и история моделей процессов будут удалены после сохранения. Восстановить версию {{ previous.version }} нельзя.</p>
       <input ref="file" type="file" hidden accept=".txt,.md,.pdf,.xlsx,.csv,.docx" @change="loadFile" />
       <button type="button" class="upload" :disabled="busy || reading" @click="file?.click()">
         <AppIcon name="documents" :size="26" />

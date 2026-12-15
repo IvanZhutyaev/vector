@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Вектор API
-  version: 0.6.0
+  version: 0.7.0
   description: >
     Публичный контракт между frontend и Go Backend.
     Версия 0.6.0: Trust Score по подтверждённым пилотам и ответам на приглашения;
@@ -112,7 +112,7 @@ paths:
                         items:
                           type: object
                           properties:
-                            kind: { type: string, enum: [management, task, diagnostic, audit, document] }
+                            kind: { type: string, enum: [management, task, diagnostic, audit, document, process] }
                             id: { type: string }
                             title: { type: string }
                             detail: { type: string }
@@ -276,6 +276,95 @@ paths:
       responses:
         "200": { description: Документ и фрагменты удалены }
         "404": { description: Документ не найден }
+  /api/v1/knowledge/{id}/discover:
+    post:
+      operationId: discoverProcesses
+      summary: Выделить процессы из текущего документа без сохранения
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Черновик с цитатами и сведениями о покрытии
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: object
+                    properties:
+                      version: { type: integer, minimum: 1 }
+                      provider: { type: string, enum: [local, gigachat, rules, fallback] }
+                      model: { type: string }
+                      latency_ms: { type: number }
+                      total: { type: integer, description: Число фрагментов }
+                      assisted: { type: integer, description: Строки с ответом модели }
+                      blocked: { type: integer, description: Исключённые защитным фильтром фрагменты }
+                      omitted: { type: integer, description: Кандидаты вне результата }
+                      processes: { type: array, maxItems: 6, items: { $ref: "#/components/schemas/ProcessPlan" } }
+        "404": { description: Документ недоступен }
+        "503": { description: Сервис анализа недоступен }
+  /api/v1/knowledge/{id}/processes:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: readProcesses
+      summary: Прочитать указанную или последнюю сохранённую модель и историю
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: revision, in: query, schema: { type: integer, minimum: 1 } }
+      responses:
+        "200":
+          description: До первого сохранения revision равна нулю и список пуст
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    allOf:
+                      - $ref: "#/components/schemas/ProcessSnapshot"
+                      - type: object
+                        properties:
+                          history:
+                            type: array
+                            maxItems: 20
+                            items:
+                              type: object
+                              properties:
+                                revision: { type: integer }
+                                created_at: { type: string, format: date-time }
+        "404": { description: Документ или версия недоступны }
+    post:
+      operationId: saveProcesses
+      summary: Сохранить все процессы документа одной новой версией
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/ProcessSnapshot"
+                - type: object
+                  properties:
+                    processes: { type: array, minItems: 1, items: { $ref: "#/components/schemas/ProcessPlan" } }
+      responses:
+        "200":
+          description: Сохранённая версия с проверенными местами цитат
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data: { $ref: "#/components/schemas/ProcessSnapshot" }
+        "400": { description: Некорректная модель или цитата }
+        "404": { description: Документ недоступен }
+        "409": { description: Документ или модель изменились }
   /api/v1/knowledge/{id}/audit:
     post:
       operationId: auditKnowledge
@@ -2020,6 +2109,46 @@ components:
           items: { type: string, minLength: 1, maxLength: 600 }
         document_id: { type: string, format: uuid, description: Только для documents }
         diagnostic_id: { type: string, format: uuid, description: Только для diagnostics }
+    ProcessSnapshot:
+      type: object
+      required: [version, revision, processes]
+      properties:
+        version: { type: integer, minimum: 1, description: Версия исходного документа }
+        revision: { type: integer, minimum: 0, description: При записи передать последнюю известную версию модели }
+        processes: { type: array, maxItems: 6, items: { $ref: "#/components/schemas/ProcessPlan" } }
+    ProcessPlan:
+      type: object
+      required: [name, steps]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        volume: { type: integer, minimum: 1, maximum: 1000000, nullable: true }
+        hourly: { type: number, minimum: 0, maximum: 1000000, nullable: true }
+        conversion: { type: number, minimum: 0, maximum: 100, nullable: true }
+        monthly: { type: number, minimum: 0, maximum: 10000000000, nullable: true }
+        upfront: { type: number, minimum: 0, maximum: 10000000000, nullable: true }
+        steps:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items:
+            type: object
+            required: [action, depends]
+            properties:
+              source: { type: integer, minimum: 0, description: Номер фрагмента с единицы либо ноль для ручного этапа }
+              quote: { type: string, description: Дословный фрагмент или пустая строка для ручного этапа }
+              location: { type: string, description: Определяется сервером }
+              action: { type: string, minLength: 1, maxLength: 160 }
+              proposal: { type: string, maxLength: 240 }
+              role: { type: string, maxLength: 80 }
+              owner: { type: string, maxLength: 80 }
+              minutes: { type: number, minimum: 0, maximum: 1440, nullable: true }
+              target: { type: number, minimum: 0, maximum: 1440, nullable: true }
+              depends:
+                type: array
+                description: Номера предыдущих этапов этого процесса с единицы
+                uniqueItems: true
+                maxItems: 9
+                items: { type: integer, minimum: 1, maximum: 9 }
     KnowledgeInput:
       type: object
       required: [title, parts]

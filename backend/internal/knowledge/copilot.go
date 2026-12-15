@@ -109,6 +109,11 @@ func (h *Handler) consult(ctx context.Context, s scope, in copilotInput) (aiclie
 	}
 	search := "none"
 	if in.Scope == "all" || in.Scope == "documents" {
+		models, err := s.processSources(ctx, in.DocumentID, query)
+		if err != nil {
+			return empty, err
+		}
+		data.Evidence = append(data.Evidence, models...)
 		vector, err := h.AI.Embed(ctx, query)
 		if err != nil && ctx.Err() != nil {
 			return empty, ctx.Err()

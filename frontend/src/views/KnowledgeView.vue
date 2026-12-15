@@ -6,12 +6,14 @@ import AppIcon from '../components/AppIcon.vue'
 import BusinessAudit from '../components/BusinessAudit.vue'
 import { auditExample, type Audit } from '../services/audit'
 import KnowledgeImport from '../components/KnowledgeImport.vue'
+import ProcessStudio from '../components/ProcessStudio.vue'
 import ProcessFlow from '../components/ProcessFlow.vue'
 import { apiRequest, ApiError } from '../services/api'
 import { handbook } from '../services/sever'
 import { example, type KnowledgeDocument, type Reading } from '../services/knowledge'
 
 const route = useRoute()
+const studio = ref<InstanceType<typeof ProcessStudio>>()
 const auditMode = ref(route.query.audit === '1')
 const importer = ref<InstanceType<typeof KnowledgeImport>>()
 const docs = ref<KnowledgeDocument[]>([])
@@ -75,6 +77,10 @@ function load() {
     select(match?.id || (requested ? '' : docs.value[0]?.id || ''))
     if (requested && !match) error.value = 'Документ больше не доступен.'
     loaded.value = true
+    if (match && route.query.process === '1') {
+      await nextTick()
+      studio.value?.open()
+    }
   })
 }
 onMounted(load)
@@ -83,7 +89,7 @@ function saved(doc: KnowledgeDocument) {
   select(doc.id)
 }
 function remove(doc: KnowledgeDocument) {
-  if (!confirm('Удалить «' + doc.title + '» и все фрагменты из базы знаний?')) return
+  if (!confirm('Удалить «' + doc.title + '» и все его фрагменты и версии моделей из базы знаний?')) return
   run('Удаляем документ…', async () => {
     await apiRequest('/knowledge/' + doc.id, { method: 'DELETE' })
     docs.value = docs.value.filter(d => d.id !== doc.id)
@@ -127,6 +133,7 @@ async function cite(index: number) {
         <AppIcon name="plus" /> Добавить документ
       </button>
     </div>
+    <ProcessStudio v-if="current" :key="current.id + current.version" ref="studio" :doc="current" />
     <KnowledgeImport ref="importer" @saved="saved" />
     <section v-if="auditMode && loaded && !response && !report && !error && !subset.length" class="surface guide">
       <div>
@@ -204,6 +211,7 @@ async function cite(index: number) {
           <button v-if="regulations.length === 2 && !response?.conflict" class="hint" :disabled="!!busy" @click="compareReturns">Сравнить сроки проверки возврата в двух документах →</button>
           <button v-else-if="current?.title === example.title && !prompt" class="hint" :disabled="!!busy" @click="prompt = example.question">{{ example.question }}</button>
           <div class="actions">
+            <button v-if="current" class="button primary" :disabled="!!busy" @click="studio?.open()"><AppIcon name="grid" /> Модели процессов</button>
             <button class="button quiet" :disabled="!!busy || !current" @click="ask(true)"><AppIcon name="network" /> Анализ и схема</button>
             <button class="button dark" :disabled="!!busy || !current" @click="audit"><AppIcon name="sales" /> Аудит затрат</button>
             <RouterLink v-if="current" class="text-button" :to="{path:'/copilot',query:{document:current.id}}"><AppIcon name="copilot" /> Копилот</RouterLink>

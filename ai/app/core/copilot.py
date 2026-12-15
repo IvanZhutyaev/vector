@@ -12,7 +12,7 @@ from app.core.security import detect_prompt_injection, mask_pii
 
 
 class Evidence(BaseModel):
-    kind: Literal["document", "diagnostic", "management", "audit", "task"]
+    kind: Literal["document", "diagnostic", "management", "audit", "task", "process"]
     id: str = ""
     title: str
     detail: str = ""
@@ -26,7 +26,7 @@ class Request(BaseModel):
     scope: Literal["all", "documents", "diagnostics", "management"]
     months: Literal[3, 6, 12] = 6
     dashboard: dict | None = None
-    evidence: list[Evidence] = Field(default_factory=list, max_length=12)
+    evidence: list[Evidence] = Field(default_factory=list, max_length=14)
 
 
 _TOPICS = {
@@ -215,6 +215,18 @@ def consult(data: Request) -> dict:
     if any(detect_prompt_injection(q) for q in [data.question, *data.previous]):
         return {**empty, "topic": "blocked"}
     query = " ".join([*data.previous, data.question])
+    # Reviewed models are supplied by the API from the current revision only.
+    explicit = re.search(r"модел|узк\w* мест|этап|зависимост|исполнител|отвечает|последовательност", data.question, re.I)
+    metrics = re.search(r"резерв|автоматиз|эффект|трудозатрат|экономи", data.question, re.I)
+    if data.scope in ("all", "documents") and (explicit or metrics):
+        plans = [s for item in data.evidence if item.kind == "process" and (s := _clean(item))]
+        if plans:
+            terms = knowledge._terms(query) - {"моде", "проц", "этап", "узко", "мест", "авто", "эффе", "экон", "резе"}
+            relevant = [p for p in plans if knowledge._terms(p.detail) & terms]
+            plans = (relevant or (plans if data.scope == "documents" or explicit else []))[:4]
+        if plans:
+            return {**empty, "provider": "calculation", "topic": "priority", "sources": plans,
+                    "claims": [{"source": i, "text": p.text} for i, p in enumerate(plans, 1)]}
     fixed, other, topic = _select(data, query)
     sources = fixed + other
     if not sources:

@@ -6,7 +6,7 @@ export const scopes = {
 }
 export type Scope = keyof typeof scopes
 export const sourceNames = {
-  management: 'Аналитика', diagnostic: 'Диагностика', audit: 'Аудит', document: 'Документ', task: 'Проект',
+  management: 'Аналитика', diagnostic: 'Диагностика', audit: 'Аудит', process: 'Модель процесса', document: 'Документ', task: 'Проект',
 }
 export const providers = {
   local: 'Ответ LLM', gigachat: 'GigaChat', calculation: 'Расчёт по данным',
@@ -46,6 +46,7 @@ export function linkTo(s: Source, months: number) {
   switch (s.kind) {
     case 'management': return '/management?months=' + months
     case 'diagnostic': return '/diagnostics?report=' + encodeURIComponent(s.id)
+    case 'process': return '/knowledge?document=' + encodeURIComponent(s.id) + '&process=1'
     case 'task': return '/request/' + encodeURIComponent(s.id)
     default: return '/knowledge?document=' + encodeURIComponent(s.id)
   }

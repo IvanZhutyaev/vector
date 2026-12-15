@@ -73,6 +73,9 @@ func (s scope) save(ctx context.Context, title, hash string, index aiclient.Inde
 			return d, errStale
 		}
 		if err == nil {
+			_, err = tx.Exec(ctx, `DELETE FROM process_models WHERE document_id=$1`, d.ID)
+		}
+		if err == nil {
 			_, err = tx.Exec(ctx, `DELETE FROM knowledge_chunks WHERE document_id=$1`, d.ID)
 		}
 	}

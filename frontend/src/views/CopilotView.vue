@@ -15,7 +15,7 @@ const scope = ref<Scope>(route.query.document ? 'documents' : route.query.report
 const source = ref(String(route.query.document || route.query.report || ''))
 const months = ref([3,6,12].includes(Number(route.query.months)) ? Number(route.query.months) : 6)
 const turns = ref<Turn[]>([])
-const text = ref(scope.value === 'all' && route.query.intent === 'priority' ? 'Что автоматизировать в первую очередь и почему?' : '')
+const text = ref(route.query.intent === 'model' ? 'Где узкое место и каков эффект по сохранённой модели процесса?' : scope.value === 'all' && route.query.intent === 'priority' ? 'Что автоматизировать в первую очередь и почему?' : '')
 const error = ref('')
 const unavailable = ref(false)
 const input = ref<HTMLTextAreaElement>()
@@ -32,6 +32,7 @@ const isLibrary = computed(() => ['documents','diagnostics'].includes(scope.valu
 const icons = { all:'grid', management:'sales', documents:'documents', diagnostics:'spark' }
 const promptList = computed(() => {
   if (scope.value === 'documents') return [
+    ['network','Модель','Какие этапы, зависимости и узкие места есть в сохранённой модели?'],
     ['file','Условия','Какие сроки и условия указаны в документе?'],
     ['users','Роли','Кто отвечает за выполнение процесса по регламенту?'],
   ]

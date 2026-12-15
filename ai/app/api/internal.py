@@ -17,7 +17,7 @@ from app.core.config import settings
 from app.core.security import detect_prompt_injection
 from fastapi.responses import StreamingResponse
 
-from app.core import audit, copilot, knowledge, runtime
+from app.core import audit, copilot, discovery, knowledge, runtime
 from app.core.estimation import apply_estimate
 from app.core.estimation.prose import filter_estimates
 from app.core.llm import ask_llm, stream_dialogue
@@ -499,4 +499,5 @@ internal_router.post("/internal/knowledge/index")(knowledge.index_document)
 internal_router.post("/internal/knowledge/query")(knowledge.query_vector)
 internal_router.post("/internal/knowledge/answer")(knowledge.measured(knowledge.answer))
 internal_router.post("/internal/knowledge/audit")(knowledge.measured(audit.review))
+internal_router.post("/internal/knowledge/processes")(knowledge.measured(discovery.discover))
 internal_router.post("/internal/copilot")(knowledge.measured(copilot.consult))
