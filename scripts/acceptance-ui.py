@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 import ssl
 import urllib.request
+from zipfile import ZipFile
 
 from playwright.sync_api import sync_playwright
 
@@ -78,6 +79,22 @@ with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
     page.wait_for_url("**/management")
     page.locator("dialog[open]").wait_for(state="hidden")
     click("Пример отчёта")
+    for label, ext in (("PDF", "pdf"), ("Word", "docx"), ("Excel", "xlsx")):
+        click("Скачать отчёт")
+        dialog = page.get_by_role("dialog", name="Скачать отчёт")
+        assert "Учебные данные" in dialog.inner_text()
+        layout()
+        with page.expect_download(timeout=30000) as ready:
+            dialog.get_by_role("button", name=label).click()
+        file = ready.value
+        assert file.suggested_filename.startswith("vector-demo-management-")
+        assert file.suggested_filename.endswith("." + ext)
+        if ext == "pdf":
+            assert file.path().read_bytes().startswith(b"%PDF-")
+        else:
+            with ZipFile(file.path()) as archive:
+                xml = archive.read("word/document.xml" if ext == "docx" else "xl/sharedStrings.xml")
+                assert "Нагрузка отделов за месяц" in xml.decode("utf-8")
     months = page.locator(".history .columns button")
     months.last.focus()
     page.keyboard.press("Home")

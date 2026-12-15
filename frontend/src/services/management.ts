@@ -108,3 +108,11 @@ export function reportCSV(report: CompanyReport, history: Month[], priorities: P
     ['Окупаемость, мес.', result.payback ?? 'Не окупается'])
   return '\uFEFF' + rows.map(row => row.map(csvCell).join(';')).join('\r\n')
 }
+
+export function taskStatus(task: CompanyReport['attention'][number]) {
+  if (task.pilot === 'SUBMITTED') return 'Проверить результаты'
+  if (task.pilot === 'REVISION_REQUESTED') return 'На доработке'
+  if (task.pilot === 'ACTIVE') return 'В пилоте'
+  if (task.status === 'ASSIGNED') return 'Запустить пилот'
+  return task.status === 'IN_REVIEW' ? 'Сравнить предложения' : 'Подбор исполнителя'
+}

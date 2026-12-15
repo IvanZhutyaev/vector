@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import ReportExport from '../components/ReportExport.vue'
+import { useWorkspaceStore } from '../stores/workspace'
+import { managementReport } from '../services/reports/model'
 import LoadingState from '../components/LoadingState.vue'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
@@ -7,7 +10,7 @@ import ManagementHistory from '../components/ManagementHistory.vue'
 import ManagementPortfolio from '../components/ManagementPortfolio.vue'
 import EconomicsPanel from '../components/EconomicsPanel.vue'
 import { apiRequest, ApiError } from '../services/api'
-import { amount, asHours, displayDate, fmt, groupProcesses, reportCSV, totals, type CompanyReport, type Priority } from '../services/management'
+import { taskStatus, amount, asHours, displayDate, fmt, groupProcesses, reportCSV, totals, type CompanyReport, type Priority } from '../services/management'
 import { managementDemo } from '../services/managementDemo'
 import { demoCosts, rub, type Costs } from '../services/economics'
 
@@ -89,6 +92,11 @@ function changeSource(row: Priority, group: string, key: string) {
   const next = groups.value.get(group)?.find(v => v.key === key)
   if (next?.saved && (wasSelected || !row.saved)) included.value.push(key)
 }
+const workspace = useWorkspaceStore()
+function buildReport() {
+  return managementReport(data.value!,history.value,priorities.value,included.value,costs.value,
+    demo.value || workspace.profile.email.endsWith('@demo.invalid'))
+}
 function exportReport() {
   if (!data.value) return
   const csv = reportCSV(data.value, history.value, priorities.value, included.value, costs.value, demo.value)
@@ -97,13 +105,6 @@ function exportReport() {
   link.href = URL.createObjectURL(new Blob([csv], { type:'text/csv;charset=utf-8' }))
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 5000)
-}
-function status(task: CompanyReport['attention'][number]) {
-  if (task.pilot === 'SUBMITTED') return 'Проверить результаты'
-  if (task.pilot === 'REVISION_REQUESTED') return 'На доработке'
-  if (task.pilot === 'ACTIVE') return 'В пилоте'
-  if (task.status === 'ASSIGNED') return 'Запустить пилот'
-  return task.status === 'IN_REVIEW' ? 'Сравнить предложения' : 'Подбор исполнителя'
 }
 function overdue(deadline: string) {
   return Date.parse(deadline) < Date.parse(data.value!.as_of)
@@ -124,7 +125,8 @@ function overdue(deadline: string) {
           <AppIcon :name="demo ? 'building' : 'spark'" />{{ demo ? 'Мои данные' : 'Пример отчёта' }}
         </button>
         <button v-if="!demo" class="icon-button" aria-label="Обновить отчёт" title="Обновить отчёт" :disabled="loading" @click="load"><AppIcon name="reset" /></button>
-        <button v-if="data" class="button dark" title="Скачать сводку и прогноз в CSV" @click="exportReport"><AppIcon name="download" /> CSV</button>
+        <button v-if="data" class="button quiet" title="Скачать сводку и прогноз в CSV" @click="exportReport">CSV</button>
+        <ReportExport v-if="data" :disabled="loading" :build="buildReport"/>
       </div>
     </div>
     <LoadingState v-if="loading" :compact="!!data" label="Обновляем аналитику…"/>
@@ -244,7 +246,7 @@ function overdue(deadline: string) {
           <component :is="demo ? 'div' : 'RouterLink'" v-for="task in data.attention" :key="task.id"
             :to="demo ? undefined : '/request/'+task.id" class="todo">
             <div><strong>{{ task.title }}</strong>
-              <small>{{ status(task) }} <span v-if="task.deadline" :class="{late:overdue(task.deadline)}">· до {{ displayDate(task.deadline) }}</span></small>
+              <small>{{ taskStatus(task) }} <span v-if="task.deadline" :class="{late:overdue(task.deadline)}">· до {{ displayDate(task.deadline) }}</span></small>
             </div>
             <AppIcon v-if="!demo" name="arrow" :size="16"/>
           </component>

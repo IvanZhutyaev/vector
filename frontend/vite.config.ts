@@ -8,6 +8,7 @@ export default defineConfig(({ mode }) => {
     env.VITE_API_PROXY_TARGET || process.env.VITE_API_PROXY_TARGET || 'http://localhost:8080'
   return {
     plugins: [vue()],
+    worker: { format: 'es' },
     envDir: '..',
     server: {
       host: true,

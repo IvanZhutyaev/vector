@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import ReportExport from '../components/ReportExport.vue'
+import { useWorkspaceStore } from '../stores/workspace'
+import { financeReport } from '../services/reports/model'
 import LoadingState from '../components/LoadingState.vue'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { onBeforeRouteLeave, useRoute } from 'vue-router'
@@ -165,6 +168,12 @@ function saveActuals(){
     message.value='Фактические суммы сохранены.'
   })
 }
+const workspace=useWorkspaceStore()
+function buildReport(){
+  const state=!saved.value ? 'Черновик плана' : changed.value ? 'Несохранённые изменения факта' : 'План · версия '+saved.value.revision
+  return financeReport(company.value,snapshot(),saved.value?ledger.value:[],
+    demo || workspace.profile.email.endsWith('@demo.invalid'),state)
+}
 function download(){
   const text=exportFinance(snapshot(),saved.value?ledger.value:[],demo)
   if(!text){error.value='Проверьте суммы перед выгрузкой.';return}
@@ -188,7 +197,8 @@ function download(){
         <div><h1>Финансовый интеллект</h1><p>{{ company }} <span v-if="demo" class="badge">Учебные данные</span></p></div>
         <div class="tools">
           <RouterLink v-if="!demo" class="button quiet" to="/demo/finance">Пример «Север»</RouterLink>
-          <button class="button dark" :disabled="!canSave || busy" @click="download"><AppIcon name="download"/> CSV</button>
+          <button class="button quiet" :disabled="!canSave || busy" @click="download">CSV</button>
+          <ReportExport :disabled="!canSave || busy || loading" :build="buildReport"/>
         </div>
       </header>
       <LoadingState v-if="loading" label="Загружаем финансовые планы…"/>
