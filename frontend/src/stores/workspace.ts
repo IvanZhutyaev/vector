@@ -5,6 +5,7 @@ import { hasAuthTokens, platformApi, type ApiMatchDetails, type ApiOffer, type A
 export type Role = 'customer' | 'developer'
 export type ProposalStatus = 'pending' | 'accepted' | 'declined' | 'selected'
 export type Request = {
+  state?: string
   deadline?: string
   currency?: string
   kpis?: ApiKPI[]
@@ -225,6 +226,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   // diagnosticId и черновик чата принадлежат пользователю — при смене
   // аккаунта их нужно очистить, иначе backend отвечает 403.
   function resetSessionState() {
+    requests.value = []
+    proposals.value = []
     auditInput.value = ''
     companyId.value = ''
     executorProfileId.value = ''

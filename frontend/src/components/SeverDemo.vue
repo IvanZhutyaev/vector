@@ -93,7 +93,7 @@ async function start() {
 </template>
 
 <style scoped>
-.profile { margin-top: 8px; text-align:left; font-size:.94rem }
+.profile { margin-top: 3px; min-height:34px; text-align:left; font-size:.9rem }
 dialog { width:min(94vw,560px); max-height:90dvh; padding:24px; border:0; border-radius:22px; background:var(--paper); color:inherit }
 dialog::backdrop { background:#09163188; backdrop-filter:blur(5px) }
 dialog p { line-height:1.55; margin:12px 0 16px; font-size:.93rem }

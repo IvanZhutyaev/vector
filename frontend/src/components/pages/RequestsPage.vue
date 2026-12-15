@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { usePageLoad } from '../../stores/usePageLoad'
+import LoadingState from '../LoadingState.vue'
+import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import AppIcon from '../AppIcon.vue'
 import { useWorkspaceStore } from '../../stores/workspace'
@@ -14,7 +16,7 @@ const page = computed(() => String(route.name || 'requests'))
 const isDeveloper = computed(() => workspace.profile.role === 'developer')
 const query = ref('')
 const category = ref('Все')
-const categories = ['Все', 'Клиентский сервис', 'Продажи', 'Операции']
+const categories = computed(()=>['Все',...new Set(requests.value.map(t=>t.category).filter(Boolean))])
 
 const requests = computed(() => workspace.requests.filter(r => isDeveloper.value || r.companyId === workspace.companyId))
 // На странице «Сохранённое» фильтры каталога (declined, selected) не
@@ -29,7 +31,7 @@ const visibleRequests = computed(() => {
     ? workspace.requests.filter(r => savedIds.value.has(r.id))
     : requests.value
   return base.filter(r =>
-    (page.value === 'saved' || (!isDeveloper.value || r.status !== 'selected')) &&
+    (page.value === 'saved' || (!isDeveloper.value || ['open','review'].includes(r.status))) &&
     (page.value === 'saved' || !workspace.declined.includes(r.id)) &&
     (category.value === 'Все' || r.category === category.value) &&
     `${r.title} ${r.company} ${r.problem}`.toLowerCase().includes(query.value.toLowerCase()),
@@ -43,18 +45,15 @@ function toggleSaved(rid: string) {
   workspace.notify(workspace.saved.includes(rid) ? 'Добавлено в сохранённое' : 'Удалено из сохранённого')
 }
 
-onMounted(async () => {
-  await platform.refreshMe()
-  await platform.loadWorkspace()
-})
+const { pending, reload } = usePageLoad()
 </script>
 
 <template>
   <div class="page-wrap">
     <div v-if="platform.error" class="surface empty-block" role="alert">
       <p>{{ platform.error }}</p>
+      <button class="button outline" @click="reload">Повторить загрузку</button>
     </div>
-    <p v-if="platform.isLoading" role="status">Загружаем данные с сервера…</p>
 <div class="page-intro">
 <div>
 <span class="eyebrow">{{ isDeveloper ? 'ПОИСК ПРОЕКТОВ' : 'ВАШИ ПРОЕКТЫ' }}</span>
@@ -64,13 +63,15 @@ onMounted(async () => {
 <RouterLink v-if="!isDeveloper" class="button primary" to="/new-request">
 <AppIcon name="plus" :size="18" /> Новый запрос</RouterLink>
 </div>
+<LoadingState v-if="pending" label="Загружаем запросы…"/>
+<template v-else-if="!platform.error">
 <div class="list-tools">
 <div class="search-field">
 <AppIcon name="search" :size="19" />
 <input v-model="query" aria-label="Поиск запросов" placeholder="Поиск по задачам и компаниям" />
 </div>
 <div class="filter-pills">
-<button v-for="c in categories" :key="c" :class="{ active: category === c }" @click="category = c">{{ c }}</button>
+<button v-for="c in categories" :key="c" :aria-pressed="category===c" :class="{ active: category === c }" @click="category = c">{{ c }}</button>
 </div>
 </div>
 <div class="request-grid">
@@ -107,7 +108,12 @@ onMounted(async () => {
 </div>
 <div v-else-if="!visibleRequests.length" class="surface empty-block">
 <h2>Ничего не найдено</h2>
-<p>Попробуйте изменить поиск или фильтр.</p>
+<template v-if="query || category!=='Все'">
+  <p>Попробуйте изменить поиск или фильтр.</p>
+  <button class="button quiet" @click="query=''; category='Все'">Сбросить фильтры</button>
+</template>
+<p v-else>{{ isDeveloper?'Пока нет доступных задач. Проверьте приглашения в своих предложениях.':'Создайте первый запрос или начните с аудита документа.' }}</p>
 </div>
+</template>
   </div>
 </template>

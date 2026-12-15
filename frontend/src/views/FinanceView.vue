@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingState from '../components/LoadingState.vue'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { onBeforeRouteLeave, useRoute } from 'vue-router'
 import AppIcon from '../components/AppIcon.vue'
@@ -190,7 +191,7 @@ function download(){
           <button class="button dark" :disabled="!canSave || busy" @click="download"><AppIcon name="download"/> CSV</button>
         </div>
       </header>
-      <p v-if="loading" role="status">Загружаем данные…</p>
+      <LoadingState v-if="loading" label="Загружаем финансовые планы…"/>
       <div v-if="error" class="notice error" role="alert">{{ error }}
         <button v-if="!company" class="text-button" @click="load">Повторить</button>
         <RouterLink v-if="!company" class="text-button" to="/profile">Профиль компании</RouterLink>

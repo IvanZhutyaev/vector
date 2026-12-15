@@ -3,7 +3,7 @@
   transition: transform 150ms var(--ease), background-color 160ms var(--ease),
               color 150ms var(--ease), box-shadow 180ms var(--ease), border-color 160ms var(--ease);
 }
-.button svg, .subtle-link svg, .project-row > svg, .registration-role svg, .next-symbol {
+.button svg, .subtle-link svg, .project-row > svg, .registration-role svg {
   transition: transform 260ms var(--enter);
 }
 @media (hover: hover) {
@@ -15,7 +15,6 @@
   .registration-role:hover { border-color: var(--primary); transform: translateY(-2px); box-shadow: var(--shadow) }
   .registration-role:hover svg { transform: translateY(-2px) rotate(-4deg) }
   .project-row:hover strong { color: var(--primary) }
-  .next-card:has(a:hover) .next-symbol { transform: translateY(-5px) rotate(-3deg) }
 }
 :is(button:enabled, .button, .side-nav a):active { transform: scale(.96) }
 .registration-progress span { transition: transform 360ms var(--ease) }
@@ -41,11 +40,6 @@
 .optic img { animation: settle 1100ms var(--enter); transition: transform 620ms var(--enter) }
 .registration:has(.registration-role.selected) .optic img { transform: rotate(-6deg) translateY(-2%) }
 .registration:has(input:focus,textarea:focus) .optic img { transform: translateY(-3%) rotate(3deg) }
-@media (max-width: 900px) {
-  .sidebar { transition: transform 280ms var(--ease), visibility 0s 280ms }
-  .sidebar.open { transition: transform 340ms var(--enter) }
-  .scrim { animation: shade 200ms var(--ease) }
-}
 @keyframes settle { from { opacity: .35; transform: translateY(28px) rotate(-8deg) scale(.93) } }
 @keyframes arrive { from { opacity: .2; transform: translateY(8px) } }
 @keyframes shade { from { opacity: 0 } }
@@ -54,5 +48,5 @@
 @keyframes refract { to { transform: rotate(-14deg) scale(1.07) } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important }
-  .optic img, .chat-top .chat-avatar, .chat-top .chat-avatar::after, :is(a,button):active, .registration-role:hover, .next-symbol { transform: none !important }
+  .optic img, .chat-top .chat-avatar, .chat-top .chat-avatar::after, :is(a,button):active, .registration-role:hover { transform: none !important }
 }

@@ -18,6 +18,7 @@ const turns = ref<Turn[]>([])
 const text = ref(route.query.intent === 'model' ? 'Где узкое место и каков эффект по сохранённой модели процесса?' : scope.value === 'all' && route.query.intent === 'priority' ? 'Что автоматизировать в первую очередь и почему?' : '')
 const error = ref('')
 const unavailable = ref(false)
+const fetching = ref(true)
 const input = ref<HTMLTextAreaElement>()
 const feed = ref<HTMLElement>()
 const busy = ref(false)
@@ -93,8 +94,9 @@ function resume(topic: Topic) {
   void ask(topic.previous ?? [])
 }
 
-onMounted(async () => {
-  void memory('GET')
+onMounted(() => { void memory('GET'); void loadSources() })
+async function loadSources() {
+  fetching.value=true
   const values = await Promise.allSettled([
     apiRequest<CompanyReport>('/management'), apiRequest<KnowledgeDocument[]>('/knowledge'), platformApi.listDiagnostics(),
   ])
@@ -104,13 +106,19 @@ onMounted(async () => {
     .filter(d => d.status === 'COMPLETED' && (!workspace.companyId || d.company_id === workspace.companyId))
     .map(d => ({ id:d.id, title:(d.task_draft?.title || 'Диагностика') + (d.created_at ? ' · ' + displayDate(d.created_at) : '') }))
   unavailable.value = values.some(r => r.status === 'rejected')
-})
+  fetching.value=false
+}
 onUnmounted(() => controller?.abort())
 function choose(key: Scope) {
   scope.value = key
   source.value = ''
   follow.value = undefined
   error.value = ''
+}
+function prompt(question:string) {
+  text.value=question
+  input.value?.focus({preventScroll:true})
+  input.value?.scrollIntoView({block:'center'})
 }
 function clearChat() {
   turns.value = []
@@ -159,7 +167,7 @@ async function ask(previous?: string[]) {
     pending.value = ''
     busy.value = false
     await nextTick()
-    if (error.value) input.value?.focus()
+    if (error.value || request.signal.aborted) input.value?.focus()
     else if (!request.signal.aborted) feed.value?.lastElementChild?.scrollIntoView({ block:'start' })
   }
 }
@@ -182,7 +190,7 @@ function download() {
       </div>
     </header>
     <div class="layout">
-      <aside class="surface filters">
+      <aside class="surface filters" aria-label="Источники ответа">
         <h2>Где искать</h2>
         <div class="scope-list">
           <button v-for="(title,key) in scopes" :key="key" :disabled="busy" :aria-pressed="scope === key" @click="choose(key)">
@@ -216,26 +224,27 @@ function download() {
           <small>По вашему выбору в компании сохраняются последний вопрос, до двух предыдущих вопросов по теме и фильтры. Ответы не сохраняются.</small>
           <small v-if="memoryStatus" role="status">{{ memoryStatus }}</small>
         </section>
-        <section class="summary">
+        <small v-if="fetching" role="status">Обновляем источники…</small>
+        <div v-else-if="unavailable">
+          <small>Часть данных недоступна. Проверьте профиль компании.</small>
+          <button class="text-button" @click="loadSources">Обновить источники</button>
+        </div>
+        <section v-else class="summary">
           <small>{{ report?.company || workspace.profile.company }}</small>
           <RouterLink to="/management">Проектов в пилоте <b>{{ report?.portfolio.running ?? '—' }}</b></RouterLink>
           <RouterLink to="/knowledge">Документов <b>{{ docs.length }}</b></RouterLink>
           <RouterLink to="/diagnostics">Завершено из последних 50 диагностик <b>{{ reports.length }}</b></RouterLink>
-          <small v-if="unavailable">Часть данных недоступна. Проверьте профиль компании.</small>
         </section>
       </aside>
 
-      <section class="conversation-area" aria-label="Диалог с копилотом">
-        <section v-if="!turns.length && !busy" class="surface intro">
-          <div class="emblem"><AppIcon name="copilot" :size="32" /></div>
-          <h2>{{ isLibrary ? 'Что найти в материалах?' : 'Какое решение вы принимаете?' }}</h2>
-          <p>Задайте вопрос о проектах, расходах или процессах. Копилот покажет, на каких данных основан ответ.</p>
-          <div class="suggestions">
-            <button v-for="[icon, label, q] in promptList" :key="q" @click="text=q!;input?.focus()">
-              <b><AppIcon :name="icon!" :size="18" />{{ label }}</b><span>{{ q }}</span>
-            </button>
+      <section class="conversation-area" :class="{start:!turns.length && !busy}" aria-label="Диалог с копилотом">
+        <div v-if="!turns.length && !busy" class="intro">
+          <div class="emblem"><AppIcon name="copilot" :size="30"/></div>
+          <div>
+            <h2>{{ isLibrary ? 'Что найти в материалах?' : 'Какое решение вы принимаете?' }}</h2>
+            <p>Выберите источники и задайте вопрос. В ответе можно проверить факты и расчёты.</p>
           </div>
-        </section>
+        </div>
         <div ref="feed" class="feed">
           <CopilotAnswer v-for="(turn,i) in turns" :key="i" :turn="turn" :busy="busy" @follow="refine(turn)" @retry="retry(turn)" />
           <div v-if="busy" class="surface waiting" role="status">
@@ -252,12 +261,17 @@ function download() {
             <textarea ref="input" v-model="text" :disabled="busy" maxlength="600" rows="2" placeholder="Например, где команда теряет больше всего времени?" aria-label="Вопрос копилоту" @keydown.enter.exact.prevent="!$event.isComposing && ask()" />
             <div class="bottom">
               <span>{{ selected || scopes[scope] }}</span>
-              <small>{{ text.length }} / 600</small>
+              <small><span class="key-tip">Shift + Enter · новая строка · </span>{{ text.length }} / 600</small>
               <button v-if="busy" type="button" class="button quiet" @click="controller?.abort()">Отменить</button>
               <button v-else type="submit" class="button primary" :disabled="!text.trim()" aria-label="Отправить вопрос"><AppIcon name="send" /></button>
             </div>
           </form>
           <small class="privacy"><AppIcon name="lock" :size="14" /> Вопрос и выбранные отрывки доступны настроенной модели. Проверяйте ответы по ссылкам.</small>
+        </div>
+        <div v-if="!turns.length && !busy" class="suggestions" role="group" aria-label="Примеры вопросов">
+          <button v-for="[icon, label, q] in promptList" :key="q" @click="prompt(q!)">
+            <b><AppIcon :name="icon!" :size="18"/>{{ label }}</b><span>{{ q }}</span>
+          </button>
         </div>
       </section>
     </div>

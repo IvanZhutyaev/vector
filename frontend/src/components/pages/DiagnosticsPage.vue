@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { nextTick, onMounted, ref } from 'vue'
+import { usePageLoad } from '../../stores/usePageLoad'
+import LoadingState from '../LoadingState.vue'
+import { nextTick, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import AppIcon from '../AppIcon.vue'
 import { usePlatformStore } from '../../stores/platform'
@@ -9,8 +11,8 @@ const route = useRoute()
 const detail = ref<HTMLElement>()
 const platform = usePlatformStore()
 
-onMounted(async () => {
-  await platform.refreshMe()
+const {pending,reload}=usePageLoad(async () => {
+  platform.error=''
   await platform.loadDiagnostics()
   const requested = route.query.report
   if (typeof requested === 'string' && /^[a-f0-9-]{36}$/i.test(requested)) {
@@ -26,6 +28,7 @@ onMounted(async () => {
   <div class="page-wrap">
     <div v-if="platform.error" class="surface empty-block" role="alert">
       <p>{{ platform.error }}</p>
+      <button class="button outline" @click="reload">Повторить загрузку</button>
     </div>
 <div class="page-intro">
 <div>
@@ -36,6 +39,8 @@ onMounted(async () => {
 <RouterLink class="button primary" to="/new-request">
 <AppIcon name="plus" :size="18" /> Новая диагностика</RouterLink>
 </div>
+<LoadingState v-if="pending" label="Загружаем историю…"/>
+<template v-else-if="!platform.error">
 <div class="proposal-index">
 <article v-for="item in platform.diagnosticsList" :key="item.id" class="surface proposal-index-card">
 <div class="proposal-person">
@@ -82,5 +87,6 @@ onMounted(async () => {
 <p>{{ message.content }}</p>
 </div>
 </section>
+</template>
   </div>
 </template>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingState from '../LoadingState.vue'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import EconomicsPanel from '../EconomicsPanel.vue'
@@ -110,7 +111,7 @@ onMounted(async () => {
     <div v-if="platform.error && !chatComplete" class="surface empty-block" role="alert">
       <p>{{ platform.error }}</p>
     </div>
-    <p v-if="platform.isLoading" role="status">Загружаем данные с сервера…</p>
+    <LoadingState v-if="platform.isLoading" label="Загружаем данные…" compact/>
     <div v-if="isDeveloper" class="surface empty-block">
       <h2>Страница не найдена</h2>
       <RouterLink class="button primary" to="/dashboard">Вернуться к обзору</RouterLink>

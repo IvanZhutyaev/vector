@@ -1,6 +1,7 @@
 <script setup lang="ts">
 withDefaults(defineProps<{ name: string; size?: number }>(), { size: 20 })
 const paths: Record<string, string> = {
+  panel: 'M3 4h18v16H3z M9 4v16 M5 8h2 M5 12h2',
   present: 'M3 4h18v12H3z M12 16v5m-4 0h8',
   copilot: 'M20 14v2a4 4 0 0 1-4 4H8l-5 2V8a4 4 0 0 1 4-4h5 M17 2l1.5 4.5L23 8l-4.5 1.5L17 14l-1.5-4.5L11 8l4.5-1.5Z M7 12h3 M7 16h6',
   network: 'M12 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z M5 22a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z M19 22a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z M12 8v4H5v4 M12 12h7v4',

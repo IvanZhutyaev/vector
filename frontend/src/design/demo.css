@@ -3,13 +3,13 @@
   min-height: 100dvh; background: #f5f7fc; color: var(--ink);
   --space: clamp(20px, 2.4vw, 36px);
 }
-.showcase-nav, .showcase main { width: min(1192px, 92%); margin: auto }
+.showcase-nav, .showcase main { width: min(1312px, 92%); margin: auto }
 .showcase-header { background: var(--paper); border-bottom: 1px solid var(--line) }
 .showcase main { outline: none; padding-bottom: 36px }
 .showcase-nav, .demo-tabs, .demo-tabs a, .demo-account, .demo-picker, .demo-picker button, .demo-editor nav,
 .demo-editor nav button, .demo-actions, .demo-problem, .impact-top, .impact-top > span,
 .impact-comparison, .showcase footer, .demo-criterion { display: flex; align-items: center }
-.showcase-nav { gap: 16px; min-height: 76px }
+.showcase-nav { gap: 16px; min-height: 68px }
 .demo-badge { font-size: .73rem; padding: 3px 9px; border-radius: 7px; color: var(--primary); background: var(--tint); font-weight: 750 }
 .demo-tabs { margin: 0 auto; align-self: stretch; gap: clamp(14px,2.4vw,36px) }
 .demo-tabs a { align-self: stretch; gap: 8px; border-bottom: 3px solid transparent; padding: 3px 0 0; font-size: .89rem; font-weight: 670; color: var(--muted) }
@@ -212,7 +212,7 @@
   .showcase-nav .wordmark::before { display: block; margin-right: 5px }
 }
 .model-actions { display:flex; gap:18px; align-items:center; flex-wrap:wrap }
-.process-info .button + .button { margin-top:10px }
+
 @media (max-width: 1090px) and (min-width:1001px) {
   .demo-tabs { gap:16px }
   .demo-tabs svg { display:none }

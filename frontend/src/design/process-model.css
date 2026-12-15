@@ -39,7 +39,7 @@ li + li .node::after { top:-12px; height:7px; width:7px; border-bottom:1.5px sol
 .tools button:last-child { margin-left:auto }
 .tools .text-button { font-size:.83rem }
 .tools :disabled, .reorder :disabled { opacity:.42 }
-.inspector { position:sticky; top:16px; padding:clamp(18px,2cqw,26px); outline:none }
+.inspector { position:sticky; top:var(--panel-top,16px); padding:clamp(18px,2cqw,26px); outline:none }
 .inspector .eyebrow { color:var(--primary); font-size:.79rem; letter-spacing:.03em; font-weight:750 }
 .reorder { gap:5px }
 .reorder button { min-width:34px; min-height:34px; background:var(--canvas); border-radius:10px; transform:rotate(90deg) }

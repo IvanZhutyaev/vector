@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingState from '../components/LoadingState.vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import ProcessFlow from '../components/ProcessFlow.vue'
@@ -339,7 +340,7 @@ onMounted(load)
           </RouterLink>
         </footer>
       </template>
-      <div v-else class="surface empty-block" role="status">Загружаем сценарии…</div>
+      <LoadingState v-else label="Готовим карту процессов…"/>
     </main>
   </div>
 </template>

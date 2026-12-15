@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingState from '../LoadingState.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import OfferSummary from '../OfferSummary.vue'
@@ -31,9 +32,11 @@ function selectProposal(proposal: Proposal) {
   void platform.selectProposal(proposal, taskId.value)
 }
 
+const initializing = ref(true)
 async function load() {
   await platform.refreshMe()
   await platform.loadWorkspace()
+  initializing.value=false
 }
 
 onMounted(() => {
@@ -51,8 +54,8 @@ watch(taskId, () => {
     <div v-if="platform.error" class="surface empty-block" role="alert">
       <p>{{ platform.error }}</p>
     </div>
-    <p v-if="platform.isLoading" role="status">Загружаем данные с сервера…</p>
-    <div v-if="!currentRequest && !platform.isLoading" class="surface empty-block">
+    <LoadingState v-if="initializing || platform.isLoading" label="Загружаем данные…" :compact="!!currentRequest"/>
+    <div v-if="!currentRequest && !platform.isLoading && !initializing && !platform.error" class="surface empty-block">
       <h2>Запрос не найден</h2>
       <RouterLink class="button primary" to="/dashboard">Вернуться к обзору</RouterLink>
     </div>

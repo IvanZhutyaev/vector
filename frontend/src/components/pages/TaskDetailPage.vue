@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingState from '../LoadingState.vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import LaunchDraft from '../LaunchDraft.vue'
@@ -82,9 +83,11 @@ async function syncChat() {
   else await platform.closeMatchChat()
 }
 
+const initializing = ref(true)
 async function load() {
   await platform.refreshMe()
   await platform.loadWorkspace()
+  initializing.value=false
   if (currentRequest.value?.status === 'selected' || currentRequest.value?.status === 'cancelled') await platform.loadPilot(taskId.value)
   await syncChat()
 }
@@ -108,8 +111,8 @@ onUnmounted(() => {
     <div v-if="platform.error" class="surface empty-block" role="alert">
       <p>{{ platform.error }}</p>
     </div>
-    <p v-if="platform.isLoading" role="status">Загружаем данные с сервера…</p>
-    <div v-if="!currentRequest && !platform.isLoading" class="surface empty-block">
+    <LoadingState v-if="initializing || platform.isLoading" label="Загружаем данные…" :compact="!!currentRequest"/>
+    <div v-if="!currentRequest && !platform.isLoading && !initializing && !platform.error" class="surface empty-block">
       <h2>Запрос не найден</h2>
       <RouterLink class="button primary" to="/dashboard">Вернуться к обзору</RouterLink>
     </div>

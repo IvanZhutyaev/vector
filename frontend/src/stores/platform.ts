@@ -120,6 +120,7 @@ export const usePlatformStore = defineStore('platform', () => {
   const workspace = useWorkspaceStore()
 
   const error = ref('')
+  const proposalWarning = ref('')
   const isLoading = ref(false)
   const availableSkills = ref<ApiSkill[]>([])
   const requiredSkills = ref<string[]>([])
@@ -206,7 +207,7 @@ export const usePlatformStore = defineStore('platform', () => {
       ...details,
       budget,
       timeline,
-      status: statusFromBackend(task.status),
+      state: task.status, status: statusFromBackend(task.status),
       posted: new Date(task.created_at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }),
       tags: [...new Set([task.category, ...(task.required_skills || [])].filter(Boolean))],
     }
@@ -274,6 +275,11 @@ export const usePlatformStore = defineStore('platform', () => {
   async function loadWorkspace() {
     isLoading.value = true
     error.value = ''
+    proposalWarning.value = ''
+    function missingProposals() {
+      proposalWarning.value = 'Не все предложения удалось загрузить. Число откликов и список действий могут быть неполными.'
+      return []
+    }
     try {
       await hydrateAccountProfile()
       // Задачи грузим отдельно: сбой /tasks не должен обнулять весь workspace
@@ -291,7 +297,7 @@ export const usePlatformStore = defineStore('platform', () => {
         : rawTasks.filter(task => task.company_id === workspace.companyId)
       let invitations: Array<{ match: ApiMatch; task: { id: string; title: string; industry: string } }> = []
       if (workspace.profile.role === 'developer') {
-        invitations = await platformApi.listMyMatches().catch(() => [])
+        invitations = await platformApi.listMyMatches().catch(missingProposals)
         const knownIds = new Set(taskList.map(task => task.id))
         const invitedTasks = (await Promise.all(
           invitations.filter(item => !knownIds.has(item.task.id)).map(item =>
@@ -320,7 +326,7 @@ export const usePlatformStore = defineStore('platform', () => {
       } else {
         const matchableTasks = taskList.filter(task => ['MATCHING', 'IN_REVIEW', 'ASSIGNED', 'PILOT_ACTIVE', 'COMPLETED', 'CANCELLED'].includes(task.status))
         const matchesPerTask = await Promise.all(matchableTasks.map(task =>
-          platformApi.getMatches(task.id).catch(() => [] as ApiMatch[]),
+          platformApi.getMatches(task.id).catch(missingProposals),
         ))
         workspace.proposals = matchesPerTask.flat().map(match => mapMatch(match))
       }
@@ -1118,6 +1124,7 @@ export const usePlatformStore = defineStore('platform', () => {
     try {
       diagnosticsList.value = await platformApi.listDiagnostics(50)
     } catch {
+      error.value = 'Не удалось загрузить историю диагностик.'
       diagnosticsList.value = []
     }
   }
@@ -1319,6 +1326,7 @@ export const usePlatformStore = defineStore('platform', () => {
 
   return {
     error,
+    proposalWarning,
     isLoading,
     isDeveloper,
     isAdmin,

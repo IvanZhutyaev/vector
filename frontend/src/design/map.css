@@ -1,36 +1,38 @@
 .stage-heading, .view-switch, .view-switch button, .node-label, .map-legend, .process-top,
 .process-top small, .time-bars div, .process-forecast { display: flex; align-items: center }
-.stage-heading { justify-content: space-between; gap: 16px; margin: 34px 0 25px }
+.stage-heading { justify-content: space-between; gap: 16px; margin: 26px 0 20px }
 .stage-heading h1 { font-size: clamp(32px,3vw,44px); font-weight: 790; letter-spacing: -.052em }
 .stage-heading p { margin-top: 8px; font-size: .99rem }
 .view-switch { background: #e8edf6; padding: 4px; border-radius: 14px; align-self: flex-end }
 .view-switch button { font-size: .86rem; font-weight: 700; gap: 8px; padding: 9px 16px; border-radius: 11px; color: var(--muted) }
 .view-switch [aria-pressed=true] { background: var(--paper); color: var(--primary); box-shadow: 0 1px 5px #142b851a }
-.map-layout { display: grid; grid-template-columns: minmax(0,1.9fr) minmax(355px,1fr); gap: 20px }
+.map-layout { display: grid; grid-template-columns: minmax(0,1.75fr) minmax(378px,1fr); gap: 20px }
 .processes, .process-info, .summary-strip, .pilot-panel {
   background: var(--paper); border-radius: 24px; border: 1px solid var(--line); box-shadow: 0 5px 25px #0f297206;
 }
-.processes { position: relative; overflow: hidden; min-height: 480px; isolation: isolate; container-type: inline-size }
+.processes { position: relative; overflow: hidden; min-height: 452px; isolation: isolate; container-type: inline-size }
 .processes:not(.as-list) {
-  background: radial-gradient(circle at center, #b2d8ff99, transparent 40%),
-    radial-gradient(#8ba6e35c .8px, transparent 1px) center / 17px 17px,
-    linear-gradient(125deg,#f8fcff,#eaf2ff 53%,#eff0ff);
-  border-color: #d3defa;
+  background:
+    radial-gradient(ellipse at 50% 50%, #79d6ff88,transparent 37%),
+    radial-gradient(circle,#b8dbff40 .8px,transparent 1px) center / 16px 16px,
+    radial-gradient(ellipse at 95% 100%,#3944ac,transparent 66%),
+    linear-gradient(130deg,#0e225f,#264ebe 55%,#142e80);
+  border-color:#203f92;
 }
 .radar, .engine, .radar::before, .radar::after, .radar i {
   position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); pointer-events: none;
 }
-.radar, .radar::before, .radar::after, .radar i { border-radius: 50%; aspect-ratio: 1; border: 1px solid #6b98fa40 }
+.radar, .radar::before, .radar::after, .radar i { border-radius: 50%; aspect-ratio: 1; border: 1px solid #aad7ff55 }
 .radar { width: 52%; background: #effaff26 }
-.radar::before, .radar::after { content: ''; width: 74%; background: #fff3; box-shadow: inset 0 0 26px #698dff23 }
+.radar::before, .radar::after { content: ''; width: 74%; background: #ffffff10; box-shadow: inset 0 0 26px #698dff23 }
 .radar::after { width: 124%; border-style: dashed; background: none; box-shadow: none }
-.radar i { width: 55%; background: #ffffff52; box-shadow: 0 0 35px #88aeff5e, inset 0 0 15px white }
+.radar i { width: 55%; background: #ffffff28; box-shadow: 0 0 35px #88aeff5e, inset 0 0 15px white }
 .engine { width: 29%; filter: drop-shadow(0 16px 13px #2546ea33) }
 .engine img { display: block; width: 100%; animation: levitate 5s ease-in-out infinite }
 @keyframes levitate { 50% { transform: translateY(-7px) } }
-.connections { position: absolute; inset: 0; width: 100%; height: 100%; stroke: #98b3ec; pointer-events: none }
+.connections { position: absolute; inset: 0; width: 100%; height: 100%; stroke: #a4ceff; pointer-events: none }
 .connections path { vector-effect: non-scaling-stroke }
-.connections .live { stroke: #335afa; stroke-width: 2.5 }
+.connections .live { stroke: #7dffe4; stroke-width: 2.5 }
 .connections .pulse { stroke: #f7ffff; stroke-width: 3; stroke-dasharray: 6 94; animation: transmit 3s linear infinite }
 @keyframes transmit { to { stroke-dashoffset: 100 } }
 [data-process="support"] { --accent: #315afa }
@@ -76,7 +78,7 @@
 .process-forecast > div { flex: 1 }
 .process-forecast strong { font-size: clamp(1.09rem,1.5vw,1.33rem); letter-spacing: -.04em; font-weight: 780; display: block }
 .process-forecast div:first-child strong { color: var(--primary) }
-.summary-strip { display: grid; grid-template-columns: 1fr 1.1fr 1.75fr; margin-top: 20px; padding: 24px 0 }
+.summary-strip { display: grid; grid-template-columns: 1fr 1.1fr 1.75fr; margin-top: 18px; padding: 20px 0 }
 .summary-strip > div { display: grid; align-content: center; grid-template-columns: auto 1fr; align-items: center; gap: 6px 10px; padding: 0 clamp(20px,2.4vw,36px) }
 .summary-strip > div + div { border-left: 1px solid var(--line) }
 .summary-strip svg { color: var(--primary) }
@@ -104,7 +106,7 @@
   .process-info h2 { margin: 8px 0; font-size: 1.28rem }
   .time-bars { grid-column: 2; grid-row: 1 / 4; width: 100%; padding: 0 }
   .process-forecast { grid-column: 1; padding: 8px 0 0; margin-top: 10px }
-  .process-info .button { align-self: end }
+  .process-actions { align-self: end }
   .summary-strip { grid-template-columns: 1fr 1fr; padding: 16px 0 }
   .summary-strip .summary-insight { grid-column: 1/-1; margin-top: 16px; border: none }
 }
@@ -113,19 +115,19 @@
   .stage-heading p { font-size: .88rem }
   .view-switch { align-self: start }
   .view-switch button { padding: 6px 14px; font-size: .81rem }
-  .processes { min-height: 390px }
+  .processes { min-height: 346px }
   .process-node { --node-size: 41%; padding: 10px; gap: 6px; border-radius: 15px }
   .processes:not(.as-list) .process-node { top: 18% }
   .processes:not(.as-list) .process-node:nth-of-type(n+3) { top: 78% }
   .node-saved b { font-size: 1.24rem }
-  .engine { width: 38%; top: 48%; max-width: 145px }
+  .engine { width: 33%; top: 48%; max-width: 119px }
   .radar { width: 72%; max-width: 250px; top: 48% }
   .connections { top: -15%; height: 126% }
-  .map-legend { bottom: 8px; font-size: .73rem }
+  .map-legend { bottom: 5px; font-size: .73rem }
   .as-list { padding: 14px 14px 40px; gap: 8px }
   .as-list .node-cost { font-size: .72rem }
   .process-info { display: flex; padding: 17px }
-  .process-info .button { width: 100% }
+  .process-actions { align-self:stretch }
   .process-forecast { padding-bottom: 12px }
   .summary-strip > div { padding: 0 14px; gap: 6px }
   .summary-strip span { font-size: .8rem }
@@ -148,4 +150,47 @@
 @media (max-width: 395px) {
   .view-switch button { padding-inline: 9px }
   .view-switch svg { display: none }
+}
+.processes:not(.as-list) .map-legend { color:#e7f2ff }
+.processes:not(.as-list) .process-node { box-shadow:0 10px 24px #08195333 }
+.processes:not(.as-list) .process-node:is(:hover,[aria-pressed=true]) {
+  box-shadow:0 0 0 2px var(--accent),0 0 0 6px #ffffff42,0 12px 24px #05195655;
+}
+.processes:not(.as-list) .process-node:focus-visible { outline:3px solid white; outline-offset:8px }
+.process-node[aria-pressed=true] .node-icon { background:var(--accent); color:white }
+.node-bar i { transition:width .36s var(--enter) }
+.time-bars i { transform-origin:left; animation:grow-bar .55s var(--enter) }
+@keyframes grow-bar { from { transform:scaleX(0) } }
+.process-actions { display:flex; gap:9px; flex-wrap:wrap }
+.process-actions .button { padding-inline:12px; flex:auto; font-size:.88rem }
+.process-info .time-bars { margin-block:auto; padding-block:6px 18px }
+.map-footer { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; justify-content:space-between }
+.map-help { flex:1 1 270px }
+.map-footer .text-button { font-size:.87rem }
+@media (min-width:901px) and (max-height:840px) {
+  .map-page .stage-heading { margin:16px 0 }
+  .map-page .stage-heading h1 { font-size:clamp(28px,2.55vw,36px) }
+  .processes { min-height:390px }
+  .process-info { padding:20px 24px }
+  .process-info h2 { margin:13px 0 6px; font-size:1.32rem }
+  .process-info .time-bars { padding:0 0 14px }
+  .time-bars div { margin:9px 0 5px }
+  .process-forecast { padding:10px 0 14px }
+  .summary-strip { margin-top:14px; padding:14px 0 }
+  .summary-strip > div { gap:2px 9px }
+  .summary-strip p { font-size:.85rem }
+  .map-tools { align-self:center }
+}
+@media(min-width:901px) and (max-width:1020px) {
+  .process-actions .button { padding-inline:8px; font-size:.8rem }
+}
+@media(max-width:630px) {
+  .map-page .stage-heading h1 { font-size:clamp(1.38rem,6.6vw,1.84rem) }
+  .map-page .stage-heading { margin-top:16px }
+  .process-actions .button { font-size:.82rem; padding-inline:9px }
+  .view-switch button { min-height:36px }
+}
+@media(max-width:380px) {
+  .process-actions .button svg { display:none }
+  .map-page .stage-heading .profile { font-size:.8rem }
 }

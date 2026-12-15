@@ -13,6 +13,18 @@ const ceiling = computed(() => {
   return Math.ceil(peak / 4) * 4
 })
 watch(() => props.history, () => { focus.value = undefined })
+function changeMonth(event: KeyboardEvent, i: number) {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+  const last = props.history.length - 1
+  const positions: Record<string, number> = {
+    ArrowLeft: Math.max(i - 1, 0), ArrowRight: Math.min(i + 1, last), Home: 0, End: last,
+  }
+  const next = positions[event.key]
+  if (next === undefined) return
+  event.preventDefault()
+  const button = event.currentTarget as HTMLButtonElement
+  button.parentElement?.querySelectorAll('button')[next]?.focus()
+}
 function scale(value: number) {
   return value >= 1e6 ? fmt(value/1e6) + ' млн' : value >= 1000 ? fmt(value/1000) + ' тыс.' : fmt(value)
 }
@@ -36,8 +48,9 @@ function detail(m: Month) {
     <div v-else class="legend"><span>Стоимость принятых пилотов <b :title="rub(total.amount)">{{ amount(total.amount) }}</b></span></div>
     <div class="plot">
       <div v-for="i in [0,1,2,3,4]" :key="i" class="gridline" :style="{ bottom: i * 25 + '%' }"><small>{{ scale(ceiling*i/4) }}</small></div>
-      <div class="columns" :class="{ compact: history.length > 6 }">
+      <div class="columns" role="group" aria-label="Месяцы проекта. Для выбора используйте стрелки влево и вправо" :class="{ compact: history.length > 6 }">
         <button v-for="(m,i) in history" :key="m.month" :aria-label="detail(m)" :aria-pressed="current === m"
+          :tabindex="current === m ? 0 : -1" @keydown="changeMonth($event, i)"
           @click="focus = i" @pointerenter="focus = i" @focus="focus = i">
           <i :style="{ height: (mode === 'work' ? m.requests : m.amount) * 100 / ceiling + '%' }" />
           <i v-if="mode === 'work'" class="mint" :style="{ height: m.accepted * 100 / ceiling + '%' }" />
@@ -74,7 +87,7 @@ b { color: var(--ink) }
 .columns button[aria-pressed=true] { background: #244be809 }
 .columns button[aria-pressed=true] small { font-weight: 800; color: var(--primary) }
 .columns small { position: absolute; top: calc(100% + 8px); font-size: .75rem; white-space: nowrap; text-transform: capitalize }
-i { width: 32%; max-width: 25px; border-radius: 5px 5px 0 0; background: linear-gradient(#5279ff, #244be8) }
+i { transition: height .2s ease-out; width: 32%; max-width: 25px; border-radius: 5px 5px 0 0; background: linear-gradient(#5279ff, #244be8) }
 .caption { background: #f5f8fc; border-radius: 12px; padding: 10px 12px; font-size: .78rem }
 .caption b { text-transform: capitalize }
 @container (max-width: 515px) {

@@ -7,6 +7,8 @@ export function money(value: number | undefined, currency = 'RUB') {
 }
 
 export function requestStatusText(r: Request) {
+  if (r.state === 'COMPLETED') return 'Завершён'
+  if (r.state === 'PILOT_ACTIVE') return 'Пилот в работе'
   if (r.status === 'cancelled') return 'Отменён'
   if (r.status === 'draft') return 'Черновик'
   return r.status === 'selected' ? 'Исполнитель выбран' : r.status === 'review' ? 'Подбор / ответы' : 'Открыт'

@@ -11,7 +11,9 @@
 }
 .filters {
   position: sticky;
-  top: 20px;
+  top: var(--panel-top);
+  max-height: calc(100dvh - var(--panel-top) - 16px);
+  overflow: auto;
   grid-column: 2;
   grid-row: 1;
   display: grid;
@@ -44,21 +46,13 @@
 .summary a:hover { color: var(--primary) }
 .summary small { font-size: .77rem; font-weight: 700 }
 .conversation-area { grid-area: 1 / 1; display: grid; gap: var(--gap); grid-template-columns: minmax(0,1fr) }
-.intro {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  background: radial-gradient(ellipse at 100% 0%, #dae5ff, transparent 56%), linear-gradient(160deg, white 32%, #f8faff);
-  padding: clamp(22px,2.7vw,44px);
+.start {
+  border:1px solid var(--line); background:radial-gradient(ellipse at 98% 0%, #d7e5ff,transparent 52%),linear-gradient(145deg,#fff,#f8faff);
+  border-radius:var(--radius); padding:var(--panel); gap:18px;
 }
-.intro::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset: 0;
-  background: radial-gradient(#527aea66 1.2px,transparent 1.4px) 0 0/14px 14px;
-  mask-image: radial-gradient(ellipse at 100% 0%, black, transparent 38%);
-}
+.start .composer { position:static; background:none; padding:0 }
+.intro { display:flex; gap:18px; align-items:center }
+.emblem { flex:none }
 .emblem {
   width: 56px;
   height: 56px;
@@ -69,9 +63,9 @@
   background: linear-gradient(145deg,#6184ff 4%,var(--primary) 75%);
   box-shadow: 0 8px 18px #204fe626;
 }
-.intro h2 { margin: 22px 0 10px; font-size: clamp(1.45rem,2vw,2rem); letter-spacing: -.04em }
+.intro h2 { margin: 0 0 6px; font-size: clamp(1.45rem,2vw,2rem); letter-spacing: -.04em }
 .intro p { font-size: .96rem; color: var(--muted); line-height: 1.6; max-width: 56ch }
-.suggestions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; margin-top: 26px }
+.suggestions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; margin-top: 0 }
 .suggestions button {
   padding: 16px;
   border: 1px solid var(--line);
@@ -129,7 +123,7 @@
 @media (max-width: 1080px) {
   .layout { grid-template-columns: minmax(0,1fr) }
   .filters, .conversation-area { grid-area: auto; position: static }
-  .filters { gap: 12px }
+  .filters { gap: 12px; max-height:none; overflow:visible }
   .scope-list { grid-template-columns: repeat(4,1fr) }
   .scope-list button { justify-content: center; padding: 10px 4px }
   .summary:not(.memory), .selected, .filters h2 { display: none }
@@ -142,14 +136,27 @@
   .period { display: block }
   .period div { max-width: none }
   .period b { display: none }
-  .suggestions { grid-template-columns: 1fr; gap: 8px; margin-top: 18px }
+  .suggestions { grid-template-columns: 1fr; gap: 8px; margin-top: 0 }
   .suggestions button { padding: 12px; gap: 4px; font-size: .86rem }
   .composer { position: static }
   .composer form { padding: 12px }
   .bottom small { display: none }
   .bottom button { margin-left: auto }
-  .intro { padding: 18px }
-  .intro h2 { margin-top: 14px }
+  .intro { gap:12px; align-items:flex-start }
+  .intro h2 { font-size:1.16rem } .intro p { font-size:.84rem } .emblem { width:38px; height:38px; border-radius:12px } .emblem svg { width:22px }
   .privacy { font-size: .69rem }
 }
 @media (max-height: 520px) { .composer { position: static } }
+
+@media(min-width:1081px) and (max-height:840px) {
+  .start { gap:14px; padding:20px }
+  .intro h2 { font-size:1.35rem }
+  .intro p { font-size:.87rem }
+  .suggestions button { padding:12px; gap:5px; font-size:.83rem }
+  .composer form { padding:12px }
+  .privacy { margin-top:8px }
+  .filters { gap:12px }
+}
+@media(max-width:1300px) { .key-tip { display:none } }
+.conversation-area :is(a,button,summary,input,textarea) { scroll-margin-bottom:210px }
+@media(max-width:690px) { .conversation-area :is(a,button,summary,input,textarea) { scroll-margin-bottom:8px } }

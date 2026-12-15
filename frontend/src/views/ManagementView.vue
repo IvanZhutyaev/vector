@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingState from '../components/LoadingState.vue'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import AppIcon from '../components/AppIcon.vue'
@@ -126,7 +127,7 @@ function overdue(deadline: string) {
         <button v-if="data" class="button dark" title="Скачать сводку и прогноз в CSV" @click="exportReport"><AppIcon name="download" /> CSV</button>
       </div>
     </div>
-    <p v-if="loading" role="status">Обновляем аналитику…</p>
+    <LoadingState v-if="loading" :compact="!!data" label="Обновляем аналитику…"/>
     <div v-if="error && !demo" class="surface empty-block" role="alert">
       <p>{{ error }}</p>
       <RouterLink v-if="companyNeeded" class="button quiet" to="/profile">Профиль компании</RouterLink>

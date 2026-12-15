@@ -1,6 +1,6 @@
 /* Documents and section headings */
 .page-wrap {
-  max-width: 1540px; margin-inline: auto; padding: 36px var(--gutter) calc(76px + env(safe-area-inset-bottom));
+  max-width: 1540px; margin-inline: auto; padding: clamp(22px,2.1vw,34px) var(--gutter) calc(76px + env(safe-area-inset-bottom));
   display: grid; grid-template-columns: minmax(0,1fr); gap: var(--gap);
 }
 .page-wrap > [role=status] { font-size: .9rem }
@@ -17,7 +17,7 @@
 }
 .page-intro .eyebrow { color: var(--primary) }
 .section-heading h2 { font-size: clamp(21px,1.9vw,26px) }
-.surface { background: white; border-radius: 24px; padding: var(--panel); border: 1px solid var(--line) }
+.surface { background: white; border-radius: var(--radius); padding: var(--panel); border: 1px solid var(--line) }
 .empty-block { display: grid; justify-items: center; text-align: center; align-content: center; gap: 14px; padding-block: 48px }
 .empty-block p { max-width: 46ch }
 .empty-block[role=alert] { padding: 16px; background: #fff3f4; border-color: #efc8cd; border-radius: 16px }
@@ -34,10 +34,9 @@
 .tag-row .check-line:has(:checked) { background: var(--tint); color: var(--depth); border-color: var(--optical) }
 
 /* One horizontal ledger of metrics, with a separate action area. */
-.dashboard .page-intro { padding-block: 8px }
 .summary-grid {
   display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0,1fr);
-  border-radius: 24px; padding: 24px 0; background: white; box-shadow: var(--shadow);
+  border-radius: var(--radius); padding: 24px 0; background: white; box-shadow: var(--shadow);
 }
 .summary-card { display: grid; align-content: start; padding: 0 var(--panel); gap: 4px; font-variant-numeric: tabular-nums }
 .summary-card + .summary-card { border-left: 1px solid var(--line) }
@@ -62,29 +61,6 @@
 .project-row-main, .proposal-person > div { display: grid; gap: 4px }
 .project-row > svg { color: var(--muted) }
 .row-budget { font-size: .88rem; font-weight: 670; color: var(--depth) }
-.next-card {
-  position: relative; isolation: isolate; overflow: hidden;
-  display: flex; flex-direction: column; align-items: start; gap: 12px;
-  background: linear-gradient(155deg,#d9ebff,#edf6ff 55%); border-color: #ccdef8;
-}
-.next-card .eyebrow { margin: 0 }
-.next-symbol { height: 116px; width: 100%; background: url('../assets/prism.webp') right center / contain no-repeat }
-.next-symbol svg { display: none }
-.next-card h2 { font-size: 1.52rem }
-.next-card p { margin-bottom: auto; font-size: .93rem; color: #384967 }
-.next-card .button { margin-top: 12px }
-.professional .next-card { color: white; background: var(--depth) url('../assets/orbits.svg') center 18% / 140% no-repeat; border: 0 }
-.professional .next-card :is(.eyebrow,p) { color: #e4efff }
-.professional .next-card .button { background: white; color: var(--depth) }
-.professional .next-symbol { display: grid; place-items: center; background: #ffffff24; border: 1px solid #ffffff80; border-radius: 24px; width: 72px; height: 72px; margin: 16px 0 }
-.professional .next-symbol svg { display: block }
-@media (min-width: 651px) {
-  .next-card .redundant-action { display: none }
-}
-@media (max-width: 650px) {
-  .page-intro .dashboard-primary-action { display: none }
-}
-
 /* Search and task index */
 .list-tools, .filter-pills, .search-field, .compare-select { display: flex; align-items: center; gap: 12px; flex-wrap: wrap }
 .list-tools { justify-content: space-between }
@@ -115,7 +91,7 @@
 .save-button.selected { color: var(--primary); background: var(--tint) }
 .save-button.selected svg { fill: currentColor }
 .proposal-index {
-  display: grid; border: 1px solid var(--line); border-radius: 24px; background: var(--paper);
+  display: grid; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper);
   padding-inline: var(--panel);
 }
 .proposal-index-card { padding-inline: 0; border: 0; border-radius: 0; background: transparent }
@@ -138,7 +114,7 @@
 /* Task documents, pilot records, portfolios and profiles */
 .detail-grid { align-items: start }
 .detail-main, .detail-side, .content-section, .profile-form, .chat-review-fields, .proposal-list, .proposal-row, .content-block, .chat-review { display: grid; grid-template-columns: minmax(0,1fr); gap: 20px }
-.content-section, .profile-form, .chat-review { border-radius: 28px }
+.content-section, .profile-form, .chat-review { border-radius: var(--radius) }
 .detail-grid .content-section { max-width: 100% }
 .content-section p, .chat-review p { max-width: 70ch }
 .page-wrap > :is(.profile-form,.content-section,.chat-review) { width: min(100%, 820px) }
@@ -169,9 +145,6 @@
 @media (max-width: 1120px) {
   .detail-grid, .dashboard-grid { grid-template-columns: minmax(0,1fr) }
   .detail-side { grid-template-columns: repeat(auto-fit,minmax(min(100%,315px),1fr)); align-items: start }
-  .next-card .next-symbol { position: absolute; right: 24px; width: 24%; top: 24px; height: 66%; max-height: 120px }
-  .next-card :is(h2,p) { max-width: 66% }
-  .professional .next-card .next-symbol { height: 68px; width: 68px }
 }
 @media (min-width: 741px) and (max-width: 1200px) {
   /* Средние экраны: карточки метрик не должны сжиматься в одну узкую полосу.
@@ -191,34 +164,8 @@
   .project-row > :is(.status,.row-budget) { grid-area: 2/2; justify-self: start }
   .project-row > svg { grid-area: 1/3 }
   .section-heading { gap: 4px 12px }
-  .next-card .next-symbol { top: 12px; right: 12px; height: 74px }
-  .next-card h2 { min-height: 52px }
-  .next-card p { max-width: none }
   .filter-pills { width: 100% }
   .filter-pills button { flex: 1 1 42%; padding: 8px; font-size: .8rem }
   .detail-grid .field-row { grid-template-columns: 1fr }
   .profile-heading { flex-wrap: wrap }
 }
-
-.workspace-banner {
-  position: relative; isolation: isolate; overflow: hidden; border-radius: 26px; padding: var(--panel);
-  background: linear-gradient(108deg, #e1ecff, #ebf4ff 52%, #c0d8ff);
-}
-.workspace-banner > div { max-width: 68% }
-.workspace-banner h2 { font-size: clamp(1.45rem,2.4vw,2.25rem); letter-spacing: -.05em; line-height: 1.15 }
-.workspace-banner p { margin: 10px 0 18px; font-size: .94rem }
-.workspace-banner img { position: absolute; z-index: -1; height: 88%; width: 35%; right: 0; top: 6%; object-fit: contain; background: url('../assets/orbits.svg') center / cover }
-.dashboard:not(.professional) .next-card { background: linear-gradient(140deg, #283f91, #101d45); border: none; color: white }
-.dashboard:not(.professional) .next-card :is(.eyebrow,p) { color: #d3ddff }
-.dashboard:not(.professional) .next-card .button { background: white; color: var(--depth) }
-.dashboard:not(.professional) .next-symbol { display: grid; place-items: center; background: #ffffff19; height: 54px; width: 54px; border-radius: 16px; margin-block: 4px }
-.dashboard:not(.professional) .next-symbol svg { display: block }
-@media (max-width: 640px) {
-  .workspace-banner > div { max-width: none }
-  .workspace-banner img { height: 88px; top: 8px; right: 2px; width: 28% }
-  .workspace-banner h2 { max-width: 77%; font-size: 1.38rem }
-  .workspace-banner p { font-size: .86rem; margin-top: 16px }
-}
-
-.journey-actions { display: flex; flex-wrap: wrap; gap: 10px }
-@media (max-width: 470px) { .journey-actions .button { width: 100%; padding-inline: 8px } }
