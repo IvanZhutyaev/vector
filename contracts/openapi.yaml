@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Вектор API
-  version: 0.9.0
+  version: 0.10.0
   description: >
     Публичный контракт между frontend и Go Backend.
     Версия 0.6.0: Trust Score по подтверждённым пилотам и ответам на приглашения;
@@ -1098,6 +1098,123 @@ paths:
           description: Задача не найдена
         "409":
           description: Редактировать можно только черновик
+  /api/v1/tasks/{id}/launch:
+    post:
+      operationId: launchReviewedDraft
+      summary: Сохранить публичные условия и опубликовать проверенную версию черновика
+      tags: [tasks]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [confirmed, updated_at, title, description, required_skills, budget_max, deadline, kpi_data]
+              properties:
+                confirmed: { type: boolean, enum: [true] }
+                updated_at: { type: string, format: date-time, description: Точная версия из GET задачи }
+                title: { type: string, minLength: 1, maxLength: 200 }
+                description: { type: string, minLength: 1 }
+                required_skills: { type: array, minItems: 1, maxItems: 50, items: { type: string } }
+                budget_max: { type: number, minimum: 0.01, maximum: 9999999999.99, multipleOf: 0.01 }
+                deadline: { type: string, format: date-time }
+                kpi_data:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items:
+                    allOf:
+                      - $ref: '#/components/schemas/TaskKPI'
+                      - type: object
+                        required: [baseline, direction, measurement_method]
+                        properties:
+                          baseline: { type: number }
+      responses:
+        "200": { description: Опубликованная задача с прежним ID. Для подбора вызовите match. }
+        "400": { description: Недостаточно данных или нет подтверждения }
+        "403": { description: Только владелец задачи }
+        "409": { description: Изменилась версия или статус }
+  /api/v1/matches/{matchId}/offer:
+    put:
+      operationId: saveImplementationOffer
+      summary: Отправить или изменить условия по принятому приглашению или отклику
+      tags: [matching]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: matchId, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ImplementationOffer' }
+      responses:
+        "200":
+          description: Предложение со следующей версией
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data: { $ref: '#/components/schemas/ImplementationOffer' }
+        "400": { description: Ошибка бюджета или порядка сроков }
+        "403": { description: Только исполнитель этого отклика }
+        "409": { description: Устаревшая версия или выбор закрыт }
+  /api/v1/matches/{matchId}/messages:
+    parameters:
+      - { in: path, name: matchId, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listMatchMessages
+      summary: Диалог участников отклика в статусах ACCEPTED и SELECTED
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Сообщения от старых к новым }
+        "403": { description: Только участники диалога }
+        "409": { description: Диалог недоступен }
+    post:
+      operationId: sendMatchMessage
+      summary: Сообщение второй стороне отклика
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [content]
+              properties:
+                content: { type: string, minLength: 1, maxLength: 4000 }
+      responses:
+        "201": { description: Сообщение сохранено }
+        "403": { description: Только участники диалога }
+        "409": { description: Диалог недоступен }
+  /api/v1/pilots/{pilotId}/milestones:
+    post:
+      operationId: reportPilotMilestone
+      summary: Зафиксировать выполнение очередного этапа активного пилота
+      tags: [pilots]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: pilotId, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [position, note]
+              properties:
+                position: { type: integer, minimum: 1, maximum: 8 }
+                note: { type: string, minLength: 1, maxLength: 1000 }
+      responses:
+        "201": { description: Отчёт сохранён в журнале пилота }
+        "400": { description: Проверьте номер и описание }
+        "403": { description: Требуется роль исполнителя }
+        "404": { description: Пилот недоступен }
+        "409": { description: Нарушен порядок этапов или не подтверждено обязательное NDA }
   /api/v1/tasks/{id}/publish:
     post:
       operationId: publishTask
@@ -1399,7 +1516,7 @@ paths:
         "404":
           description: Задача или приглашение не найдены
         "409":
-          description: Задача не на проверке или приглашение не принято
+          description: Задача не на проверке, приглашение не принято или предложение устарело
   /api/v1/tasks/{id}/pilot:
     post:
       operationId: startPilot
@@ -1514,7 +1631,7 @@ paths:
         "404":
           description: Пилот не найден
         "409":
-          description: Пилот не принимает результаты в текущем статусе
+          description: Проверьте статус пилота, обязательное NDA и отчёты по всем этапам
   /api/v1/pilots/{pilotId}/decision:
     post:
       operationId: decidePilot
@@ -1548,7 +1665,7 @@ paths:
         "404":
           description: Пилот не найден
         "409":
-          description: Пилот не принимает решение в текущем статусе
+          description: Изменился статус или версия сдачи, либо не достигнуты цели KPI
   /api/v1/pilots/{pilotId}/events:
     get:
       operationId: listPilotEvents
@@ -2637,10 +2754,30 @@ components:
         decision:
           type: string
           enum: [accept, decline]
+    ImplementationOffer:
+      type: object
+      required: [revision, amount, deadline, scope, milestones]
+      properties:
+        revision: { type: integer, minimum: 0, description: Для создания передайте 0. Для изменений передайте последнюю полученную версию. }
+        amount: { type: number, minimum: 0.01, maximum: 9999999999.99, multipleOf: 0.01, description: В пределах бюджета и в валюте задачи }
+        scope: { type: string, minLength: 1, maxLength: 1500 }
+        deadline: { type: string, format: date-time, description: Не позднее срока задачи }
+        milestones:
+          type: array
+          minItems: 1
+          maxItems: 8
+          description: Будущие даты строго по возрастанию до финальной сдачи
+          items:
+            type: object
+            required: [title, due]
+            properties:
+              title: { type: string, minLength: 1, maxLength: 140 }
+              due: { type: string, format: date-time }
     AssignExecutorRequest:
       type: object
       required: [match_id]
       properties:
+        offer_revision: { type: integer, minimum: 0, description: Обязательна актуальная версия при наличии предложения. Без предложения передайте 0. }
         match_id:
           type: string
           format: uuid
@@ -2658,7 +2795,7 @@ components:
         nda_required:
           type: boolean
           default: false
-          description: Требовать двустороннее подтверждение NDA до завершения пилота.
+          description: Требовать двустороннее подтверждение NDA до отправки отчётов и KPI.
     TaskKPI:
       type: object
       required: [name, unit, target]
@@ -2712,6 +2849,7 @@ components:
       type: object
       required: [decision]
       properties:
+        submitted_at: { type: string, format: date-time, description: Передайте точное время сдачи для защиты от повторной отправки исполнителем }
         decision:
           type: string
           enum: [accept, revise, cancel]
@@ -2721,7 +2859,7 @@ components:
           description: Обязательное пояснение для revise, cancel и зафиксированного исключения срока.
         deadline_exception_reason:
           type: string
-          enum: [CUSTOMER_DELAY, SCOPE_CHANGE]
+          enum: [NONE, CUSTOMER_DELAY, SCOPE_CHANGE]
           description: При accept отмечает, что просрочка вызвана задержкой заказчика или согласованным изменением требований. Без поля действует NONE.
         nda_accepted:
           type: boolean
@@ -2974,7 +3112,7 @@ components:
           nullable: true
         event_type:
           type: string
-          enum: [PILOT_CREATED, RESULTS_SUBMITTED, RESULT_ACCEPTED, REVISION_REQUESTED, PILOT_CANCELLED, NDA_ACCEPTED]
+          enum: [PILOT_CREATED, MILESTONE_REPORTED, RESULTS_SUBMITTED, RESULT_ACCEPTED, REVISION_REQUESTED, PILOT_CANCELLED, NDA_ACCEPTED]
         details:
           type: object
           additionalProperties: true
@@ -3645,6 +3783,7 @@ components:
       type: object
       required: [id, task_id, executor_id, match_score, score_coverage, status, matching_details, executor]
       properties:
+        offer: { $ref: '#/components/schemas/ImplementationOffer' }
         id:
           type: string
           format: uuid

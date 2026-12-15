@@ -108,7 +108,13 @@ kpis = (diag_obj.get("result_data") or {}).get("preliminary_kpis") or task_draft
 # В деморежиме цель задаёт заказчик, а не модель.
 if diag_obj.get("ai_source") == "mock":
     ok(bool(kpis[0].get("measurement_method")), "mock suggests KPI measurement method")
-    kpis[0].update(baseline=12, target=6, direction="decrease")
+# Agree on two concrete measurements for the same sample of 100 responses.
+kpis = [
+    {"name":"Время ответа","unit":"мин","baseline":12,"target":6,"direction":"decrease",
+     "measurement_method":"Среднее по 100 обращениям из журнала"},
+    {"name":"Доля ошибок","unit":"%","baseline":8,"target":2,"direction":"decrease",
+     "measurement_method":"Ручная проверка тех же 100 ответов"},
+]
 task_body = {
     "company_id": company_id,
     "title": task_draft.get("title") or "ИИ-ассистент для отзывов",
@@ -155,17 +161,45 @@ ok(s in (200, 201), "executor accepts invitation", r if s >= 400 else "")
 print("=" * 70)
 print("6. ЗАКАЗЧИК: выбор исполнителя -> назначение -> пилот")
 print("=" * 70)
-s, r = req("GET", f"/tasks/{task_id}/matches", token=cust)
-cust_matches = unwrap(r)
-if isinstance(cust_matches, dict): cust_matches = cust_matches.get("matches", cust_matches.get("items", []))
-accepted = [m for m in cust_matches if m.get("status") == "ACCEPTED"]
-ok(len(accepted) > 0, f"accepted matches: {len(accepted)}", str(cust_matches)[:300])
-sel = accepted[0]
+s, r = req("POST", "/auth/register", {"email": f"alt_{TS}@test.dev", "password":"password123",
+    "first_name":"Пётр", "last_name":"Иванов", "role":"executor"})
+ok(s == 201, "second executor", r if s >= 400 else "")
+alt = unwrap(r)["tokens"]["access_token"]
+s,r = req("POST", "/executors/profile", {"headline":"Интеграции", "experience_years":4,
+    "specialization":"Python", "availability":"part_time","legal_form":"self_employed","level":"senior"},alt)
+ok(s in (200,201), "second profile", r if s>=400 else "")
+s,r = req("POST", f"/tasks/{task_id}/apply", {}, alt)
+ok(s in (200,201), "second application", r if s>=400 else "")
+other = unwrap(r)["id"]
+def after(days):
+    return (datetime.datetime.now(datetime.timezone.utc)+datetime.timedelta(days=days)).isoformat()
 
-s, r = req("POST", f"/tasks/{task_id}/assign", {"match_id": sel["id"]}, cust)
+offer = {"amount":350000,"scope":"Интеграция и обучение","revision":0,"deadline":after(28),
+         "milestones":[{"title":"Прототип","due":after(7)},{"title":"Тестирование","due":after(21)}]}
+path = f"/matches/{match_id}/offer"
+ok(req("PUT",path,offer,alt)[0]==403, "other executor cannot change terms")
+ok(req("PUT",path,{**offer,"amount":700000},exec_tok)[0]==400, "reject over budget")
+ok(req("PUT",path,{**offer,"deadline":after(3)},exec_tok)[0]==400, "reject reversed deadlines")
+ok(req("PUT",path,offer,exec_tok)[0]==200, "first offer")
+ok(req("PUT",path,offer,exec_tok)[0]==409, "reject stale edit")
+ok(req("PUT",path,{**offer,"revision":1},exec_tok)[0]==200, "second revision")
+ok(req("PUT",f"/matches/{other}/offer",{**offer,"amount":420000,"deadline":after(23)},alt)[0]==200, "alternative offer")
+chat = f"/matches/{match_id}/messages"
+ok(req("POST",chat,{"content":"Как измерим ошибки?"},cust)[0]==201, "customer chat")
+ok(req("POST",chat,{"content":"Проверим сто ответов"},exec_tok)[0]==201, "executor reply")
+ok(req("GET",chat,token=alt)[0]==403, "private chat")
+ok(len(unwrap(req("GET",chat,token=cust)[1]))==2, "message history")
+s,r=req("GET",f"/tasks/{task_id}/matches",token=cust)
+accepted = [m for m in unwrap(r) if m["status"]=="ACCEPTED"]
+ok(sorted(m["offer"]["amount"] for m in accepted)==[350000,420000], "compare two proposals")
+assignment = f"/tasks/{task_id}/assign"
+ok(req("POST",assignment,{"match_id":match_id,"offer_revision":1},cust)[0]==409,"reject stale selection")
+s,r = req("POST",assignment,{"match_id":match_id,"offer_revision":2},cust)
 ok(s in (200, 201), "assign executor", r if s >= 400 else "")
 task = unwrap(r); print(f"    task status={task.get('status')}")
 
+ok(req("PUT",path,{**offer,"revision":2},exec_tok)[0]==409, "selected terms frozen")
+ok(req("POST",f"/tasks/{task_id}/pilot",{"agreed_amount":360000},cust)[0]==400,"agreed price locked")
 s, r = req("POST", f"/tasks/{task_id}/pilot", {"agreed_amount": 350000, "nda_required": True}, cust)
 ok(s in (200, 201), "start pilot", r if s >= 400 else "")
 pilot = unwrap(r); pilot_id = pilot["id"]
@@ -179,6 +213,9 @@ print(f"    pilot={pilot_id} status={pilot.get('status')} escrow={pilot.get('sim
 print("=" * 70)
 print("7. NDA: подписание обеими сторонами")
 print("=" * 70)
+checkpoint=f"/pilots/{pilot_id}/milestones"
+report_one={"position":1,"note":"Прототип готов"}
+ok(req("POST",checkpoint,report_one,exec_tok)[0]==409,"NDA required before progress")
 for label, tok in [("customer", cust), ("executor", exec_tok)]:
     s, r = req("GET", f"/pilots/{pilot_id}/nda", token=tok)
     nda = unwrap(r)
@@ -189,22 +226,33 @@ for label, tok in [("customer", cust), ("executor", exec_tok)]:
 print("=" * 70)
 print("8. ИСПОЛНИТЕЛЬ: сдача результатов KPI")
 print("=" * 70)
-kpi_snapshot = pilot.get("kpi_snapshot") or []
-results = []
-for k in kpi_snapshot:
-    tgt = k.get("target")
-    val = tgt if tgt is not None else 0
-    results.append({"name": k.get("name"), "actual_value": val, "notes": "e2e"})
-if not results:
-    results = [{"name": "Среднее время ответа", "actual_value": 15, "notes": "e2e"}]
-s, r = req("POST", f"/pilots/{pilot_id}/submit", {"results": results}, exec_tok)
+submit=f"/pilots/{pilot_id}/submit"
+decide=f"/pilots/{pilot_id}/decision"
+def measurements(errors):
+    return {"results":[{"name":"Доля ошибок","actual_value":errors,"notes":"Проверка ста ответов"},
+                       {"name":"Время ответа","actual_value":5,"notes":"Журнал обращений"}]}
+
+ok(req("POST",checkpoint,report_one,alt)[0]==404,"unassigned executor denied")
+ok(req("POST",checkpoint,{**report_one,"position":2},exec_tok)[0]==409,"enforce order")
+ok(req("POST",checkpoint,report_one,exec_tok)[0]==201,"prototype ready")
+ok(req("POST",checkpoint,report_one,exec_tok)[0]==409,"no duplicate report")
+ok(req("POST",submit,measurements(1),exec_tok)[0]==409,"no early submission")
+ok(req("POST",checkpoint,{"position":2,"note":"Проверены 100 обращений"},exec_tok)[0]==201,"test complete")
+ok(req("POST",submit,measurements(101),exec_tok)[0]==400,"invalid percentage")
+s,r=req("POST",submit,measurements(4),exec_tok)
+ok(s==200,"submit with missed goal",r if s>=400 else "")
+first=unwrap(r)["submitted_at"]
+ok(req("POST",decide,{"decision":"accept"},cust)[0]==409,"time met but error target missed")
+ok(req("POST",decide,{"decision":"revise","note":"Снизьте долю ошибок до 2%"},cust)[0]==200,"return for revision")
+s,r=req("POST",submit,measurements(1),exec_tok)
 ok(s in (200, 201), "submit KPI results", r if s >= 400 else "")
 pilot = unwrap(r); print(f"    pilot status={pilot.get('status')}")
 
 print("=" * 70)
 print("9. ЗАКАЗЧИК: приёмка -> эскроу -> Trust Score")
 print("=" * 70)
-s, r = req("POST", f"/pilots/{pilot_id}/decision", {"decision": "accept", "nda_accepted": True}, cust)
+ok(req("POST",decide,{"decision":"accept","submitted_at":first},cust)[0]==409,"reject stale review")
+s,r=req("POST",decide,{"decision":"accept","submitted_at":pilot["submitted_at"]},cust)
 ok(s in (200, 201), "customer accepts pilot", r if s >= 400 else "")
 pilot = unwrap(r)
 print(f"    pilot status={pilot.get('status')}")
@@ -218,13 +266,15 @@ for c in (ts.get("criteria") or [])[:5]:
 
 s, r = req("GET", f"/tasks/{task_id}/pilot", token=cust)
 pilot2 = unwrap(r)
+events=unwrap(req("GET",f"/pilots/{pilot_id}/events",token=exec_tok)[1])
+ok([e["details"]["results"][0]["actual_value"] for e in events if e["event_type"]=="RESULTS_SUBMITTED"]==[4,1],"both submissions preserved")
 s, r = req("GET", "/management", token=cust)
 ok(s == 200, "executive dashboard")
 report = unwrap(r)
 ok(len(report["history"]) == 12 and report["portfolio"]["committed"] is None, "monthly series and closed pilot")
 current = report["history"][-1]
 ok(current["requests"] == current["pilots"] == current["accepted"] == 1, "events counted once")
-ok(current["amount"] == 350000 and current["achieved"] == current["measured"], "accepted amount and KPI")
+ok(current["amount"] == 350000 and current["achieved"] == current["measured"] == 2, "accepted amount and KPI")
 ok(any(p["id"] == diag_id for p in report["opportunities"]), "diagnostic available for prioritization")
 s, r = req("POST", "/copilot", {"question":"Какие риски выявила диагностика?", "scope":"diagnostics",
                                 "diagnostic_id":diag_id}, cust)

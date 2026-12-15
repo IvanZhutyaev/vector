@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/IvanZhutyaev/vector/backend/internal/model"
 	"github.com/jackc/pgx/v5"
@@ -182,7 +183,7 @@ func (r *MatchingRepository) RespondToInvitation(ctx context.Context, userID, ma
 	return tx.Commit(ctx)
 }
 
-func (r *MatchingRepository) AssignExecutor(ctx context.Context, taskID, customerID, matchID string) error {
+func (r *MatchingRepository) AssignExecutor(ctx context.Context, taskID, customerID, matchID string, revision int) error {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
 		return err
@@ -207,16 +208,26 @@ func (r *MatchingRepository) AssignExecutor(ctx context.Context, taskID, custome
 
 	var executorID string
 	var matchStatus string
+	var offer *model.Offer
 	err = tx.QueryRow(ctx, `
-		SELECT executor_id, status FROM matches
+		SELECT executor_id, status, offer FROM matches
 		WHERE id = $1 AND task_id = $2
 		FOR UPDATE
-	`, matchID, taskID).Scan(&executorID, &matchStatus)
+	`, matchID, taskID).Scan(&executorID, &matchStatus, &offer)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrMatchNotFound
 	}
 	if err != nil {
 		return err
+	}
+	var deadline *time.Time
+	if offer != nil {
+		if offer.Revision != revision || len(offer.Milestones) == 0 || !offer.Milestones[0].Due.After(time.Now()) {
+			return fmt.Errorf("%w: условия изменились или срок первой точки прошёл. Обновите предложения", ErrMatchState)
+		}
+		deadline = &offer.Deadline
+	} else if revision != 0 {
+		return ErrMatchState
 	}
 	if matchStatus != string(model.MatchStatusAccepted) {
 		return ErrMatchState
@@ -224,9 +235,9 @@ func (r *MatchingRepository) AssignExecutor(ctx context.Context, taskID, custome
 
 	if _, err := tx.Exec(ctx, `
 		UPDATE tasks
-		SET assigned_executor_id = $2, status = 'ASSIGNED', updated_at = NOW()
+		SET assigned_executor_id = $2, deadline=COALESCE($3,deadline), status = 'ASSIGNED', updated_at = NOW()
 		WHERE id = $1 AND status = 'IN_REVIEW'
-	`, taskID, executorID); err != nil {
+	`, taskID, executorID, deadline); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `
@@ -327,7 +338,7 @@ func (r *MatchingRepository) SaveMatches(ctx context.Context, taskID, customerID
 func (r *MatchingRepository) ListForTask(ctx context.Context, taskID string) ([]*model.Match, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT m.id, m.task_id, m.executor_id, m.match_score::float8, m.score_coverage::float8,
-		       m.status, m.matching_details, m.created_at,
+		       m.status, m.matching_details, m.created_at, m.offer,
 		       ep.user_id, ep.headline, ep.experience_years, ep.specialization,
 		       ep.hourly_rate::float8, ep.availability, ep.legal_form, ep.legal_verification_status,
 		       (SELECT COUNT(*) FROM trust_events te WHERE te.executor_id = ep.id)
@@ -348,7 +359,7 @@ func (r *MatchingRepository) ListForTask(ctx context.Context, taskID string) ([]
 func (r *MatchingRepository) ListForExecutor(ctx context.Context, userID string) ([]*model.MatchInvitation, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT m.id, m.task_id, m.executor_id, m.match_score::float8, m.score_coverage::float8,
-		       m.status, m.matching_details, m.created_at,
+		       m.status, m.matching_details, m.created_at, m.offer,
 		       ep.user_id, ep.headline, ep.experience_years, ep.specialization,
 		       ep.hourly_rate::float8, ep.availability, ep.legal_form, ep.legal_verification_status,
 		       (SELECT COUNT(*) FROM trust_events te WHERE te.executor_id = ep.id),
@@ -356,7 +367,7 @@ func (r *MatchingRepository) ListForExecutor(ctx context.Context, userID string)
 		FROM matches m
 		JOIN executor_profiles ep ON ep.id = m.executor_id
 		JOIN tasks t ON t.id = m.task_id
-		WHERE ep.user_id = $1 AND t.status NOT IN ('CANCELLED', 'COMPLETED')
+		WHERE ep.user_id = $1 AND (t.status NOT IN ('CANCELLED', 'COMPLETED') OR m.status='SELECTED')
 		ORDER BY m.created_at DESC, m.match_score DESC
 	`, userID)
 	if err != nil {
@@ -373,7 +384,7 @@ func (r *MatchingRepository) ListForExecutor(ctx context.Context, userID string)
 		match := &invitation.Match
 		if err := rows.Scan(
 			&match.ID, &match.TaskID, &match.ExecutorID, &match.MatchScore, &match.ScoreCoverage,
-			&match.Status, &details, &match.CreatedAt,
+			&match.Status, &details, &match.CreatedAt, &match.Offer,
 			&executor.UserID, &executor.Headline, &executor.ExperienceYears, &executor.Specialization,
 			&executor.HourlyRate, &executor.Availability, &executor.LegalForm, &executor.LegalVerificationStatus,
 			&executor.ConfirmedPilotCount,
@@ -398,7 +409,7 @@ func scanMatches(rows pgx.Rows) ([]*model.Match, error) {
 		var executor model.MatchCandidate
 		if err := rows.Scan(
 			&match.ID, &match.TaskID, &match.ExecutorID, &match.MatchScore, &match.ScoreCoverage,
-			&match.Status, &details, &match.CreatedAt,
+			&match.Status, &details, &match.CreatedAt, &match.Offer,
 			&executor.UserID, &executor.Headline, &executor.ExperienceYears, &executor.Specialization,
 			&executor.HourlyRate, &executor.Availability, &executor.LegalForm, &executor.LegalVerificationStatus,
 			&executor.ConfirmedPilotCount,
@@ -508,4 +519,22 @@ func (r *MatchingRepository) AddMatchMessage(ctx context.Context, matchID, sende
 	`, message.ID).Scan(&message.ID, &message.MatchID, &message.SenderID,
 		&message.Content, &message.CreatedAt, &message.SenderName, &message.SenderRole)
 	return message, err
+}
+
+// Both this conditional update and assignment lock the same match row.
+func (r *MatchingRepository) SaveOffer(ctx context.Context, userID, matchID string, offer model.Offer) error {
+	tag, err := r.db.Exec(ctx, `
+        UPDATE matches m SET offer=$3::jsonb
+        FROM executor_profiles e, tasks t
+        WHERE m.id=$1 AND e.id=m.executor_id AND e.user_id=$2
+          AND t.id=m.task_id AND t.status='IN_REVIEW' AND m.status='ACCEPTED'
+          AND COALESCE((m.offer->>'revision')::int,0)=$4
+    `, matchID, userID, offer, offer.Revision-1)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() != 1 {
+		return fmt.Errorf("%w: предложение изменилось или выбор завершён", ErrMatchState)
+	}
+	return nil
 }

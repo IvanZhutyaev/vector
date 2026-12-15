@@ -163,3 +163,16 @@ func (h *PilotHandler) writeError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
 	}
 }
+
+func (h *PilotHandler) ReportMilestone(w http.ResponseWriter, r *http.Request) {
+	var in model.MilestoneReport
+	if err := decodeEvidenceJSON(w, r, &in); err != nil {
+		writeError(w, 400, "INVALID_REQUEST", err.Error(), nil)
+		return
+	}
+	if err := h.service.ReportMilestone(r.Context(), r.Context().Value(middleware.UserIDKey).(string), r.PathValue("pilotId"), in); err != nil {
+		h.writeError(w, err)
+		return
+	}
+	writeJSON(w, 201, map[string]any{"success": true, "data": in})
+}

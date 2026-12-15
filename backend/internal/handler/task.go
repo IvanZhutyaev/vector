@@ -204,3 +204,17 @@ func hasTaskPatch(patch model.TaskPatch) bool {
 		patch.Complexity != nil ||
 		patch.KPIData != nil
 }
+
+func (h *TaskHandler) Launch(w http.ResponseWriter, r *http.Request) {
+	var in model.LaunchInput
+	if err := decodeTaskJSON(w, r, &in); err != nil {
+		writeError(w, 400, "INVALID_REQUEST", err.Error(), nil)
+		return
+	}
+	task, err := h.service.Launch(r.Context(), r.Context().Value(middleware.UserIDKey).(string), r.PathValue("id"), in)
+	if err != nil {
+		h.writeServiceError(w, err)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"success": true, "data": task})
+}

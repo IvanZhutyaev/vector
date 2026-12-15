@@ -400,3 +400,48 @@ func isOpenTaskStatus(status model.TaskStatus) bool {
 func invalidTask(message string) error {
 	return fmt.Errorf("%w: %s", ErrTaskInvalid, message)
 }
+
+// Launch writes the reviewed fields and publishes in one conditional UPDATE.
+func (s *TaskService) Launch(ctx context.Context, userID, id string, in model.LaunchInput) (*model.Task, error) {
+	task, err := s.tasks.GetByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if task.CustomerID != userID {
+		return nil, ErrTaskForbidden
+	}
+	if task.Status != model.TaskStatusDraft || !in.UpdatedAt.Equal(task.UpdatedAt) {
+		return nil, ErrTaskState
+	}
+	if !in.Confirmed || in.Deadline.IsZero() || validateAgreedPilotAmount(in.BudgetMax, &model.Task{BudgetMin: task.BudgetMin}) != nil {
+		return nil, invalidTask("Проверьте бюджет, срок и согласие на публикацию.")
+	}
+	task.Title = strings.TrimSpace(in.Title)
+	task.Description = strings.TrimSpace(in.Description)
+	task.RequiredSkills = normalizeStrings(in.RequiredSkills)
+	task.BudgetMax = &in.BudgetMax
+	task.Deadline = &in.Deadline
+	for i := range in.KPIData {
+		k := &in.KPIData[i]
+		k.Direction = strings.ToLower(strings.TrimSpace(k.Direction))
+		k.Name = strings.TrimSpace(k.Name)
+		if k.Baseline == nil || k.Direction == "" || strings.TrimSpace(k.MeasurementMethod) == "" {
+			return nil, invalidTask("Заполните исходные показатели, направление изменения и способ замера.")
+		}
+	}
+	task.KPIData, err = json.Marshal(in.KPIData)
+	if err != nil {
+		return nil, err
+	}
+	if _, err = validatePilotKPIs(task.KPIData); err != nil {
+		return nil, invalidTask("Проверьте названия KPI, единицы, исходные значения и цели.")
+	}
+	if err = validateTaskForPublish(task, time.Now()); err != nil {
+		return nil, err
+	}
+	task.Status = model.TaskStatusPublished
+	if err = s.tasks.UpdateDraft(ctx, task); err != nil {
+		return nil, err
+	}
+	return s.tasks.GetByID(ctx, id)
+}

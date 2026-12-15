@@ -43,12 +43,12 @@ func ensureNDAAgreement(ctx context.Context, q pilotQuerier, pilotID, customerID
 }
 
 type pilotParties struct {
-	customerID       string
-	executorProfile  string
-	executorUserID   string
-	pilotStatus      string
-	taskStatus       string
-	ndaRequired      bool
+	customerID      string
+	executorProfile string
+	executorUserID  string
+	pilotStatus     string
+	taskStatus      string
+	ndaRequired     bool
 }
 
 func loadPilotParties(ctx context.Context, q pilotQuerier, pilotID string) (*pilotParties, error) {
@@ -238,4 +238,47 @@ func (r *PilotRepository) AcceptNDA(ctx context.Context, userID, pilotID, docume
 		return nil, err
 	}
 	return r.GetNDA(ctx, userID, pilotID)
+}
+
+// Call after locking the pilot row. Read in a new statement so a concurrent
+// milestone committed while waiting for the lock is visible.
+func milestoneProgress(ctx context.Context, tx pgx.Tx, id string) (done, total int, err error) {
+	err = tx.QueryRow(ctx, `
+        SELECT count(*) FILTER (WHERE event_type='MILESTONE_REPORTED'),
+               coalesce(max(jsonb_array_length(details->'offer'->'milestones')) FILTER (WHERE event_type='PILOT_CREATED'),0)
+          FROM pilot_events WHERE pilot_id=$1`, id).Scan(&done, &total)
+	return
+}
+
+func (r *PilotRepository) ReportMilestone(ctx context.Context, userID, id string, in model.MilestoneReport) (string, string, error) {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return "", "", err
+	}
+	defer tx.Rollback(ctx)
+	var owner, task, status string
+	var pending bool
+	err = tx.QueryRow(ctx, `SELECT p.customer_id,p.task_id,p.status,p.nda_required AND NOT p.nda_accepted
+        FROM pilots p JOIN executor_profiles ep ON ep.id=p.executor_id
+        WHERE p.id=$1 AND ep.user_id=$2 FOR UPDATE OF p`, id, userID).Scan(&owner, &task, &status, &pending)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", "", ErrPilotNotFound
+	}
+	if err != nil {
+		return "", "", err
+	}
+	if status != "ACTIVE" || pending {
+		return "", "", ErrPilotState
+	}
+	done, total, err := milestoneProgress(ctx, tx, id)
+	if err != nil {
+		return "", "", err
+	}
+	if in.Position != done+1 || done >= total {
+		return "", "", fmt.Errorf("%w: проверьте очередь контрольных точек", ErrPilotState)
+	}
+	if err = insertPilotEvent(ctx, tx, id, &userID, "MILESTONE_REPORTED", in); err != nil {
+		return "", "", err
+	}
+	return owner, task, tx.Commit(ctx)
 }

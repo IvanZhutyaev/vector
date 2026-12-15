@@ -40,9 +40,9 @@ type Pilot struct {
 	DeadlineExceptionReason string          `json:"deadline_exception_reason,omitempty"`
 	NDAAccepted             bool            `json:"nda_accepted"`
 	NDARequired             bool            `json:"nda_required"`
-	IsMicrotask            bool            `json:"is_microtask"`
-	MentorID               *string         `json:"mentor_id,omitempty"`
-	MentorName             string          `json:"mentor_name,omitempty"`
+	IsMicrotask             bool            `json:"is_microtask"`
+	MentorID                *string         `json:"mentor_id,omitempty"`
+	MentorName              string          `json:"mentor_name,omitempty"`
 	SimulatedEscrow         SimulatedEscrow `json:"simulated_escrow"`
 }
 
@@ -66,16 +66,16 @@ type PilotEvent struct {
 }
 
 type NDAAgreement struct {
-	ID                    string     `json:"id"`
-	PilotID               string     `json:"pilot_id"`
-	CustomerID            string     `json:"customer_id"`
-	ExecutorID            string     `json:"executor_id"`
-	Status                string     `json:"status"`
-	AcceptedByCustomerAt  *time.Time `json:"accepted_by_customer_at,omitempty"`
-	AcceptedByExecutorAt  *time.Time `json:"accepted_by_executor_at,omitempty"`
-	DocumentReference     string     `json:"document_reference,omitempty"`
-	CreatedAt             time.Time  `json:"created_at"`
-	UpdatedAt             time.Time  `json:"updated_at"`
+	ID                   string     `json:"id"`
+	PilotID              string     `json:"pilot_id"`
+	CustomerID           string     `json:"customer_id"`
+	ExecutorID           string     `json:"executor_id"`
+	Status               string     `json:"status"`
+	AcceptedByCustomerAt *time.Time `json:"accepted_by_customer_at,omitempty"`
+	AcceptedByExecutorAt *time.Time `json:"accepted_by_executor_at,omitempty"`
+	DocumentReference    string     `json:"document_reference,omitempty"`
+	CreatedAt            time.Time  `json:"created_at"`
+	UpdatedAt            time.Time  `json:"updated_at"`
 }
 
 type NDAAcceptInput struct {
@@ -110,8 +110,14 @@ type SubmitPilotInput struct {
 }
 
 type PilotDecisionInput struct {
-	Decision                string `json:"decision"`
-	Note                    string `json:"note,omitempty"`
-	DeadlineExceptionReason string `json:"deadline_exception_reason,omitempty"`
-	NDAAccepted             bool   `json:"nda_accepted,omitempty"`
+	SubmittedAt             *time.Time `json:"submitted_at,omitempty"`
+	Decision                string     `json:"decision"`
+	Note                    string     `json:"note,omitempty"`
+	DeadlineExceptionReason string     `json:"deadline_exception_reason,omitempty"`
+	NDAAccepted             bool       `json:"nda_accepted,omitempty"`
+}
+
+type MilestoneReport struct {
+	Position int    `json:"position"`
+	Note     string `json:"note"`
 }

@@ -188,7 +188,7 @@ func (s *PilotService) Decide(ctx context.Context, userID, pilotID string, input
 	if len(input.Note) > 2000 {
 		return nil, invalidPilot("note must be at most 2000 characters")
 	}
-	if err := s.pilots.Decide(ctx, userID, pilotID, input.Decision, input.Note, input.DeadlineExceptionReason, input.NDAAccepted, s.commissionPct); err != nil {
+	if err := s.pilots.Decide(ctx, userID, pilotID, input, s.commissionPct); err != nil {
 		return nil, err
 	}
 	updated, err := s.pilots.GetByID(ctx, userID, pilotID)
@@ -274,9 +274,9 @@ func validateKPIResults(results []model.KPIResult, kpis []model.KPI) ([]byte, er
 	if len(kpis) == 0 || len(results) != len(kpis) {
 		return nil, invalidPilot("results must include exactly one value for every task KPI")
 	}
-	expected := make(map[string]struct{}, len(kpis))
+	expected := make(map[string]model.KPI, len(kpis))
 	for _, kpi := range kpis {
-		expected[strings.ToLower(strings.TrimSpace(kpi.Name))] = struct{}{}
+		expected[strings.ToLower(strings.TrimSpace(kpi.Name))] = kpi
 	}
 	seen := make(map[string]struct{}, len(results))
 	for i := range results {
@@ -296,6 +296,20 @@ func validateKPIResults(results []model.KPIResult, kpis []model.KPI) ([]byte, er
 		if results[i].ActualValue == nil || math.IsNaN(*results[i].ActualValue) || math.IsInf(*results[i].ActualValue, 0) {
 			return nil, invalidPilot("each KPI result requires a finite numeric actual_value")
 		}
+		kpi := expected[key]
+		unit := strings.ToLower(strings.TrimSpace(kpi.Unit))
+		v := *results[i].ActualValue
+		switch unit {
+		case "%", "процент", "проценты", "percent":
+			if v < 0 || v > 100 {
+				return nil, invalidPilot("Доля должна быть от 0 до 100%.")
+			}
+		case "мин", "мин.", "минут", "minutes", "час", "ч", "сек", "сек.", "seconds", "hours":
+			if v < 0 {
+				return nil, invalidPilot("Время не может быть отрицательным.")
+			}
+		}
+		results[i].Name = kpi.Name
 		if len(results[i].Notes) > 1000 {
 			return nil, invalidPilot("KPI result notes must be at most 1000 characters")
 		}
@@ -305,4 +319,20 @@ func validateKPIResults(results []model.KPIResult, kpis []model.KPI) ([]byte, er
 
 func invalidPilot(message string) error {
 	return fmt.Errorf("%w: %s", ErrPilotInvalid, message)
+}
+
+func (s *PilotService) ReportMilestone(ctx context.Context, userID, id string, in model.MilestoneReport) error {
+	if err := s.ensureRole(ctx, userID, model.RoleExecutor); err != nil {
+		return err
+	}
+	in.Note = strings.TrimSpace(in.Note)
+	if in.Position < 1 || in.Position > 8 || in.Note == "" || len([]rune(in.Note)) > 1000 {
+		return invalidPilot("Укажите номер этапа и результат до 1000 символов.")
+	}
+	owner, task, err := s.pilots.ReportMilestone(ctx, userID, id, in)
+	if err != nil {
+		return err
+	}
+	s.notifications.NotifyBestEffort(ctx, owner, "pilot", "Отчёт по внедрению", fmt.Sprintf("Исполнитель передал результат этапа №%d.", in.Position), "/request/"+task)
+	return nil
 }

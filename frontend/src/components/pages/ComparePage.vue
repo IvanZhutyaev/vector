@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import OfferSummary from '../OfferSummary.vue'
+import { orderOffers } from '../../services/implementation'
 import MatchEvidence from '../MatchEvidence.vue'
 import AppIcon from '../AppIcon.vue'
 import { useWorkspaceStore, type Proposal } from '../../stores/workspace'
@@ -16,6 +18,8 @@ const requests = computed(() => workspace.requests.filter(r => isDeveloper.value
 const currentRequest = computed(() => requests.value.find(r => r.id === taskId.value))
 const requestProposals = computed(() => workspace.proposals.filter(p => p.requestId === currentRequest.value?.id))
 const compareIds = ref<string[]>([])
+const sort = ref('price')
+const sorted = computed(() => orderOffers(compareProposals.value.length ? compareProposals.value : requestProposals.value,sort.value))
 const compareProposals = computed(() => requestProposals.value.filter(p => compareIds.value.includes(p.id)))
 
 function toggleCompare(pid: string) {
@@ -58,8 +62,13 @@ watch(taskId, () => {
 <RouterLink class="back-link" :to="`/request/${currentRequest.id}`">
 <AppIcon name="back" :size="17" /> К запросу</RouterLink>
 <span class="eyebrow">СРАВНЕНИЕ</span>
-<h1>Сравните специалистов</h1>
-<p>{{ currentRequest.title }}</p>
+<h1>Сравнение предложений</h1>
+<p>{{ currentRequest.title }} · {{ currentRequest.budget }} · {{ currentRequest.timeline }}</p>
+<label>Сортировка<select v-model="sort">
+  <option value="price">Сначала дешевле</option>
+  <option value="date">Сначала ближе срок сдачи</option>
+  <option value="match">По соответствию задаче</option>
+</select></label>
 </div>
 </div>
       <div class="compare-select">
@@ -68,7 +77,7 @@ watch(taskId, () => {
 <input type="checkbox" :checked="compareIds.includes(proposal.id)" @change="toggleCompare(proposal.id)" />{{ workspace.developerFor(proposal.developerId).name }}</label>
 </div>
       <div class="compare-grid">
-        <article v-for="proposal in (compareProposals.length ? compareProposals : requestProposals)" :key="proposal.id" class="surface compare-card">
+        <article v-for="proposal in sorted" :key="proposal.id" class="surface compare-card">
           <div class="proposal-person">
 <span class="person-avatar" :class="workspace.developerFor(proposal.developerId).color">{{ workspace.developerFor(proposal.developerId).initials }}</span>
 <div>
@@ -77,6 +86,10 @@ watch(taskId, () => {
 </div>
 </div>
           <div class="compare-field">
+<OfferSummary v-if="proposal.offer" :offer="proposal.offer" :currency="currentRequest.currency"/>
+<p v-else>Цена и сроки пока не предложены</p>
+</div>
+<div class="compare-field">
 <span>ОБЪЯСНЕНИЕ ПОДБОРА</span>
 <p>{{ proposal.approach }}</p>
 </div>
@@ -91,8 +104,9 @@ watch(taskId, () => {
 </div>
           <RouterLink class="subtle-link" :to="`/specialist/${proposal.developerId}`">Открыть профиль <AppIcon name="arrow" :size="16" />
 </RouterLink>
-          <button v-if="proposal.status === 'accepted' && currentRequest.status !== 'selected'" class="button primary full" @click="selectProposal(proposal)">Выбрать специалиста</button>
-          <span v-else-if="proposal.status === 'selected'" class="status selected">Выбран</span>
+          <button v-if="proposal.status === 'accepted' && currentRequest.status === 'review'" class="button primary full" @click="selectProposal(proposal)">Выбрать специалиста</button>
+          <RouterLink v-else-if="proposal.status === 'selected'" class="button primary" :to="`/request/${currentRequest.id}`">К внедрению</RouterLink>
+          <span v-else-if="proposal.status === 'declined'" class="status">Отклик закрыт</span>
           <span v-else-if="proposal.status === 'pending'" class="status">Ожидает ответа исполнителя</span>
         </article>
       </div>

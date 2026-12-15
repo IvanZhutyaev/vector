@@ -64,6 +64,13 @@ func (r *PilotRepository) Create(ctx context.Context, customerID, taskID string,
 	if taskStatus != model.TaskStatusAssigned || assignedExecutorID == "" {
 		return nil, ErrTaskState
 	}
+	var offer *model.Offer
+	if err = tx.QueryRow(ctx, `SELECT offer FROM matches WHERE task_id=$1 AND executor_id=$2 AND status='SELECTED'`, taskID, assignedExecutorID).Scan(&offer); err != nil {
+		return nil, err
+	}
+	if offer != nil && input.AgreedAmount != offer.Amount {
+		return nil, fmt.Errorf("%w: сумма отличается от выбранного предложения", ErrPilotInvalid)
+	}
 	if len(kpiSnapshot) <= 2 || string(kpiSnapshot) == "null" {
 		return nil, fmt.Errorf("%w: task must define at least one KPI before starting a pilot", ErrPilotInvalid)
 	}
@@ -144,7 +151,7 @@ func (r *PilotRepository) Create(ctx context.Context, customerID, taskID string,
 		}
 	}
 	if err := insertPilotEvent(ctx, tx, pilot.ID, &customerID, "PILOT_CREATED", map[string]any{
-		"agreed_amount": input.AgreedAmount, "currency": currency, "nda_required": input.NDARequired,
+		"agreed_amount": input.AgreedAmount, "currency": currency, "nda_required": input.NDARequired, "offer": offer,
 	}); err != nil {
 		return nil, err
 	}
@@ -219,13 +226,14 @@ func (r *PilotRepository) Submit(ctx context.Context, userID, pilotID string, re
 	}
 
 	var executorUserID, status string
+	var pending bool
 	err = tx.QueryRow(ctx, `
-		SELECT ep.user_id, p.status
+		SELECT ep.user_id, p.status,p.nda_required AND NOT p.nda_accepted
 		FROM pilots p
 		JOIN executor_profiles ep ON ep.id = p.executor_id
 		WHERE p.id = $1
 		FOR UPDATE OF p
-	`, pilotID).Scan(&executorUserID, &status)
+	`, pilotID).Scan(&executorUserID, &status, &pending)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrPilotNotFound
 	}
@@ -234,6 +242,13 @@ func (r *PilotRepository) Submit(ctx context.Context, userID, pilotID string, re
 	}
 	if executorUserID != userID {
 		return ErrPilotForbidden
+	}
+	done, total, err := milestoneProgress(ctx, tx, pilotID)
+	if err != nil {
+		return err
+	}
+	if pending || done != total {
+		return fmt.Errorf("%w: подтвердите NDA и завершите контрольные точки", ErrPilotState)
 	}
 	if taskStatus != model.TaskStatusPilotActive ||
 		(status != string(model.PilotStatusActive) && status != string(model.PilotStatusRevisionRequested)) {
@@ -252,13 +267,14 @@ func (r *PilotRepository) Submit(ctx context.Context, userID, pilotID string, re
 	if err := json.Unmarshal(results, &kpiList); err == nil {
 		kpiCount = len(kpiList)
 	}
-	if err := insertPilotEvent(ctx, tx, pilotID, &userID, "RESULTS_SUBMITTED", map[string]any{"kpi_results_count": kpiCount}); err != nil {
+	if err := insertPilotEvent(ctx, tx, pilotID, &userID, "RESULTS_SUBMITTED", map[string]any{"kpi_results_count": kpiCount, "results": kpiList}); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
 }
 
-func (r *PilotRepository) Decide(ctx context.Context, customerID, pilotID, decision, note, deadlineExceptionReason string, ndAAccepted bool, commissionPct float64) error {
+func (r *PilotRepository) Decide(ctx context.Context, customerID, pilotID string, input model.PilotDecisionInput, commissionPct float64) error {
+	decision, note, deadlineExceptionReason, ndAAccepted := input.Decision, input.Note, input.DeadlineExceptionReason, input.NDAAccepted
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
 		return err
@@ -290,7 +306,12 @@ func (r *PilotRepository) Decide(ctx context.Context, customerID, pilotID, decis
 	}
 
 	var pilotStatus model.PilotStatus
-	err = tx.QueryRow(ctx, `SELECT status FROM pilots WHERE id = $1 FOR UPDATE`, pilotID).Scan(&pilotStatus)
+	var kpis []model.KPI
+	var results []model.KPIResult
+	var pending, stale, signed bool
+	err = tx.QueryRow(ctx, `SELECT status,kpi_snapshot,results,nda_required AND NOT nda_accepted,nda_accepted,
+        ($2::timestamptz IS NOT NULL AND submitted_at IS DISTINCT FROM $2)
+        FROM pilots WHERE id = $1 FOR UPDATE`, pilotID, input.SubmittedAt).Scan(&pilotStatus, &kpis, &results, &pending, &signed, &stale)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrPilotNotFound
 	}
@@ -298,12 +319,21 @@ func (r *PilotRepository) Decide(ctx context.Context, customerID, pilotID, decis
 		return err
 	}
 
+	if stale {
+		return fmt.Errorf("%w: повторная сдача, обновите данные", ErrPilotState)
+	}
 	switch decision {
 	case "accept":
+		if pending {
+			return ErrPilotState
+		}
+		if err := checkAcceptance(kpis, results, note); err != nil {
+			return err
+		}
 		if pilotStatus != model.PilotStatusSubmitted {
 			return ErrPilotState
 		}
-		if ndAAccepted {
+		if ndAAccepted && !signed {
 			if err := acceptNDAForCustomer(ctx, tx, pilotID, customerID); err != nil {
 				return err
 			}
@@ -311,7 +341,7 @@ func (r *PilotRepository) Decide(ctx context.Context, customerID, pilotID, decis
 		if _, err := tx.Exec(ctx, `
 			UPDATE pilots
 			SET status = 'ACCEPTED', deadline_exception_reason = $2,
-			    customer_note = CASE WHEN $3 <> '' THEN $3 ELSE customer_note END,
+			    customer_note = $3,
 			    decided_at = NOW(), updated_at = NOW()
 			WHERE id = $1
 		`, pilotID, deadlineExceptionReason, note); err != nil {
@@ -378,7 +408,7 @@ func (r *PilotRepository) Decide(ctx context.Context, customerID, pilotID, decis
 	details := map[string]any{"decision": decision, "note": note}
 	if decision == "accept" {
 		details["deadline_exception_reason"] = deadlineExceptionReason
-		details["nda_accepted"] = ndAAccepted
+		details["nda_accepted"] = signed
 	}
 	if err := insertPilotEvent(ctx, tx, pilotID, &customerID, eventType, details); err != nil {
 		return err
@@ -523,4 +553,34 @@ func normalizeKpiSnapshot(raw []byte) []byte {
 		return raw
 	}
 	return encoded
+}
+
+// Evaluate the locked submission against the original snapshot, never the
+// editable task or a status sent by the browser.
+func checkAcceptance(kpis []model.KPI, results []model.KPIResult, note string) error {
+	values := make(map[string]*float64, len(results))
+	for _, v := range results {
+		values[strings.ToLower(strings.TrimSpace(v.Name))] = v.ActualValue
+	}
+	if len(kpis) == 0 || len(values) != len(kpis) {
+		return ErrPilotState
+	}
+	for _, k := range kpis {
+		v := values[strings.ToLower(strings.TrimSpace(k.Name))]
+		if v == nil || k.Target == nil {
+			return ErrPilotState
+		}
+		direction := strings.ToLower(strings.TrimSpace(k.Direction))
+		switch direction {
+		case "increase", "decrease":
+			if direction == "increase" && *v < *k.Target || direction == "decrease" && *v > *k.Target {
+				return fmt.Errorf("%w: цель «%s» не достигнута. Верните результат на доработку", ErrPilotState, k.Name)
+			}
+		default:
+			if note == "" {
+				return fmt.Errorf("%w: для KPI без направления опишите ручную проверку", ErrPilotInvalid)
+			}
+		}
+	}
+	return nil
 }

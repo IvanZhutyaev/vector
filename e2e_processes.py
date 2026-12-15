@@ -1,4 +1,5 @@
 """Private model lifecycle on an isolated database. VECTOR_API_URL is mandatory."""
+import datetime
 import os
 
 from e2e_knowledge import account, call
@@ -105,6 +106,22 @@ def check():
     assert len(call("/tasks?status=DRAFT", owner)["items"]) == 1
     assert not call("/tasks?status=DRAFT", stranger)["items"]
     call("/tasks/" + saved_task["id"], stranger, status=403)
+    launch = "/tasks/" + saved_task["id"] + "/launch"
+    terms = dict(updated_at=saved_task["updated_at"], confirmed=True, title="Проверка переплёта",
+                 description="Сопоставить результаты выборки", required_skills=["Аналитика"],
+                 budget_max=60000, deadline=(datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=15)).isoformat(),
+                 kpi_data=[dict(name="Время", unit="мин", baseline=19, target=11, direction="decrease",
+                                measurement_method="Журнал")])
+    call(launch, stranger, terms, status=403)
+    call(launch, owner, dict(terms, confirmed=False), status=400)
+    call(launch, owner, dict(terms, kpi_data=[]), status=400)
+    call(launch, owner, dict(terms, updated_at="2001-01-01T00:00:00Z"), status=409)
+    assert call("/tasks/"+saved_task["id"], owner)["status"] == "DRAFT"
+    published = call(launch, owner, terms)
+    assert published["status"] == "PUBLISHED" and published["id"] == saved_task["id"]
+    assert published["description"] == terms["description"] and published["kpi_data"][0]["target"] == 11
+    call(launch, owner, terms, status=409)
+    print("Explicit draft launch OK")
     finance = check_finance(owner, stranger, doc["id"])
     draft["revision"] = 1
     first["target"] = 3

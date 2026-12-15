@@ -1,10 +1,13 @@
 import { defineStore } from 'pinia'
 import { reactive, ref, watch } from 'vue'
-import { hasAuthTokens, platformApi, type ApiMatchDetails } from '../services/api'
+import { hasAuthTokens, platformApi, type ApiMatchDetails, type ApiOffer, type ApiKPI } from '../services/api'
 
 export type Role = 'customer' | 'developer'
 export type ProposalStatus = 'pending' | 'accepted' | 'declined' | 'selected'
 export type Request = {
+  deadline?: string
+  currency?: string
+  kpis?: ApiKPI[]
   id: string
   companyId: string
   title: string
@@ -16,11 +19,12 @@ export type Request = {
   process: string
   budget: string
   timeline: string
-  status: 'draft' | 'open' | 'review' | 'selected'
+  status: 'draft' | 'open' | 'review' | 'selected' | 'cancelled'
   posted: string
   tags: string[]
 }
 export type Proposal = {
+  offer?: ApiOffer
   id: string
   matchId: string
   evidence?: ApiMatchDetails

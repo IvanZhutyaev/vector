@@ -187,12 +187,12 @@ func (r *TaskRepository) UpdateDraft(ctx context.Context, task *model.Task) erro
 		    currency = $11,
 		    deadline = $12,
 		    complexity = $13,
-		    kpi_data = $14::jsonb,
+		    kpi_data = $14::jsonb, status = $15,
 		    updated_at = NOW()
-		WHERE id = $1 AND status = 'DRAFT'
+		WHERE id = $1 AND status = 'DRAFT' AND updated_at = $16 AND customer_id = $17
 	`, task.ID, task.Title, task.Description, task.Category, task.Industry,
 		task.RequiredSkills, task.Technologies, task.RequiredLegalForms, task.BudgetMin, task.BudgetMax,
-		task.Currency, task.Deadline, task.Complexity, []byte(task.KPIData))
+		task.Currency, task.Deadline, task.Complexity, []byte(task.KPIData), task.Status, task.UpdatedAt, task.CustomerID)
 	if err != nil {
 		return err
 	}

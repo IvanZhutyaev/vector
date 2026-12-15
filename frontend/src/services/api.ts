@@ -19,6 +19,7 @@ export type AuthResponse = {
 }
 export type ApiSkill = { skill_id: string; name: string; category?: string }
 export type ApiTask = {
+  updated_at: string
   id: string
   customer_id: string
   company_id: string
@@ -59,7 +60,15 @@ export type ApiMatchDetails = {
   reliability_status?: string
   repeat_collaboration?: boolean
 }
+export type ApiOffer = {
+  revision: number
+  amount: number
+  scope: string
+  deadline: string
+  milestones: Array<{ title: string; due: string }>
+}
 export type ApiMatch = {
+  offer?: ApiOffer
   id: string
   task_id: string
   executor_id: string
@@ -560,6 +569,8 @@ export const platformApi = {
     apiRequest<ApiTask>('/tasks', { method: 'POST', body: json(data) }),
   listTasks: () =>
     apiRequest<{ items: ApiTask[]; pagination: { total: number } }>('/tasks'),
+  launchDraft: (id: string, terms: ApiPayload) =>
+    apiRequest<ApiTask>(`/tasks/${id}/launch`, { method: 'POST', body: json(terms) }),
   publishTask: (id: string) =>
     apiRequest<ApiTask>(`/tasks/${id}/publish`, { method: 'POST' }),
   getTask: (id: string) => apiRequest<ApiTask>(`/tasks/${id}`),
@@ -577,10 +588,14 @@ export const platformApi = {
     apiRequest(`/pilots/${pilotId}/submit`, { method: 'POST', body: json({ results }) }),
   decidePilot: (pilotId: string, decision: ApiPayload) =>
     apiRequest(`/pilots/${pilotId}/decision`, { method: 'POST', body: json(decision) }),
-  assignExecutor: (taskId: string, matchId: string) =>
+  saveOffer: (id: string, offer: ApiOffer) =>
+    apiRequest<ApiOffer>(`/matches/${id}/offer`, { method: 'PUT', body: json(offer) }),
+  reportMilestone: (id: string, position: number, note: string) =>
+    apiRequest(`/pilots/${id}/milestones`, { method: 'POST', body: json({ position, note }) }),
+  assignExecutor: (taskId: string, matchId: string, revision: number) =>
     apiRequest<ApiTask>(`/tasks/${taskId}/assign`, {
       method: 'POST',
-      body: json({ match_id: matchId }),
+      body: json({ match_id: matchId, offer_revision: revision }),
     }),
   startPilotRequest: (taskId: string, agreedAmount: number, ndaRequired: boolean) =>
     apiRequest<ApiPilot>(`/tasks/${taskId}/pilot`, {

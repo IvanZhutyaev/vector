@@ -59,6 +59,7 @@ type MatchDetails struct {
 }
 
 type Match struct {
+	Offer         *Offer          `json:"offer,omitempty"`
 	ID            string          `json:"id"`
 	TaskID        string          `json:"task_id"`
 	ExecutorID    string          `json:"executor_id"`
@@ -106,4 +107,17 @@ type MatchInvitation struct {
 		Title    string `json:"title"`
 		Industry string `json:"industry,omitempty"`
 	} `json:"task"`
+}
+
+// Revision is the last version seen by the executor on write, or 0 for a new offer.
+type Offer struct {
+	Revision   int         `json:"revision"`
+	Amount     float64     `json:"amount"`
+	Deadline   time.Time   `json:"deadline"`
+	Scope      string      `json:"scope"`
+	Milestones []Milestone `json:"milestones"`
+}
+type Milestone struct {
+	Title string    `json:"title"`
+	Due   time.Time `json:"due"`
 }

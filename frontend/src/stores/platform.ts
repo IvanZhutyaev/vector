@@ -63,6 +63,7 @@ function inferSkillIds(text: string, skills: ApiSkill[]): string[] {
 }
 
 function statusFromBackend(status: string): Request['status'] {
+  if (status === 'CANCELLED') return 'cancelled'
   if (status === 'DRAFT') return 'draft'
   if (['ASSIGNED', 'PILOT_ACTIVE', 'COMPLETED'].includes(status)) return 'selected'
   if (['MATCHING', 'IN_REVIEW'].includes(status)) return 'review'
@@ -135,6 +136,7 @@ export const usePlatformStore = defineStore('platform', () => {
   const reviewText = reactive<Record<string, string>>({})
   const reviewDone = reactive<Record<string, boolean>>({})
   const executorReviews = ref<ApiReviewList | null>(null)
+  const kpiNotes = reactive<Record<string, Record<string, string>>>({})
   const kpiInputs = reactive<Record<string, Record<string, string>>>({})
   const kpiRows = ref<Array<{ name: string; unit: string; baseline: string | number; target: string | number; direction: string; method: string; description: string }>>([])
   const mySkills = ref<ApiMySkill[]>([])
@@ -195,6 +197,7 @@ export const usePlatformStore = defineStore('platform', () => {
       : 'Не указан'
     return {
       id: task.id,
+      currency: task.currency, deadline: task.deadline, kpis: task.kpi_data as ApiKPI[],
       companyId: task.company_id,
       title: task.title,
       company,
@@ -229,6 +232,7 @@ export const usePlatformStore = defineStore('platform', () => {
       id: match.id,
       matchId: match.id,
       evidence: details,
+      offer: match.offer,
       requestId: match.task_id,
       developerId,
       approach: ((match.executor.level === 'junior' ? 'Начинающий специалист' + (match.executor.mentor_name ? `, наставник: ${match.executor.mentor_name}` : '') + '. ' : '') + (details.explanation || []).join(' ')) || 'Подбор выполнен по требованиям задачи и данным профиля.',
@@ -314,7 +318,7 @@ export const usePlatformStore = defineStore('platform', () => {
       if (workspace.profile.role === 'developer') {
         workspace.proposals = invitations.map(item => mapMatch(item.match, true))
       } else {
-        const matchableTasks = taskList.filter(task => ['MATCHING', 'IN_REVIEW', 'ASSIGNED', 'PILOT_ACTIVE', 'COMPLETED'].includes(task.status))
+        const matchableTasks = taskList.filter(task => ['MATCHING', 'IN_REVIEW', 'ASSIGNED', 'PILOT_ACTIVE', 'COMPLETED', 'CANCELLED'].includes(task.status))
         const matchesPerTask = await Promise.all(matchableTasks.map(task =>
           platformApi.getMatches(task.id).catch(() => [] as ApiMatch[]),
         ))
@@ -759,12 +763,14 @@ export const usePlatformStore = defineStore('platform', () => {
   async function selectProposal(proposal: Proposal, requestId: string) {
     const request = currentRequestOf(requestId)
     if (!request || proposal.status !== 'accepted') return
+    const terms = proposal.offer ? money(proposal.offer.amount,request.currency) + ' до ' + new Date(proposal.offer.deadline).toLocaleString('ru-RU') : 'без фиксированного предложения'
+    if (!confirm('Выбрать исполнителя ' + workspace.developerFor(proposal.developerId).name + ' (' + terms + ')? Остальные отклики будут закрыты.')) return
     error.value = ''
     try {
-      await platformApi.assignExecutor(request.id, proposal.matchId)
+      await platformApi.assignExecutor(request.id, proposal.matchId, proposal.offer?.revision ?? 0)
       await loadWorkspace()
       await loadPilot(request.id)
-      workspace.notify('Исполнитель выбран. Прокрутите вниз до «Пилотного внедрения» — укажите согласованную стоимость и запустите пилот.')
+      workspace.notify('Исполнитель выбран. Теперь можно запустить пилот в карточке запроса.')
     } catch (err) {
       error.value = errorMessage(err, 'Не удалось назначить исполнителя.')
     }
@@ -794,52 +800,73 @@ export const usePlatformStore = defineStore('platform', () => {
     }
   }
 
+  let chatSequence = 0
   async function openMatchChat(matchId: string) {
+    if (matchId !== matchChatMatchId.value) matchMessages.value = []
     matchChatMatchId.value = matchId
     await refreshMatchChat()
   }
 
   async function refreshMatchChat() {
-    if (!matchChatMatchId.value) return
+    const id = matchChatMatchId.value
+    if (!id) return
+    const sequence = ++chatSequence
     matchChatLoading.value = true
     try {
-      matchMessages.value = await platformApi.listMatchMessages(matchChatMatchId.value)
+      const messages = await platformApi.listMatchMessages(id)
+      if (sequence === chatSequence) matchMessages.value = messages
     } catch (err) {
-      error.value = errorMessage(err, 'Не удалось загрузить переписку.')
-      matchMessages.value = []
+      if (sequence === chatSequence) error.value = errorMessage(err, 'Не удалось загрузить переписку.')
     } finally {
-      matchChatLoading.value = false
+      if (sequence === chatSequence) matchChatLoading.value = false
     }
   }
 
   async function sendMatchChat(content: string) {
+    const id = matchChatMatchId.value
     const text = content.trim()
-    if (!matchChatMatchId.value || !text || matchChatSending.value) return
+    if (!id || !text || matchChatSending.value) return false
     matchChatSending.value = true
     error.value = ''
     try {
-      const message = await platformApi.sendMatchMessage(matchChatMatchId.value, text)
-      matchMessages.value = [...matchMessages.value, message]
+      const message = await platformApi.sendMatchMessage(id, text)
+      if (id === matchChatMatchId.value) {
+        ++chatSequence
+        matchChatLoading.value = false
+        if (!matchMessages.value.some(m => m.id === message.id)) matchMessages.value.push(message)
+      }
+      return true
     } catch (err) {
       error.value = errorMessage(err, 'Не удалось отправить сообщение.')
+      return false
     } finally {
       matchChatSending.value = false
     }
   }
 
   async function closeMatchChat() {
+    ++chatSequence
     matchChatMatchId.value = ''
+    matchChatLoading.value = false
     matchMessages.value = []
   }
 
   async function loadPilot(taskId: string) {
     try {
       const pilot = await platformApi.getTaskPilot(taskId)
+      if (pilot && pilots[taskId]?.submitted_at !== pilot.submitted_at) pilotNote[pilot.id] = ''
       pilots[taskId] = pilot
-      if (pilot && !kpiInputs[pilot.id]) kpiInputs[pilot.id] = {}
+      if (pilot && !kpiInputs[pilot.id]) {
+        kpiInputs[pilot.id] = Object.create(null)
+        kpiNotes[pilot.id] = Object.create(null)
+      }
       if (pilot && pilotException[pilot.id] === undefined) pilotException[pilot.id] = 'NONE'
       if (pilot) await loadPilotExtras(pilot.id)
-    } catch {
+    } catch (err) {
+      if (!(err instanceof ApiError && err.status === 404)) {
+        error.value = errorMessage(err, 'Не удалось загрузить пилот.')
+        return
+      }
       pilots[taskId] = null
     }
   }
@@ -853,6 +880,7 @@ export const usePlatformStore = defineStore('platform', () => {
       pilotEvents[pilotId] = events
       pilotAgreements[pilotId] = agreement
     } catch {
+      error.value = 'Не удалось загрузить историю и NDA. Обновите карточку пилота.'
       pilotEvents[pilotId] = []
       pilotAgreements[pilotId] = null
     }
@@ -913,7 +941,8 @@ export const usePlatformStore = defineStore('platform', () => {
   }
 
   async function createPilot(taskId: string) {
-    const amount = Number(pilotAmount[taskId])
+    const selected = workspace.proposals.find(p => p.requestId === taskId && p.status === 'selected')
+    const amount = selected?.offer?.amount ?? Number(pilotAmount[taskId])
     if (!Number.isFinite(amount) || amount <= 0) {
       error.value = 'Укажите положительную согласованную стоимость пилота.'
       return
@@ -940,7 +969,7 @@ export const usePlatformStore = defineStore('platform', () => {
     const results = kpis.map(kpi => {
       const raw = kpiInputs[pilot.id]?.[kpi.name]
       const value = raw === undefined || raw === '' ? null : Number(String(raw).replace(',', '.'))
-      return { name: kpi.name, actual_value: value !== null && Number.isFinite(value) ? value : null }
+      return { name: kpi.name, notes: kpiNotes[pilot.id]?.[kpi.name]?.trim(), actual_value: value !== null && Number.isFinite(value) ? value : null }
     })
     if (results.some(result => result.actual_value === null)) {
       error.value = 'Заполните фактические значения всех KPI пилота.'
@@ -961,6 +990,7 @@ export const usePlatformStore = defineStore('platform', () => {
     const pilot = pilots[taskId]
     if (!pilot) return
     const note = (pilotNote[pilot.id] || '').trim()
+    if (decision === 'cancel' && !confirm('Отменить пилот и закрыть задачу?')) return
     if (decision !== 'accept' && !note) {
       error.value = 'Укажите комментарий к решению.'
       return
@@ -969,6 +999,7 @@ export const usePlatformStore = defineStore('platform', () => {
     try {
       await platformApi.decidePilot(pilot.id, {
         decision,
+        submitted_at: pilot.submitted_at ?? undefined,
         note,
         nda_accepted: decision === 'accept' ? Boolean(pilotNda[pilot.id]) : undefined,
         deadline_exception_reason: decision === 'accept' ? (pilotException[pilot.id] || 'NONE') : undefined,
@@ -1306,7 +1337,7 @@ export const usePlatformStore = defineStore('platform', () => {
     reviewText,
     reviewDone,
     executorReviews,
-    kpiInputs,
+    kpiInputs, kpiNotes,
     kpiRows,
     mySkills,
     mySkillSelection,

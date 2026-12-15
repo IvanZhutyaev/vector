@@ -7,6 +7,7 @@ export function money(value: number | undefined, currency = 'RUB') {
 }
 
 export function requestStatusText(r: Request) {
+  if (r.status === 'cancelled') return 'Отменён'
   if (r.status === 'draft') return 'Черновик'
   return r.status === 'selected' ? 'Исполнитель выбран' : r.status === 'review' ? 'Подбор / ответы' : 'Открыт'
 }
@@ -58,6 +59,7 @@ export function trustCriterionName(name: string) {
 
 export function pilotEventText(event: ApiPilotEvent) {
   const labels: Record<string, string> = {
+    MILESTONE_REPORTED: 'Отчёт по этапу №' + event.details.position,
     PILOT_CREATED: 'Пилот запущен',
     RESULTS_SUBMITTED: 'Результаты отправлены',
     RESULT_ACCEPTED: 'Результат принят',

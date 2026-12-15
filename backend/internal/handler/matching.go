@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/IvanZhutyaev/vector/backend/internal/middleware"
+	"github.com/IvanZhutyaev/vector/backend/internal/model"
 	"github.com/IvanZhutyaev/vector/backend/internal/repository"
 	"github.com/IvanZhutyaev/vector/backend/internal/service"
 )
@@ -53,7 +54,8 @@ func (h *MatchingHandler) ApplyToTask(w http.ResponseWriter, r *http.Request) {
 
 func (h *MatchingHandler) AssignExecutor(w http.ResponseWriter, r *http.Request) {
 	var request struct {
-		MatchID string `json:"match_id"`
+		MatchID       string `json:"match_id"`
+		OfferRevision int    `json:"offer_revision"`
 	}
 	if err := decodeEvidenceJSON(w, r, &request); err != nil {
 		writeError(w, http.StatusBadRequest, "INVALID_REQUEST", err.Error(), nil)
@@ -63,7 +65,7 @@ func (h *MatchingHandler) AssignExecutor(w http.ResponseWriter, r *http.Request)
 		r.Context(),
 		r.Context().Value(middleware.UserIDKey).(string),
 		r.PathValue("id"),
-		request.MatchID,
+		request.MatchID, request.OfferRevision,
 	)
 	if err != nil {
 		h.writeError(w, err)
@@ -174,4 +176,18 @@ func (h *MatchingHandler) writeError(w http.ResponseWriter, err error) {
 	default:
 		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
 	}
+}
+
+func (h *MatchingHandler) SaveOffer(w http.ResponseWriter, r *http.Request) {
+	var in model.Offer
+	if err := decodeEvidenceJSON(w, r, &in); err != nil {
+		writeError(w, 400, "INVALID_REQUEST", err.Error(), nil)
+		return
+	}
+	offer, err := h.service.SaveOffer(r.Context(), r.Context().Value(middleware.UserIDKey).(string), r.PathValue("matchId"), in)
+	if err != nil {
+		h.writeError(w, err)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"success": true, "data": offer})
 }

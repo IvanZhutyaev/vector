@@ -1,11 +1,16 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import LaunchDraft from '../LaunchDraft.vue'
+import OfferSummary from '../OfferSummary.vue'
+import OfferEditor from '../OfferEditor.vue'
+import ImplementationPanel from '../ImplementationPanel.vue'
+import { assess, progress } from '../../services/implementation'
 import MatchEvidence from '../MatchEvidence.vue'
 import AppIcon from '../AppIcon.vue'
 import { useWorkspaceStore, type Proposal } from '../../stores/workspace'
 import { usePlatformStore } from '../../stores/platform'
-import { escrowStatusText, money, ndaStatusText, pilotEventText, pilotStatusText, requestStatusText } from '../../utils/labels'
+import { escrowStatusText, money, ndaStatusText, pilotStatusText, requestStatusText } from '../../utils/labels'
 
 const workspace = useWorkspaceStore()
 const platform = usePlatformStore()
@@ -42,26 +47,34 @@ function respondToInvitation(decision: 'accept' | 'decline') {
   void platform.respondToInvitation(taskId.value, decision)
 }
 
-// Переписка доступна после отклика/приглашения: у исполнителя — по его
-// отклику на эту задачу, у заказчика — по accepted/selected предложению.
-const chatMatch = computed<Proposal | null>(() => {
-  if (isDeveloper.value) {
-    const invitation = currentInvitation.value
-    return invitation && ['accepted', 'selected'].includes(invitation.status) ? invitation : null
-  }
-  return requestProposals.value.find(p => p.status === 'selected')
-    || requestProposals.value.find(p => p.status === 'accepted')
-    || null
+const selected = computed(() => requestProposals.value.find(p=>p.status==='selected'))
+const events = computed(() => platform.pilotEvents[currentPilot.value?.id ?? ''] ?? [])
+const canSubmit = computed(() => {
+  const pilot = currentPilot.value
+  return pilot && (!pilot.nda_required || pilot.nda_accepted) &&
+    events.value.length && progress(events.value).every(p=>p.report)
 })
+const canAccept = computed(() => {
+  const p = currentPilot.value
+  return p && assess(p.kpi_snapshot,p.results).every(k=>k.met===true ||
+    (k.met===null && platform.pilotNote[p.id]?.trim()))
+})
+const chats = computed(() => requestProposals.value.filter(p=>['accepted','selected'].includes(p.status)))
+const recipient = ref('')
+const chatMatch = computed(() => selected.value ?? chats.value.find(p=>p.matchId===recipient.value) ?? chats.value[0])
 const ownSenderRole = computed(() => (isDeveloper.value ? 'executor' : 'customer'))
-const chatInput = ref('')
+const drafts = ref<Record<string,string>>({})
+const chatInput = computed({
+  get: () => drafts.value[chatMatch.value?.matchId ?? ''] ?? '',
+  set: (value:string) => { if (chatMatch.value) drafts.value[chatMatch.value.matchId] = value },
+})
 let chatPoll: number | undefined
 
 async function sendChatMessage() {
+  const id = chatMatch.value?.matchId
   const text = chatInput.value.trim()
-  if (!text) return
-  await platform.sendMatchChat(text)
-  if (!platform.error) chatInput.value = ''
+  if (!id || id!==platform.matchChatMatchId || !text) return
+  if (await platform.sendMatchChat(text)) drafts.value[id] = ''
 }
 
 async function syncChat() {
@@ -72,7 +85,7 @@ async function syncChat() {
 async function load() {
   await platform.refreshMe()
   await platform.loadWorkspace()
-  if (currentRequest.value?.status !== 'draft') await platform.loadPilot(taskId.value)
+  if (currentRequest.value?.status === 'selected' || currentRequest.value?.status === 'cancelled') await platform.loadPilot(taskId.value)
   await syncChat()
 }
 
@@ -83,7 +96,7 @@ onMounted(() => {
   }, 15000)
 })
 watch(taskId, load)
-watch(chatMatch, syncChat)
+watch(() => chatMatch.value?.matchId, syncChat)
 onUnmounted(() => {
   if (chatPoll) window.clearInterval(chatPoll)
   void platform.closeMatchChat()
@@ -109,12 +122,24 @@ onUnmounted(() => {
 <h1>{{ currentRequest.title }}</h1>
 <p>{{ currentRequest.company }} · {{ currentRequest.industry }}</p>
 </div>
-        <span class="status" :class="currentRequest.status">{{ requestStatusText(currentRequest) }}</span>
+        <div class="proposal-actions">
+          <span class="status" :class="currentRequest.status">{{ currentPilot ? pilotStatusText(currentPilot.status) : requestStatusText(currentRequest) }}</span>
+          <button class="button quiet" :disabled="platform.isLoading" @click="load">Обновить</button>
+        </div>
       </div>
       <div class="detail-grid">
         <div class="detail-main">
           <section class="surface content-section">
             <h2>О бизнесе и задаче</h2>
+            <details v-if="currentRequest.kpis?.length && !currentPilot">
+              <summary>Критерии приёмки · {{ currentRequest.kpis.length }}</summary>
+              <ul class="kpi-list">
+                <li v-for="k in assess(currentRequest.kpis)" :key="k.name">
+                  <strong>{{ k.name }} · {{ k.sign }} {{ k.target ?? '—' }} {{ k.unit }}</strong>
+                  <p>{{ k.measurement_method }}</p>
+                </li>
+              </ul>
+            </details>
             <div class="content-block">
 <span>ПРОБЛЕМА</span>
 <p style="white-space:pre-line">{{ currentRequest.problem }}</p>
@@ -131,6 +156,7 @@ onUnmounted(() => {
           <section v-if="currentRequest.status === 'draft'" class="surface content-section">
             <h2>Личный черновик</h2>
             <p>Задача видна только вам. Она ещё не опубликована и подбор исполнителей не запущен.</p>
+            <LaunchDraft v-if="!isDeveloper" :key="currentRequest.id" :id="currentRequest.id" @published="load"/>
             <RouterLink class="text-button" to="/copilot">Вернуться к копилоту</RouterLink>
           </section>
           <section v-else-if="!isDeveloper" class="surface content-section">
@@ -151,6 +177,8 @@ onUnmounted(() => {
 <small>{{ workspace.developerFor(proposal.developerId).title }}</small>
 </div>
 </div>
+                <OfferSummary v-if="proposal.offer" :offer="proposal.offer" :currency="currentRequest.currency"/>
+                <p v-else-if="proposal.status==='accepted'">Стоимость и срок пилота пока не предложены.</p>
                 <p>{{ proposal.approach }}</p>
                 <MatchEvidence :details="proposal.evidence" />
 <p v-if="platform.matchExplanations[proposal.matchId]" class="demo-note">
@@ -164,7 +192,7 @@ onUnmounted(() => {
                 <div class="proposal-actions">
 <button v-if="!isDeveloper" class="button quiet" type="button" :disabled="platform.explainingMatch === proposal.matchId" @click="explainProposal(proposal)">{{ platform.explainingMatch === proposal.matchId ? 'Думаю…' : 'Объяснить ИИ' }}</button>
 <RouterLink class="button quiet" :to="`/specialist/${proposal.developerId}`">Профиль</RouterLink>
-<button v-if="proposal.status === 'accepted' && currentRequest.status !== 'selected'" class="button outline" @click="selectProposal(proposal)">Выбрать специалиста</button>
+<button v-if="proposal.status === 'accepted' && currentRequest.status === 'review'" class="button outline" @click="selectProposal(proposal)">Выбрать специалиста</button>
 <span v-else-if="proposal.status === 'pending'" class="status">Ожидает ответа</span>
 </div>
               </article>
@@ -191,6 +219,7 @@ onUnmounted(() => {
 </button>
 </div>
             </template>
+            <OfferEditor v-if="currentInvitation && ['accepted','selected'].includes(currentInvitation.status)" :key="currentInvitation.id" :proposal="currentInvitation" :task="currentRequest"/>
           </section>
           <section v-if="chatMatch" class="surface content-section match-chat-section">
             <div class="section-heading">
@@ -199,7 +228,12 @@ onUnmounted(() => {
 <h2>{{ isDeveloper ? 'Чат с заказчиком' : 'Чат с исполнителем' }}</h2>
 </div>
 </div>
-            <div class="conversation match-conversation">
+            <label v-if="!isDeveloper">Собеседник
+              <select :value="chatMatch.matchId" @change="recipient=($event.target as HTMLSelectElement).value">
+                <option v-for="(p,i) in chats" :key="p.id" :value="p.matchId">{{ i+1 }} · {{ workspace.developerFor(p.developerId).name }} · {{ p.offer ? money(p.offer.amount,currentRequest.currency) : 'без предложения' }}</option>
+              </select>
+            </label>
+            <div class="conversation match-conversation" :key="chatMatch.matchId">
               <p v-if="platform.matchChatLoading && !platform.matchMessages.length" class="demo-note">Загружаем сообщения…</p>
               <p v-else-if="!platform.matchMessages.length" class="demo-note">Сообщений пока нет — обсудите детали задачи, стоимость и сроки пилота.</p>
               <div v-for="message in platform.matchMessages" :key="message.id" class="chat-message" :class="{ user: message.sender_role === ownSenderRole }">
@@ -229,7 +263,8 @@ onUnmounted(() => {
             <template v-if="currentRequest.status === 'selected' && !currentPilot">
               <p>Исполнитель выбран. Запустите ограниченный пилот с согласованной стоимостью — KPI уже зафиксированы в задаче.</p>
               <div class="field-row">
-<label>Согласованная стоимость пилота <input v-model="platform.pilotAmount[currentRequest.id]" type="number" min="1" step="0.01" placeholder="Сумма" />
+<label>Согласованная стоимость пилота <input v-if="!selected?.offer" v-model="platform.pilotAmount[currentRequest.id]" type="number" min="1" step="0.01" placeholder="Сумма" />
+<strong v-else>{{ money(selected.offer.amount,currentRequest.currency) }} · зафиксирована при выборе</strong>
 </label>
 </div>
               <label class="check-line">
@@ -262,26 +297,8 @@ onUnmounted(() => {
 </template>
 <p v-else-if="currentPilot.nda_accepted || platform.pilotAgreements[currentPilot.id]?.status === 'ACCEPTED'" class="demo-note">NDA подтверждено обеими сторонами.</p>
 </div>
-              <div v-if="platform.pilotEvents[currentPilot.id]?.length" class="content-block">
-<span>ИСТОРИЯ ПИЛОТА</span>
-<ul class="kpi-list">
-<li v-for="event in platform.pilotEvents[currentPilot.id]" :key="event.id">
-<strong>{{ pilotEventText(event) }}</strong>
-<small>{{ new Date(event.created_at).toLocaleString('ru-RU') }}</small>
-</li>
-</ul>
-</div>
-              <div v-if="currentPilot.kpi_snapshot?.length" class="content-block">
-<span>KPI пилота</span>
-<ul class="kpi-list">
-<li v-for="kpi in currentPilot.kpi_snapshot" :key="kpi.name">
-<strong>{{ kpi.name }}</strong>
-<span v-if="kpi.baseline != null || kpi.target != null">: {{ kpi.baseline ?? '—' }} → {{ kpi.target ?? '—' }} {{ kpi.unit || '' }}</span>
-<span v-if="platform.pilotKpiActual(currentPilot, kpi.name) != null"> · факт: {{ platform.pilotKpiActual(currentPilot, kpi.name) }}</span>
-</li>
-</ul>
-</div>
-              <p v-if="currentPilot.customer_note" class="demo-note">Комментарий: {{ currentPilot.customer_note }}</p>
+              <ImplementationPanel :key="currentPilot.id" :pilot="currentPilot" :events="events" :deadline="currentRequest.deadline" :executor="isDeveloper"/>
+              <p v-if="currentPilot.customer_note" class="demo-note">Комментарий заказчика: {{ currentPilot.customer_note }}</p>
               <p v-if="currentPilot.status === 'REVISION_REQUESTED'">Исполнитель дорабатывает результат по вашему комментарию.</p>
               <p v-else-if="currentPilot.status === 'ACCEPTED'">Результат принят. Подтверждение зафиксировано и повлияет на Trust Score исполнителя.</p>
               <p v-else-if="currentPilot.status === 'CANCELLED'">Пилот отменён.</p>
@@ -305,13 +322,16 @@ onUnmounted(() => {
 </template>
 <p v-else class="demo-note">Спасибо! Ваш отзыв опубликован.</p>
 </div>
+              <div v-if="['ACTIVE','REVISION_REQUESTED'].includes(currentPilot.status)" class="form-actions">
+                <label>Причина отмены<input v-model="platform.pilotNote[currentPilot.id]" /></label>
+                <button class="button quiet" :disabled="!platform.pilotNote[currentPilot.id]?.trim()" @click="platform.decidePilotAction(currentRequest.id, 'cancel')">Отменить пилот</button>
+              </div>
               <template v-if="currentPilot.status === 'SUBMITTED'">
                 <div class="field-row">
 <label>Комментарий к решению <input v-model="platform.pilotNote[currentPilot.id]" placeholder="Необязательно для принятия" />
 </label>
 </div>
-                <label class="check-line">
-<input v-model="platform.pilotNda[currentPilot.id]" type="checkbox" /> Стороны подтверждают соблюдение условий конфиденциальности (NDA)</label>
+
                 <div class="field-row" v-if="currentPilot.deadline_exception_reason !== 'CUSTOMER_DELAY' && currentPilot.deadline_exception_reason !== 'SCOPE_CHANGE'">
 <label>Исключение по сроку <select v-model="platform.pilotException[currentPilot.id]">
 <option value="NONE">Нет</option>
@@ -323,7 +343,7 @@ onUnmounted(() => {
                 <div class="form-actions">
 <button class="button quiet" type="button" @click="platform.decidePilotAction(currentRequest.id, 'cancel')">Отменить пилот</button>
 <button class="button quiet" type="button" @click="platform.decidePilotAction(currentRequest.id, 'revise')">На доработку</button>
-<button class="button primary" type="button" @click="platform.decidePilotAction(currentRequest.id, 'accept')">Принять результат <AppIcon name="check" :size="17" />
+<button class="button primary" type="button" :disabled="!canAccept" @click="platform.decidePilotAction(currentRequest.id, 'accept')">Принять результат <AppIcon name="check" :size="17" />
 </button>
 </div>
               </template>
@@ -360,23 +380,16 @@ onUnmounted(() => {
 </template>
 <p v-else-if="currentPilot.nda_accepted || platform.pilotAgreements[currentPilot.id]?.status === 'ACCEPTED'" class="demo-note">NDA подтверждено обеими сторонами.</p>
 </div>
-              <div v-if="platform.pilotEvents[currentPilot.id]?.length" class="content-block">
-<span>ИСТОРИЯ ПИЛОТА</span>
-<ul class="kpi-list">
-<li v-for="event in platform.pilotEvents[currentPilot.id]" :key="event.id">
-<strong>{{ pilotEventText(event) }}</strong>
-<small>{{ new Date(event.created_at).toLocaleString('ru-RU') }}</small>
-</li>
-</ul>
-</div>
+              <ImplementationPanel :key="currentPilot.id" :pilot="currentPilot" :events="events" :deadline="currentRequest.deadline" :executor="isDeveloper"/>
               <p v-if="currentPilot.customer_note" class="demo-note">Комментарий заказчика: {{ currentPilot.customer_note }}</p>
-              <template v-if="['ACTIVE', 'REVISION_REQUESTED'].includes(currentPilot.status)">
+              <template v-if="canSubmit && ['ACTIVE', 'REVISION_REQUESTED'].includes(currentPilot.status)">
                 <div v-if="currentPilot.kpi_snapshot?.length" class="content-block">
 <span>Введите фактические значения KPI</span>
 <div v-for="kpi in currentPilot.kpi_snapshot" :key="kpi.name" class="field-row">
 <label>{{ kpi.name }} <small>цель: {{ kpi.target ?? '—' }} {{ kpi.unit || '' }}</small>
 <input v-model="platform.kpiInputs[currentPilot.id][kpi.name]" type="number" step="any" placeholder="Фактическое значение" />
 </label>
+<label>Источник замера <input v-model="platform.kpiNotes[currentPilot.id][kpi.name]" maxlength="240" placeholder="Например, журнал 100 заявок" /></label>
 </div>
 </div>
                 <div class="form-actions">

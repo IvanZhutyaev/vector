@@ -92,3 +92,15 @@ type TaskListFilter struct {
 	Limit    int
 	Offset   int
 }
+
+// LaunchInput is the public brief approved by the owner of an existing draft.
+type LaunchInput struct {
+	UpdatedAt      time.Time `json:"updated_at"`
+	Confirmed      bool      `json:"confirmed"`
+	Title          string    `json:"title"`
+	Description    string    `json:"description"`
+	RequiredSkills []string  `json:"required_skills"`
+	BudgetMax      float64   `json:"budget_max"`
+	Deadline       time.Time `json:"deadline"`
+	KPIData        []KPI     `json:"kpi_data"`
+}
