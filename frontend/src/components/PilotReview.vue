@@ -72,6 +72,7 @@ function download() {
     </details>
     <div class="actions">
       <PilotDraft :source="source" />
+      <RouterLink class="text-button" :to="{path:'/finance',query:{document:source.id,position:source.position}}">Рассчитать NPV <AppIcon name="arrow"/></RouterLink>
       <button class="text-button" @click="download"><AppIcon name="download" /> Скачать отчёт</button>
     </div>
     <small>Задача использует этапы и цели сохранённой модели. Параметры сценариев останутся только в отчёте.</small>

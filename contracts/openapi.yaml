@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Вектор API
-  version: 0.8.0
+  version: 0.9.0
   description: >
     Публичный контракт между frontend и Go Backend.
     Версия 0.6.0: Trust Score по подтверждённым пилотам и ответам на приглашения;
@@ -141,6 +141,95 @@ paths:
         "404": { description: Выбранный источник недоступен }
         "429": { description: Превышен лимит обращений к ИИ }
         "503": { description: Копилот недоступен }
+  /api/v1/management/finance:
+    get:
+      operationId: financeWorkspace
+      summary: Актуальные модели процессов и личные финансовые планы компании
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Проекты из моделей и список планов от новых к старым
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: object
+                    properties:
+                      models:
+                        type: array
+                        items: { $ref: '#/components/schemas/FinanceCandidate' }
+                      plans:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id: { type: string, format: uuid }
+                            title: { type: string }
+                            created_at: { type: string, format: date-time }
+    post:
+      operationId: createFinancialPlan
+      summary: Зафиксировать отдельную копию параметров портфеля
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FinanceBaseline' }
+      responses:
+        "201":
+          description: План с первой ревизией и пустым списком замеров
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FinancialPlanEnvelope' }
+        "400":
+          description: Ошибка параметров, повтор процесса или превышение бюджета
+  /api/v1/management/finance/{id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: financialPlan
+      summary: Открыть план владельца компании
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Исходный план и текущие замеры
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FinancialPlanEnvelope' }
+        "404":
+          description: План недоступен
+    put:
+      operationId: replaceFinancialActuals
+      summary: Заменить все замеры без изменения исходного плана
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision, actuals]
+              properties:
+                revision: { type: integer, minimum: 1 }
+                actuals: { $ref: '#/components/schemas/FinancialActuals' }
+      responses:
+        "200":
+          description: План с обновлёнными замерами и следующей ревизией
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FinancialPlanEnvelope' }
+        "400":
+          description: Недопустимые суммы, месяцы или ревизия
+        "404":
+          description: План недоступен
+        "409":
+          description: Замеры изменены в другой сессии, запросите план заново
   /api/v1/management:
     get:
       operationId: managementDashboard
@@ -2128,6 +2217,76 @@ components:
           items: { type: string, minLength: 1, maxLength: 600 }
         document_id: { type: string, format: uuid, description: Только для documents }
         diagnostic_id: { type: string, format: uuid, description: Только для diagnostics }
+    FinanceCandidate:
+      type: object
+      properties:
+        document: { type: string, format: uuid }
+        position: { type: integer, minimum: 1 }
+        name: { type: string }
+        source: { type: string }
+        hours: { type: number, nullable: true, description: Отрицательный резерв означает рост нагрузки }
+        hourly: { type: number, nullable: true }
+        conversion: { type: number, nullable: true }
+        monthly: { type: number, nullable: true }
+        upfront: { type: number, nullable: true }
+    FinancialAmount:
+      type: number
+      minimum: 0
+      maximum: 3000000000000
+      multipleOf: 0.01
+      description: Рубли
+    FinanceBaseline:
+      type: object
+      required: [title, start, budget, rate, spread, projects]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 120 }
+        start:
+          type: string
+          pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'
+          description: Первый месяц работы от 1900-01 до 9998-12
+        budget: { $ref: '#/components/schemas/FinancialAmount' }
+        rate: { type: number, minimum: 0, maximum: 1000, description: Эффективная годовая ставка в процентах }
+        spread: { type: number, minimum: 0, maximum: 100, description: Относительное отклонение доли экономии в процентах }
+        projects:
+          type: array
+          minItems: 1
+          maxItems: 300
+          description: Названия уникальны, сумма внедрения ограничена бюджетом
+          items:
+            type: object
+            required: [name, hours, hourly, conversion, monthly, upfront]
+            properties:
+              name: { type: string, minLength: 1, maxLength: 160 }
+              source: { type: string, maxLength: 400, description: Подпись источника со слов пользователя }
+              hours: { type: number, minimum: 0, maximum: 1000000, description: Резерв часов в месяц }
+              hourly: { type: number, minimum: 0, maximum: 1000000, multipleOf: 0.01 }
+              conversion: { type: number, minimum: 0, maximum: 100, description: Доля экономии в процентах }
+              monthly: { type: number, minimum: 0, maximum: 10000000000, multipleOf: 0.01 }
+              upfront: { type: number, minimum: 0, maximum: 10000000000, multipleOf: 0.01 }
+    FinancialActuals:
+      type: array
+      maxItems: 13
+      description: Одна запись на период. Пропущенные периоды исключены из сравнения. Пустой массив очищает замеры.
+      items:
+        type: object
+        required: [month, benefit, cost]
+        properties:
+          month: { type: integer, minimum: 0, maximum: 12, description: В периоде 0 укажите стоимость внедрения и нулевую экономию }
+          benefit: { $ref: '#/components/schemas/FinancialAmount' }
+          cost: { $ref: '#/components/schemas/FinancialAmount' }
+    FinancialPlanEnvelope:
+      type: object
+      properties:
+        success: { type: boolean }
+        data:
+          type: object
+          required: [id, created_at, revision, baseline, actuals]
+          properties:
+            id: { type: string, format: uuid }
+            created_at: { type: string, format: date-time }
+            revision: { type: integer, minimum: 1 }
+            baseline: { $ref: '#/components/schemas/FinanceBaseline' }
+            actuals: { $ref: '#/components/schemas/FinancialActuals' }
     ProcessSnapshot:
       type: object
       required: [version, revision, processes]

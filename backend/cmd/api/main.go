@@ -211,6 +211,12 @@ func main() {
 	// AI-диагностика
 	mux.Handle("GET /api/v1/management", authMiddleware(handler.Management(databasePool)))
 	library := &knowledge.Handler{DB: databasePool, Companies: companyRepo, AI: client}
+	for _, method := range []string{"GET", "POST"} {
+		mux.Handle(method+" /api/v1/management/finance", authMiddleware(http.HandlerFunc(library.Finance)))
+	}
+	for _, method := range []string{"GET", "PUT"} {
+		mux.Handle(method+" /api/v1/management/finance/{id}", authMiddleware(http.HandlerFunc(library.FinancePlan)))
+	}
 	mux.Handle("POST /api/v1/copilot", authMiddleware(aiLimiter(http.HandlerFunc(library.Copilot))))
 	for _, method := range []string{"GET", "POST", "DELETE"} {
 		mux.Handle(method+" /api/v1/copilot/memory", authMiddleware(http.HandlerFunc(library.Memory)))

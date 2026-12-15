@@ -304,6 +304,7 @@ onMounted(load)
               <button type="button" class="to-economics" @click="showEconomics">Рассчитать ROI и окупаемость <AppIcon name="arrow" :size="16" /></button>
             </aside>
           </div>
+          <RouterLink class="text-button" to="/demo/finance"><AppIcon name="sales" /> Подобрать портфель автоматизации «Севера» <AppIcon name="arrow" /></RouterLink>
           <EconomicsPanel v-if="stage === '#estimate'" v-model="selected.costs" :hours="result.saved" />
         </template>
         <article v-if="stage === '#estimate'" class="print-brief">

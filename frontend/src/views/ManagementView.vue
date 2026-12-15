@@ -117,6 +117,7 @@ function overdue(deadline: string) {
         <div v-if="data" class="company"><span v-if="demo" class="badge">Демо</span>{{ data.company }} <span>·</span> {{ displayDate(data.as_of) }}</div>
       </div>
       <div class="tools">
+        <RouterLink v-if="data" :to="demo?'/demo/finance':'/finance'" class="button quiet"><AppIcon name="ruble"/>Финансовый план</RouterLink>
         <RouterLink v-if="!demo && data" class="button primary" :to="{path:'/copilot',query:{months:period}}"><AppIcon name="copilot" /> Спросить копилота</RouterLink>
         <button class="button quiet" :disabled="loading" @click="toggleDemo">
           <AppIcon :name="demo ? 'building' : 'spark'" />{{ demo ? 'Мои данные' : 'Пример отчёта' }}

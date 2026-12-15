@@ -78,7 +78,7 @@ export const shortMonth = (month: string) => new Date(month + '-01T00:00:00Z')
   .toLocaleDateString('ru-RU', { month: 'short', timeZone: 'UTC' }).replace('.', '')
 export const displayDate = (iso: string) => new Date(iso).toLocaleDateString('ru-RU', {timeZone:'UTC'})
 
-function csvCell(value: string | number | null | undefined) {
+export function csvCell(value: string | number | null | undefined) {
   if (value == null) return ''
   if (typeof value === 'number') return String(Math.round(value * 100) / 100).replace('.', ',')
   const s = value.replace(/[\u0000-\u001f]/g, ' ')

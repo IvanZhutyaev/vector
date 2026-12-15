@@ -35,6 +35,8 @@ export const router = createRouter({
     { path: '/specialists', name: 'specialists', component: SpecialistsPage },
     { path: '/specialist/:id', name: 'specialist', component: SpecialistProfilePage },
     { path: '/copilot', name: 'copilot', component: () => import('../views/CopilotView.vue') },
+    { path: '/finance', name: 'finance', component: () => import('../views/FinanceView.vue') },
+    { path: '/demo/finance', name: 'demo-finance', component: () => import('../views/FinanceView.vue') },
     { path: '/management', name: 'management', component: () => import('../views/ManagementView.vue') },
     { path: '/knowledge', name: 'knowledge', component: () => import('../views/KnowledgeView.vue') },
     { path: '/diagnostics', name: 'diagnostics', component: DiagnosticsPage },
@@ -46,8 +48,8 @@ export const router = createRouter({
 })
 router.beforeEach(to => {
   const workspace = useWorkspaceStore()
-  if (to.path === '/demo') return
-  if (['/management', '/knowledge', '/copilot'].includes(to.path) && workspace.profile.role === 'developer') return '/dashboard'
+  if (to.path === '/demo' || to.path === '/demo/finance') return
+  if (['/management', '/finance', '/knowledge', '/copilot'].includes(to.path) && workspace.profile.role === 'developer') return '/dashboard'
   const guestPages = ['/register', '/login']
   if (!workspace.registered && !guestPages.includes(to.path)) return '/login'
   if (workspace.registered && guestPages.includes(to.path)) return '/dashboard'

@@ -4,6 +4,39 @@ import os
 from e2e_knowledge import account, call
 
 
+def check_finance(owner, stranger, doc_id):
+    path = "/management/finance"
+    call(path, status=401)
+    assert not call(path, stranger)["models"]
+    data = call(path, owner)
+    assert not data["plans"] and len(data["models"]) == 2
+    project, incomplete = data["models"]
+    assert project.pop("document") == doc_id and project.pop("position") == 1
+    assert project["hours"] == 32 and project["upfront"] == 60000 and incomplete["hours"] is None
+    assert "steps" not in project and "quote" not in project
+    inputs = dict(title="План мастерской", start="2026-03", budget=60000, rate=15, spread=20, projects=[project])
+    for change in [dict(budget=59999.99), dict(rate=-1), dict(start="2026-13"), dict(npv=900000),
+                   dict(projects=[dict(project, hourly=None)]), dict(budget=120000, projects=[project, project])]:
+        call(path, owner, {**inputs, **change}, status=400)
+    saved = call(path, owner, inputs, status=201)
+    item = path + "/" + saved["id"]
+    assert saved["baseline"] == inputs
+    assert len(call(path, owner)["plans"]) == 1 and not call(path, stranger)["plans"]
+    call(item, stranger, status=404)
+    entries = [dict(month=0, benefit=0, cost=65000), dict(month=2, benefit=0, cost=3000)]
+    update = dict(revision=1, actuals=entries)
+    call(item, stranger, update, method="PUT", status=404)
+    for bad in [None, entries * 2, [dict(month=0, benefit=1, cost=0)], [dict(month=1, cost=5)]]:
+        call(item, owner, dict(update, actuals=bad), method="PUT", status=400)
+    call(item, owner, dict(update, baseline=inputs), method="PUT", status=400)
+    actual = call(item, owner, update, method="PUT")
+    assert actual["revision"] == 2 and actual["actuals"] == entries
+    call(item, owner, update, method="PUT", status=409)
+    assert call(item, owner)["actuals"] == entries
+    print("Private financial baseline and actuals OK")
+    return item
+
+
 def check():
     owner, stranger = account(), account()
     content = {"title": "Мастерская", "parts": [
@@ -72,6 +105,7 @@ def check():
     assert len(call("/tasks?status=DRAFT", owner)["items"]) == 1
     assert not call("/tasks?status=DRAFT", stranger)["items"]
     call("/tasks/" + saved_task["id"], stranger, status=403)
+    finance = check_finance(owner, stranger, doc["id"])
     draft["revision"] = 1
     first["target"] = 3
     assert call(models, owner, draft)["revision"] == 2
@@ -88,6 +122,7 @@ def check():
     call(models, owner, draft, status=409)
     call(path, owner, method="DELETE")
     call(models, owner, status=404)
+    assert call(finance, owner)["baseline"]["projects"][0]["hours"] == 32
     print("Process lifecycle OK")
 
 
