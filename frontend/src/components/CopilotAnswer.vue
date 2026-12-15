@@ -3,6 +3,9 @@ import { computed, nextTick, ref } from 'vue'
 import { linkTo, providers, scopes, sourceNames, type Turn } from '../services/copilot'
 import ModelTiming from './ModelTiming.vue'
 import AppIcon from './AppIcon.vue'
+import PilotReview from './PilotReview.vue'
+import { isProcess } from '../services/decision'
+import { useRoute } from 'vue-router'
 import CopilotScenario from './CopilotScenario.vue'
 
 const props = defineProps<{ turn: Turn; busy: boolean }>()
@@ -12,6 +15,9 @@ const panel = ref<HTMLElement>()
 const active = ref(0)
 const expanded = ref(false)
 const calculate = ref(false)
+const plans = computed(() => answer.value.sources.filter(isProcess))
+const route = useRoute()
+const selectedPlan = ref(Math.max(0, plans.value.findIndex(p => p.id === route.query.document && p.position === Number(route.query.position))))
 const selectedHours = ref(0)
 const options = computed(() => answer.value.sources.filter(s => s.hours && s.hours > 0))
 const results = computed(() => [
@@ -68,9 +74,18 @@ async function show(n: number) {
           </div>
         </template>
       </section>
+      <template v-if="plans.length">
+        <label v-if="plans.length>1">Процесс для решения
+          <select v-model="selectedPlan">
+            <option v-for="(p,i) in plans" :key="i" :value="i">{{ p.decision.plan.name }} · {{ p.title }}</option>
+          </select>
+        </label>
+        <PilotReview v-for="(p,i) in plans" v-show="selectedPlan===i" :key="i" :source="p"
+          :compare="/сравн|сценари/i.test(turn.question)" :risks="answer.topic==='risk'" />
+      </template>
       <div class="foot">
         <button v-if="answer.topic!=='blocked'" class="text-button" :disabled="busy" @click="$emit('follow')"><AppIcon name="copilot" /> Уточнить</button>
-        <button v-if="answer.topic==='finance' || answer.topic==='priority' || options.length" class="text-button" :aria-expanded="calculate" @click="calculate=!calculate"><AppIcon name="ruble" /> Сравнить бюджеты</button>
+        <button v-if="!plans.length && (answer.topic==='finance' || answer.topic==='priority' || options.length)" class="text-button" :aria-expanded="calculate" @click="calculate=!calculate"><AppIcon name="ruble" /> Сравнить бюджеты</button>
         <button class="icon-button" :disabled="busy" title="Повторить вопрос" aria-label="Повторить вопрос" @click="$emit('retry')"><AppIcon name="reset" :size="17" /></button>
       </div>
       <template v-if="calculate">

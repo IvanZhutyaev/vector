@@ -231,13 +231,13 @@ func processSummary(p aiclient.Process) (string, *float64) {
 	summary := p.Name + ". "
 	if longest >= 0 && *p.Steps[longest].Minutes > 0 {
 		step := p.Steps[longest]
-		description := step.Action
+		description := strings.TrimRight(step.Action, ".; ")
 		if step.Role != "" && !strings.Contains(strings.ToLower(description), strings.ToLower(step.Role)) {
 			description += " (" + step.Role + ")"
 		}
 		summary += fmt.Sprintf("Самый долгий из замеренных этапов — %s, %g мин. ", description, *step.Minutes)
 		if step.Proposal != "" {
-			summary += "Гипотеза — " + step.Proposal + ". "
+			summary += "Гипотеза — " + strings.TrimRight(step.Proposal, ".; ") + ". "
 		}
 	}
 	if !complete || p.Volume == nil {
@@ -257,17 +257,17 @@ func processSummary(p aiclient.Process) (string, *float64) {
 
 var detailQuery = regexp.MustCompile(`(?i)этап|зависимост|исполнител|отвечает|последовательност`)
 
-func (s scope) processSources(ctx context.Context, id, question string) ([]aiclient.CopilotSource, error) {
+func (s scope) processSources(ctx context.Context, id, question string, decisions decisionIndex) ([]aiclient.CopilotSource, error) {
 	rows, err := s.db.Query(ctx, `
  WITH latest AS (
- SELECT d.id,d.title,m.revision,m.processes FROM knowledge_documents d JOIN LATERAL (
+ SELECT d.id,d.title,d.version,m.revision,m.processes FROM knowledge_documents d JOIN LATERAL (
   SELECT revision,processes FROM process_models WHERE document_id=d.id AND document_version=d.version ORDER BY revision DESC LIMIT 1
  ) m ON true WHERE d.owner_id=$1 AND d.company_id=$2 AND ($3='' OR d.id::text=$3)
  ), q AS (SELECT to_tsquery('russian',coalesce(string_agg(quote_literal(t),' | '),'')) AS terms
   FROM unnest(tsvector_to_array(to_tsvector('russian',$4))) t)
- SELECT id,title,revision,p FROM latest CROSS JOIN LATERAL jsonb_array_elements(processes) p CROSS JOIN q
+ SELECT id,title,version,revision,ord,p FROM latest CROSS JOIN LATERAL jsonb_array_elements(processes) WITH ORDINALITY AS entry(p,ord) CROSS JOIN q
  ORDER BY ts_rank_cd(to_tsvector('russian',p->>'name'),terms) DESC,
- ts_rank_cd(to_tsvector('russian',p->'steps'),terms) DESC,id,revision LIMIT 4`, s.owner, s.company, id, question)
+ ts_rank_cd(to_tsvector('russian',p->'steps'),terms) DESC,id,ord LIMIT (CASE WHEN $3='' THEN 4 ELSE 6 END)`, s.owner, s.company, id, question)
 	if err != nil {
 		return nil, err
 	}
@@ -275,9 +275,9 @@ func (s scope) processSources(ctx context.Context, id, question string) ([]aicli
 	var result []aiclient.CopilotSource
 	for rows.Next() {
 		var p aiclient.Process
-		var revision int
+		var version, revision int
 		src := aiclient.CopilotSource{Kind: "process"}
-		if err = rows.Scan(&src.ID, &src.Title, &revision, &p); err != nil {
+		if err = rows.Scan(&src.ID, &src.Title, &version, &revision, &src.Position, &p); err != nil {
 			return nil, err
 		}
 		src.Detail = fmt.Sprintf("%s · Модель %d", p.Name, revision)
@@ -291,6 +291,19 @@ func (s scope) processSources(ctx context.Context, id, question string) ([]aicli
 				src.Text += fmt.Sprintf("\n%d. %s · %s (%s) → %s · %s", i+1, step.Action, step.Role, preceding, step.Proposal, step.Owner)
 			}
 		}
+		risks := assess(p, src.Hours)
+		if riskQuestion.MatchString(question) {
+			for _, r := range risks {
+				src.Text += "\n" + r.Reason + " " + r.Control
+			}
+		}
+		// Keep the private editor payload out of model requests and source excerpts.
+		for i := range p.Steps {
+			p.Steps[i].Quote = ""
+			p.Steps[i].Location = ""
+			p.Steps[i].Source = 0
+		}
+		decisions[planKey{src.ID, src.Position}] = &aiclient.Decision{Version: version, Revision: revision, Plan: p, Risks: risks}
 		result = append(result, src)
 	}
 	return result, rows.Err()

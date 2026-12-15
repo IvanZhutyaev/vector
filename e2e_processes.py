@@ -47,9 +47,36 @@ def check():
     assert answer["provider"] == "calculation" and answer["sources"][0]["kind"] == "process"
     assert any("32.00" in c["text"] and "13000.00" in c["text"] for c in answer["claims"])
     call("/copilot", stranger, question, status=404)
+    # Questions and local previews never create tasks.
+    risk = call("/copilot", owner, {**question, "question": "Какие риски у модели реставрации книг? Подготовь черновик задачи."})
+    assert risk["topic"] == "risk" and len(risk["sources"]) == 1, risk
+    source = risk["sources"][0]
+    decision = source["decision"]
+    assert decision["revision"] == 1 and source["position"] == 1
+    assert decision["plan"]["hourly"] == 1000 and not decision["plan"]["steps"][0]["quote"]
+    assert any("этапа 2" in r["reason"] for r in decision["risks"]), decision
+    print("Pilot review", risk["provider"], risk.get("model"), len(risk["steps"]))
+    assert not call("/tasks?status=DRAFT", owner)["items"]
+    origin = dict(document_id=doc["id"], version=decision["version"], revision=1, position=1, confirmed=False)
+    proposal = dict(title="Пилот мастерской", description="Измерить время проверки переплёта",
+                    required_skills=["Аналитика"], copilot=origin)
+    call("/tasks", owner, proposal, status=400)
+    origin["confirmed"] = True
+    call("/tasks", stranger, proposal, status=404)
+    origin["position"] = 5
+    call("/tasks", owner, proposal, status=409)
+    origin["position"] = 1
+    saved_task = call("/tasks", owner, proposal, status=201)
+    assert saved_task["status"] == "DRAFT"
+    call("/tasks", owner, proposal, status=409)
+    assert len(call("/tasks?status=DRAFT", owner)["items"]) == 1
+    assert not call("/tasks?status=DRAFT", stranger)["items"]
+    call("/tasks/" + saved_task["id"], stranger, status=403)
     draft["revision"] = 1
     first["target"] = 3
     assert call(models, owner, draft)["revision"] == 2
+    proposal["title"] = "Другая задача"
+    call("/tasks", owner, proposal, status=409)
     latest = call(models, owner)
     assert [r["revision"] for r in latest["history"]] == [2, 1]
     assert call(models + "?revision=1", owner)["processes"][0]["steps"][0]["target"] == 2

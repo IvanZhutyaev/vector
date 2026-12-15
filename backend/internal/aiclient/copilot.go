@@ -5,13 +5,27 @@ import (
 	"encoding/json"
 )
 
+type ProcessRisk struct {
+	Reason  string `json:"reason"`
+	Control string `json:"control"`
+}
+
+type Decision struct {
+	Version  int           `json:"version"`
+	Revision int           `json:"revision"`
+	Plan     Process       `json:"plan"`
+	Risks    []ProcessRisk `json:"risks"`
+}
+
 type CopilotSource struct {
-	Kind   string   `json:"kind"`
-	ID     string   `json:"id"`
-	Title  string   `json:"title"`
-	Detail string   `json:"detail"`
-	Text   string   `json:"text"`
-	Hours  *float64 `json:"hours,omitempty"`
+	Position int       `json:"position,omitempty"`
+	Decision *Decision `json:"decision,omitempty"`
+	Kind     string    `json:"kind"`
+	ID       string    `json:"id"`
+	Title    string    `json:"title"`
+	Detail   string    `json:"detail"`
+	Text     string    `json:"text"`
+	Hours    *float64  `json:"hours,omitempty"`
 }
 
 type CopilotRequest struct {

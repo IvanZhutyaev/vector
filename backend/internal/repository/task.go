@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 
@@ -11,6 +12,7 @@ import (
 )
 
 var (
+	ErrDraftConflict = errors.New("Модель изменилась или этот черновик уже создан. Проверьте раздел «Запросы» и повторите вопрос по свежим данным.")
 	ErrTaskNotFound  = errors.New("task not found")
 	ErrTaskState     = errors.New("task is not in the required state")
 	ErrTaskForbidden = errors.New("task belongs to another user")
@@ -24,26 +26,81 @@ func NewTaskRepository(db *pgxpool.Pool) *TaskRepository {
 	return &TaskRepository{db: db}
 }
 
-func (r *TaskRepository) Create(ctx context.Context, task *model.Task) error {
+type taskWriter interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}
+
+func (r *TaskRepository) Create(ctx context.Context, task *model.Task, origin *model.CopilotOrigin) error {
 	if r.db == nil {
 		return errors.New("database is unavailable")
 	}
+	if origin == nil {
+		return insertTask(ctx, r.db, task, nil)
+	}
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	// Serialize with the document replacement and model revision transactions.
+	var version, revision, count int
+	err = tx.QueryRow(ctx, `SELECT version FROM knowledge_documents
+     WHERE id::text=$1 AND owner_id=$2 AND company_id=$3 FOR UPDATE`, origin.DocumentID, task.CustomerID, task.CompanyID).Scan(&version)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrTaskNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if version != origin.Version {
+		return ErrDraftConflict
+	}
+	err = tx.QueryRow(ctx, `SELECT revision,jsonb_array_length(processes) FROM process_models
+      WHERE document_id=$1 AND document_version=$2 ORDER BY revision DESC LIMIT 1`, origin.DocumentID, version).Scan(&revision, &count)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrDraftConflict
+	}
+	if err != nil {
+		return err
+	}
+	if revision != origin.Revision || origin.Position > count {
+		return ErrDraftConflict
+	}
+	content, err := json.Marshal(task)
+	if err != nil {
+		return err
+	}
+	stamp := struct {
+		*model.CopilotOrigin
+		Fingerprint [32]byte `json:"fingerprint"`
+	}{origin, sha256.Sum256(content)}
+	if err = insertTask(ctx, tx, task, stamp); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrDraftConflict
+		}
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+func insertTask(ctx context.Context, db taskWriter, task *model.Task, origin any) error {
 	kpiData := task.KPIData
 	if len(kpiData) == 0 {
 		kpiData = json.RawMessage(`[]`)
 	}
-	return r.db.QueryRow(ctx, `
+	return db.QueryRow(ctx, `
 		INSERT INTO tasks (
 			customer_id, company_id, title, description, category, industry,
 			required_skills, technologies, required_legal_forms, budget_min, budget_max, currency,
-			deadline, complexity, kpi_data, is_microtask, status
+			deadline, complexity, kpi_data, is_microtask, status, copilot_origin
 		)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::jsonb, $16, $17)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::jsonb, $16, $17, $18::jsonb)
+		ON CONFLICT (customer_id, copilot_origin) WHERE copilot_origin IS NOT NULL DO NOTHING
 		RETURNING id, created_at, updated_at
 	`,
 		task.CustomerID, task.CompanyID, task.Title, task.Description, task.Category, task.Industry,
 		task.RequiredSkills, task.Technologies, task.RequiredLegalForms, task.BudgetMin, task.BudgetMax, task.Currency,
-		task.Deadline, task.Complexity, []byte(kpiData), task.IsMicrotask, task.Status,
+		task.Deadline, task.Complexity, []byte(kpiData), task.IsMicrotask, task.Status, origin,
 	).Scan(&task.ID, &task.CreatedAt, &task.UpdatedAt)
 }
 

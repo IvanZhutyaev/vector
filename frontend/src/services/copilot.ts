@@ -1,3 +1,4 @@
+import type { Decision } from './decision.ts'
 import type { Claim } from './knowledge'
 import { forecast, type Costs } from './economics.ts'
 
@@ -18,6 +19,8 @@ export type Source = {
   title: string
   detail: string
   text: string
+  position?: number
+  decision?: Decision
   hours?: number
 }
 export type Reply = {
@@ -46,7 +49,7 @@ export function linkTo(s: Source, months: number) {
   switch (s.kind) {
     case 'management': return '/management?months=' + months
     case 'diagnostic': return '/diagnostics?report=' + encodeURIComponent(s.id)
-    case 'process': return '/knowledge?document=' + encodeURIComponent(s.id) + '&process=1'
+    case 'process': return '/knowledge?document=' + encodeURIComponent(s.id) + '&process=1' + (s.position ? '&position=' + s.position : '')
     case 'task': return '/request/' + encodeURIComponent(s.id)
     default: return '/knowledge?document=' + encodeURIComponent(s.id)
   }

@@ -16,7 +16,7 @@ export type Request = {
   process: string
   budget: string
   timeline: string
-  status: 'open' | 'review' | 'selected'
+  status: 'draft' | 'open' | 'review' | 'selected'
   posted: string
   tags: string[]
 }

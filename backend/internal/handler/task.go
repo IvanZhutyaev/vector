@@ -156,6 +156,8 @@ func (h *TaskHandler) writeServiceError(w http.ResponseWriter, err error) {
 	case errors.Is(err, service.ErrTaskForbidden),
 		errors.Is(err, service.ErrTaskRoleRequired):
 		writeError(w, http.StatusForbidden, "FORBIDDEN", err.Error(), nil)
+	case errors.Is(err, repository.ErrDraftConflict):
+		writeError(w, http.StatusConflict, "DRAFT_CONFLICT", err.Error(), nil)
 	case errors.Is(err, service.ErrTaskState):
 		writeError(w, http.StatusConflict, "INVALID_TASK_STATE", err.Error(), nil)
 	default:

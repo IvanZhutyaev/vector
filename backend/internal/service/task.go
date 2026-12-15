@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/IvanZhutyaev/vector/backend/internal/model"
 	"github.com/IvanZhutyaev/vector/backend/internal/repository"
@@ -89,7 +90,13 @@ func (s *TaskService) Create(ctx context.Context, customerID string, input model
 	if err := validateTaskDraft(task); err != nil {
 		return nil, err
 	}
-	if err := s.tasks.Create(ctx, task); err != nil {
+	if o := input.Copilot; o != nil {
+		if !o.Confirmed || len(o.DocumentID) != 36 || strings.ContainsRune(o.DocumentID, 0) || o.Position < 1 || o.Position > 6 ||
+			o.Version < 1 || o.Revision < 1 || task.Description == "" || len(task.RequiredSkills) == 0 {
+			return nil, invalidTask("Подтвердите черновик, укажите версию процесса, описание и навыки.")
+		}
+	}
+	if err := s.tasks.Create(ctx, task, input.Copilot); err != nil {
 		return nil, err
 	}
 	return task, nil
@@ -230,7 +237,7 @@ func validateTaskDraft(task *model.Task) error {
 	if task.Title == "" {
 		return invalidTask("title is required")
 	}
-	if len(task.Title) > 200 {
+	if utf8.RuneCountInString(task.Title) > 200 {
 		return invalidTask("title must be at most 200 characters")
 	}
 	if task.BudgetMin != nil && *task.BudgetMin < 0 {

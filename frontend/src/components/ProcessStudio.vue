@@ -78,7 +78,7 @@ async function load(revision?: number) {
   analysis.value = undefined
   ready.value = true
 }
-function open() {
+function open(position = 1) {
   ready.value = false
   plans.value = []
   history.value = []
@@ -86,7 +86,10 @@ function open() {
   viewed.value = 0
   original.value = '[]'
   dialog.value?.showModal()
-  void run('Получаем модели…', () => load())
+  void run('Получаем модели…', async () => {
+    await load()
+    if (plans.value[position - 1]) index.value = position - 1
+  })
 }
 defineExpose({ open })
 function switchVersion(event: Event) {
@@ -223,7 +226,7 @@ function save() {
         <button class="text-button" :disabled="plan.steps.length >= 10" @click="plan.steps.push(newStep(plan.steps.length))"><AppIcon name="plus" />Добавить этап</button>
         <div class="commit">
           <span>{{ dirty ? 'Есть несохранённые изменения' : historical ? 'Предыдущая версия' : 'Сохранено' }} · {{ plans.length }} из 6 процессов</span>
-          <RouterLink v-if="latest && !dirty && !busy && !historical" class="text-button" :to="{path:'/copilot',query:{document:doc.id,intent:'model'}}">Спросить копилота <AppIcon name="arrow" /></RouterLink>
+          <RouterLink v-if="latest && !dirty && !busy && !historical" class="text-button" :to="{path:'/copilot',query:{document:doc.id,intent:'model',position:index+1}}">Спросить копилота <AppIcon name="arrow" /></RouterLink>
           <button class="button primary" :disabled="!dirty && !historical" @click="save">Сохранить новую версию</button>
         </div>
       </template>

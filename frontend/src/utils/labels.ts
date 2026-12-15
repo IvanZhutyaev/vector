@@ -7,6 +7,7 @@ export function money(value: number | undefined, currency = 'RUB') {
 }
 
 export function requestStatusText(r: Request) {
+  if (r.status === 'draft') return 'Черновик'
   return r.status === 'selected' ? 'Исполнитель выбран' : r.status === 'review' ? 'Подбор / ответы' : 'Открыт'
 }
 

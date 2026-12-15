@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Вектор API
-  version: 0.7.0
+  version: 0.8.0
   description: >
     Публичный контракт между frontend и Go Backend.
     Версия 0.6.0: Trust Score по подтверждённым пилотам и ответам на приглашения;
@@ -118,6 +118,23 @@ paths:
                             detail: { type: string }
                             text: { type: string }
                             hours: { type: number, description: Потенциальный резерв часов за месяц }
+                            position: { type: integer, minimum: 1, maximum: 6, description: Позиция процесса в сохранённой модели с единицы }
+                            decision:
+                              type: object
+                              description: Данные для анализа пилота только у источника process. Цитаты и адреса фрагментов исключены.
+                              required: [version, revision, plan, risks]
+                              properties:
+                                version: { type: integer, minimum: 1 }
+                                revision: { type: integer, minimum: 1 }
+                                plan: { $ref: "#/components/schemas/ProcessPlan" }
+                                risks:
+                                  type: array
+                                  items:
+                                    type: object
+                                    required: [reason, control]
+                                    properties:
+                                      reason: { type: string }
+                                      control: { type: string }
         "400": { description: Недопустимые параметры запроса }
         "401": { description: Требуется авторизация }
         "403": { description: Нужен профиль компании }
@@ -916,7 +933,9 @@ paths:
         "403":
           description: Нужна роль заказчика или компания принадлежит другому пользователю
         "404":
-          description: Компания или пользователь не найдены
+          description: Компания, пользователь или исходный документ не найдены
+        "409":
+          description: Исходный процесс изменился или такой черновик уже создан
     get:
       operationId: listTasks
       summary: Список опубликованных задач и собственных задач
@@ -3306,8 +3325,19 @@ components:
           enum: [block, unblock, verify, reject]
     CreateTaskRequest:
       type: object
-      required: [company_id, title]
+      required: [title]
+      description: Без company_id используется компания владельца. Для черновика копилота нужны также описание и хотя бы один навык.
       properties:
+        copilot:
+          type: object
+          description: Только после проверки текста и подтверждения пользователем. Создаётся личный черновик без публикации.
+          required: [document_id, version, revision, position, confirmed]
+          properties:
+            document_id: { type: string, format: uuid }
+            version: { type: integer, minimum: 1 }
+            revision: { type: integer, minimum: 1 }
+            position: { type: integer, minimum: 1, maximum: 6 }
+            confirmed: { type: boolean, enum: [true] }
         company_id:
           type: string
           format: uuid

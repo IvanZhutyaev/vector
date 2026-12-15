@@ -107,9 +107,10 @@ func (h *Handler) consult(ctx context.Context, s scope, in copilotInput) (aiclie
 		}
 		data.Evidence = append(data.Evidence, diagnoses...)
 	}
+	decisions := decisionIndex{}
 	search := "none"
 	if in.Scope == "all" || in.Scope == "documents" {
-		models, err := s.processSources(ctx, in.DocumentID, query)
+		models, err := s.processSources(ctx, in.DocumentID, query, decisions)
 		if err != nil {
 			return empty, err
 		}
@@ -146,6 +147,17 @@ func (h *Handler) consult(ctx context.Context, s scope, in copilotInput) (aiclie
 	out, err := h.AI.Copilot(ctx, data)
 	if err != nil {
 		return empty, err
+	}
+	for i := range out.Sources {
+		src := &out.Sources[i]
+		src.Decision = nil
+		if src.Kind == "process" {
+			src.Decision = decisions[planKey{src.ID, src.Position}]
+			if src.Decision == nil {
+				return empty, errNoEvidence
+			}
+			_, src.Hours = processSummary(src.Decision.Plan)
+		}
 	}
 	out.Search = search
 	out.Months = in.Months

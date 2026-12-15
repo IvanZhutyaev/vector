@@ -63,6 +63,7 @@ function inferSkillIds(text: string, skills: ApiSkill[]): string[] {
 }
 
 function statusFromBackend(status: string): Request['status'] {
+  if (status === 'DRAFT') return 'draft'
   if (['ASSIGNED', 'PILOT_ACTIVE', 'COMPLETED'].includes(status)) return 'selected'
   if (['MATCHING', 'IN_REVIEW'].includes(status)) return 'review'
   return 'open'

@@ -79,7 +79,7 @@ function load() {
     loaded.value = true
     if (match && route.query.process === '1') {
       await nextTick()
-      studio.value?.open()
+      studio.value?.open(Number(route.query.position) || 1)
     }
   })
 }

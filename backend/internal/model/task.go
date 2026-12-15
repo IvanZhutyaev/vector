@@ -42,7 +42,16 @@ type Task struct {
 	UpdatedAt          time.Time       `json:"updated_at" db:"updated_at"`
 }
 
+type CopilotOrigin struct {
+	DocumentID string `json:"document_id"`
+	Version    int    `json:"version"`
+	Revision   int    `json:"revision"`
+	Position   int    `json:"position"`
+	Confirmed  bool   `json:"confirmed"`
+}
+
 type TaskCreateInput struct {
+	Copilot            *CopilotOrigin  `json:"copilot,omitempty"`
 	CompanyID          string          `json:"company_id"`
 	Title              string          `json:"title"`
 	Description        string          `json:"description"`

@@ -72,7 +72,7 @@ async function syncChat() {
 async function load() {
   await platform.refreshMe()
   await platform.loadWorkspace()
-  await platform.loadPilot(taskId.value)
+  if (currentRequest.value?.status !== 'draft') await platform.loadPilot(taskId.value)
   await syncChat()
 }
 
@@ -117,7 +117,7 @@ onUnmounted(() => {
             <h2>О бизнесе и задаче</h2>
             <div class="content-block">
 <span>ПРОБЛЕМА</span>
-<p>{{ currentRequest.problem }}</p>
+<p style="white-space:pre-line">{{ currentRequest.problem }}</p>
 </div>
             <div v-if="currentRequest.process" class="content-block">
 <span>ТЕКУЩИЙ ПРОЦЕСС</span>
@@ -128,7 +128,12 @@ onUnmounted(() => {
 <p>{{ currentRequest.outcome }}</p>
 </div>
           </section>
-          <section v-if="!isDeveloper" class="surface content-section">
+          <section v-if="currentRequest.status === 'draft'" class="surface content-section">
+            <h2>Личный черновик</h2>
+            <p>Задача видна только вам. Она ещё не опубликована и подбор исполнителей не запущен.</p>
+            <RouterLink class="text-button" to="/copilot">Вернуться к копилоту</RouterLink>
+          </section>
+          <section v-else-if="!isDeveloper" class="surface content-section">
             <div class="section-heading">
 <div>
 <span class="eyebrow">ПОДБОР</span>
@@ -214,7 +219,7 @@ onUnmounted(() => {
 <button class="button primary" type="submit" :disabled="platform.matchChatSending || !chatInput.trim()">Отправить</button>
 </form>
           </section>
-          <section v-if="!isDeveloper" class="surface content-section">
+          <section v-if="!isDeveloper && currentRequest.status !== 'draft'" class="surface content-section">
             <div class="section-heading">
 <div>
 <span class="eyebrow">БЕЗОПАСНЫЙ ПИЛОТ</span>
@@ -325,7 +330,7 @@ onUnmounted(() => {
             </template>
             <p v-else>Пилот появится после выбора исполнителя.</p>
           </section>
-          <section v-else class="surface content-section">
+          <section v-else-if="isDeveloper" class="surface content-section">
             <div class="section-heading">
 <div>
 <span class="eyebrow">ВАШ ПИЛОТ</span>
