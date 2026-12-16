@@ -68,4 +68,6 @@ The server supports GigaChat and local Qwen models for development. The browser 
 
 ## Team
 
-Built for a hackathon by Ivan (backend, contracts and infrastructure), Sergey (frontend) and Amir (AI Core). The team integrated the end-to-end workflow together. [Original presentation and demo materials](hackathon/README.md)
+[Ivan Zhutyaev](https://github.com/IvanZhutyaev) led backend development, API contracts and infrastructure. Sergey led frontend development and Amir led AI Core. The team integrated the full workflow and presented the project at a hackathon.
+
+[Engineering case study · Two approvals, one settlement](docs/pilot-acceptance.md) · [Team contributions (RU)](docs/portfolio.md) · [Presentation and demo materials](hackathon/README.md)
