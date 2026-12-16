@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PitchReset from '../components/PitchReset.vue'
 import LoadingState from '../components/LoadingState.vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -19,6 +20,7 @@ import { demoCosts, economicsText } from '../services/economics'
 import AppIcon from '../components/AppIcon.vue'
 import '../design/demo.css'
 
+const props = defineProps<{ offlineCatalog?: Scenario[] }>()
 const workspace = useWorkspaceStore()
 const catalog = ref<Scenario[]>([])
 const processes = ref<Process[]>([])
@@ -45,8 +47,8 @@ function leavePresentation(event: KeyboardEvent) {
 watch(stage, () => { presenting.value = false })
 onMounted(() => window.addEventListener('keydown', leavePresentation))
 onUnmounted(() => window.removeEventListener('keydown', leavePresentation))
-const night = ref(localStorage.getItem('vector.demo.theme') === 'night')
-watch(night, value => localStorage.setItem('vector.demo.theme', value ? 'night' : 'day'))
+const night = ref(!props.offlineCatalog && localStorage.getItem('vector.demo.theme') === 'night')
+watch(night, value => !props.offlineCatalog && localStorage.setItem('vector.demo.theme', value ? 'night' : 'day'))
 const heading = ref<HTMLElement>()
 watch(stage, () => heading.value?.focus({ preventScroll: true }), { flush: 'post' })
 const step = ref(0)
@@ -111,7 +113,7 @@ function reset() {
 async function load() {
   failed.value = false
   try {
-    catalog.value = (await apiRequest<Scenario[]>('/demo/scenarios')).map(withMeasurements)
+    catalog.value = (props.offlineCatalog ?? await apiRequest<Scenario[]>('/demo/scenarios')).map(withMeasurements)
     if (!catalog.value[0]) throw new Error('Empty catalog')
     processes.value = catalog.value.map(item => ({ scenario: { ...item }, costs: demoCosts() }))
     choose(catalog.value.find(s => s.id === 'inventory')?.id ?? catalog.value[0].id)
@@ -156,7 +158,7 @@ onMounted(load)
     <div class="showcase-header">
       <header class="showcase-nav">
         <RouterLink class="wordmark" to="/demo">вектор<span class="wordmark-period">.</span></RouterLink>
-        <span class="demo-badge">Демо</span>
+        <span class="demo-badge">{{ offlineCatalog ? 'Офлайн' : 'Демо' }}</span>
         <nav class="demo-tabs" aria-label="Разделы демо">
           <RouterLink v-for="tab in tabs" :key="tab.hash" :to="'/demo' + tab.hash"
                       :class="{ chosen: stage === tab.hash }" :aria-current-value="stage === tab.hash ? 'page' : 'false'">
@@ -167,7 +169,8 @@ onMounted(load)
           <button class="icon-button" :aria-label="night ? 'Светлая тема' : 'Тёмная тема'" @click="night = !night">
             <AppIcon :name="night ? 'sun' : 'moon'" :size="19" />
           </button>
-          <template v-if="!workspace.registered">
+          <PitchReset v-if="offlineCatalog" />
+          <template v-else-if="!workspace.registered">
             <RouterLink to="/login" class="text-button">Войти</RouterLink>
             <RouterLink to="/register" class="button primary">Регистрация <AppIcon name="arrow" :size="17" /></RouterLink>
           </template>
@@ -333,7 +336,7 @@ onMounted(load)
           <h2>Навыки исполнителя</h2><p>{{ current.skills.join(', ') }}</p>
           <small>Значения рассчитаны по выбранным параметрам. Фактический результат нужно проверить в пилоте.</small>
         </article>
-        <footer v-if="stage">
+        <footer v-if="stage && !offlineCatalog">
           <div><h2>Хотите разобрать свою задачу?</h2><p>Опишите процесс и получите черновик запроса для специалистов.</p></div>
           <RouterLink class="button dark" :to="workspace.registered ? (workspace.profile.role === 'developer' ? '/opportunities' : '/new-request') : '/register'">
             {{ workspace.registered && workspace.profile.role === 'developer' ? 'К возможностям' : 'Начать диагностику' }} <AppIcon name="arrow" />

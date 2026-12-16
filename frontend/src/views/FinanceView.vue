@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PitchReset from '../components/PitchReset.vue'
 import ReportExport from '../components/ReportExport.vue'
 import { useWorkspaceStore } from '../stores/workspace'
 import { financeReport } from '../services/reports/model'
@@ -16,6 +17,7 @@ import { actualRows, cents, complete, exportFinance, keyOf, money, pick, portfol
   settingsOK, sourceProjects, type Actual, type Baseline, type Candidate, type PlanSummary, type SavedPlan } from '../services/finance'
 
 const route=useRoute()
+const portable = import.meta.env.VITE_PITCH === '1'
 const demo=route.path==='/demo/finance'
 const path='/management/finance'
 const company=ref('')
@@ -191,6 +193,7 @@ function download(){
     <div class="page-wrap finance" :inert="busy" :aria-busy="busy">
       <div v-if="demo" class="bar">
         <RouterLink class="wordmark" to="/demo">вектор<span class="wordmark-period">.</span></RouterLink>
+        <PitchReset v-if="portable" />
         <RouterLink class="text-button" to="/demo#estimate"><AppIcon name="back"/>К демо</RouterLink>
       </div>
       <header class="bar">
@@ -198,7 +201,7 @@ function download(){
         <div class="tools">
           <RouterLink v-if="!demo" class="button quiet" to="/demo/finance">Пример «Север»</RouterLink>
           <button class="button quiet" :disabled="!canSave || busy" @click="download">CSV</button>
-          <ReportExport :disabled="!canSave || busy || loading" :build="buildReport"/>
+          <ReportExport v-if="!portable" :disabled="!canSave || busy || loading" :build="buildReport"/>
         </div>
       </header>
       <LoadingState v-if="loading" label="Загружаем финансовые планы…"/>

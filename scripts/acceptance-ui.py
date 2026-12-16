@@ -189,5 +189,20 @@ with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
     layout()
     page.set_viewport_size({"width":390, "height":844})
     layout()
+    # The offline reset opens an isolated session and never deletes the first company.
+    page.set_viewport_size({"width":1366, "height":768})
+    original = page.url
+    page.goto(url + "/demo")
+    page.locator(".profile.text-button").click()
+    with page.expect_popup() as popup:
+        click("Новый «Север»", "link")
+    fresh = popup.value
+    fresh.get_by_role("button", name="Создать «Север» и перейти к аудиту").click()
+    fresh.get_by_text("12 / 20", exact=True).wait_for(timeout=90000)
+    assert fresh.url.split("document=")[1].split("&")[0] not in original
+    fresh.close()
+    page.goto(original)
+    page.get_by_text("12 / 20", exact=True).wait_for()
+    assert not errors, errors
     browser.close()
     print("Chromium HTTPS desktop/mobile journey OK")

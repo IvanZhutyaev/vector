@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onUnmounted, ref } from 'vue'
+import { onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useWorkspaceStore } from '../stores/workspace'
 import { ApiError, hasAuthTokens, platformApi, provisionDemo, saveAuthTokens, type AuthResponse } from '../services/api'
@@ -7,7 +7,8 @@ import { company, departments, documents, employees } from '../services/sever'
 import type { KnowledgeDocument } from '../services/knowledge'
 import AppIcon from './AppIcon.vue'
 
-const enabled = import.meta.env.DEV || import.meta.env.VITE_OFFLINE_STAND === '1' || import.meta.env.VITE_SEVER_DEMO === '1'
+const stand = import.meta.env.VITE_OFFLINE_STAND === '1'
+const enabled = import.meta.env.DEV || stand || import.meta.env.VITE_SEVER_DEMO === '1'
 const router = useRouter()
 const workspace = useWorkspaceStore()
 const dialog = ref<HTMLDialogElement>()
@@ -20,6 +21,9 @@ let companyId = ''
 let workloadId = ''
 let next = 0
 let disposed = false
+onMounted(() => {
+  if (stand && !signedIn.value && router.currentRoute.value.query.fresh === '1') dialog.value?.showModal()
+})
 onUnmounted(() => { disposed = true })
 
 async function start() {
@@ -87,6 +91,10 @@ async function start() {
         {{ busy ? message : error ? 'Продолжить загрузку' : 'Создать «Север» и перейти к аудиту' }}
       </button>
       <p v-if="error" role="alert">{{ error }}</p>
+    </template>
+    <template v-else-if="stand">
+      <p>Откройте чистую копию в новой вкладке. Текущая сессия и данные останутся в этой вкладке.</p>
+      <a class="button primary" href="/demo?fresh=1" target="_blank" rel="noopener noreferrer">Новый «Север»</a>
     </template>
     <p v-else-if="enabled">Для новой демокомпании откройте /demo в приватном окне. Текущий аккаунт сохранит свои данные.</p>
   </dialog>
