@@ -61,7 +61,7 @@ docker compose -p vector-dev -f infrastructure/docker-compose.yml up --build
 
 Сервер поддерживает GigaChat и локальные модели Qwen для разработки. Платежи и эскроу моделируются. Все суммы в демо относятся к вымышленной компании.
 
-[Архитектура](docs/architecture.md) · [Разработка и тесты](docs/guide.md) · [Контроль качества](docs/quality.md) · [Развёртывание](DEPLOY.md) · [Аудит](docs/audit.md) · [План](PORTFOLIO_ROADMAP.md)
+[Архитектура](docs/architecture.md) · [Разработка и тесты](docs/guide.md) · [Контроль качества](docs/quality.md) · [История версий](CHANGELOG.md) · [Развёртывание](DEPLOY.md) · [Аудит](docs/audit.md) · [План](PORTFOLIO_ROADMAP.md)
 
 [Практикум по API](docs/workshop.md) · [Данные](docs/database.md) · [ИИ и RAG](docs/ai.md) · [Работа над кодом](CONTRIBUTING.md) · [Безопасность](SECURITY.md)
 
