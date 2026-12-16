@@ -28,8 +28,8 @@ func NewMatchingRepository(db *pgxpool.Pool) *MatchingRepository {
 
 func (r *MatchingRepository) ListCandidates(ctx context.Context, taskID string) ([]model.MatchCandidate, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT ep.id, ep.user_id, ep.headline, ep.experience_years, ep.specialization,
-		       ep.hourly_rate::float8, ep.availability, ep.legal_form, ep.legal_verification_status,
+		SELECT ep.id, ep.user_id, COALESCE(ep.headline, ''), COALESCE(ep.experience_years, 0), COALESCE(ep.specialization, ''),
+		       ep.hourly_rate::float8, COALESCE(ep.availability, ''), ep.legal_form, ep.legal_verification_status,
 		       ep.level, ep.mentor_id,
 		       COALESCE((SELECT m.headline FROM executor_profiles m WHERE m.id = ep.mentor_id), ''),
 		       (SELECT COUNT(*) FROM trust_events te WHERE te.executor_id = ep.id),
@@ -339,8 +339,8 @@ func (r *MatchingRepository) ListForTask(ctx context.Context, taskID string) ([]
 	rows, err := r.db.Query(ctx, `
 		SELECT m.id, m.task_id, m.executor_id, m.match_score::float8, m.score_coverage::float8,
 		       m.status, m.matching_details, m.created_at, m.offer,
-		       ep.user_id, ep.headline, ep.experience_years, ep.specialization,
-		       ep.hourly_rate::float8, ep.availability, ep.legal_form, ep.legal_verification_status,
+		       ep.user_id, COALESCE(ep.headline, ''), COALESCE(ep.experience_years, 0), COALESCE(ep.specialization, ''),
+		       ep.hourly_rate::float8, COALESCE(ep.availability, ''), ep.legal_form, ep.legal_verification_status,
 		       (SELECT COUNT(*) FROM trust_events te WHERE te.executor_id = ep.id)
 		FROM matches m
 		JOIN executor_profiles ep ON ep.id = m.executor_id
@@ -360,8 +360,8 @@ func (r *MatchingRepository) ListForExecutor(ctx context.Context, userID string)
 	rows, err := r.db.Query(ctx, `
 		SELECT m.id, m.task_id, m.executor_id, m.match_score::float8, m.score_coverage::float8,
 		       m.status, m.matching_details, m.created_at, m.offer,
-		       ep.user_id, ep.headline, ep.experience_years, ep.specialization,
-		       ep.hourly_rate::float8, ep.availability, ep.legal_form, ep.legal_verification_status,
+		       ep.user_id, COALESCE(ep.headline, ''), COALESCE(ep.experience_years, 0), COALESCE(ep.specialization, ''),
+		       ep.hourly_rate::float8, COALESCE(ep.availability, ''), ep.legal_form, ep.legal_verification_status,
 		       (SELECT COUNT(*) FROM trust_events te WHERE te.executor_id = ep.id),
 		       t.id, t.title, t.industry
 		FROM matches m

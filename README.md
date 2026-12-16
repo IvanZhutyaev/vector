@@ -61,7 +61,7 @@ Open [the demo](http://localhost:5173/demo) or [the workspace](http://localhost:
 
 The server supports GigaChat and local Qwen models for development. The browser demo uses neither. Payments and escrow are simulated. The example savings are forecasts for a fictional retailer.
 
-[Architecture](docs/architecture.md) · [Development and testing](docs/guide.md) · [Deployment](DEPLOY.md) · [Repository audit](docs/audit.md) · [Roadmap](PORTFOLIO_ROADMAP.md)
+[Architecture](docs/architecture.md) · [Development and testing](docs/guide.md) · [Quality checks](docs/quality.md) · [Deployment](DEPLOY.md) · [Repository audit](docs/audit.md) · [Roadmap](PORTFOLIO_ROADMAP.md)
 
 [API walkthrough](docs/workshop.md) · [Data model](docs/database.md) · [AI and data flow](docs/ai.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 

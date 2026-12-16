@@ -174,6 +174,13 @@ func (h *AuthHandler) Me(w http.ResponseWriter, r *http.Request) {
 }
 
 func writeError(w http.ResponseWriter, status int, code, message string, details any) {
+	// Server errors can contain database or provider details. Preserve the client-facing code.
+	if status >= http.StatusInternalServerError {
+		message, details = "Внутренняя ошибка сервера", nil
+		if status == http.StatusServiceUnavailable {
+			message = "Сервис временно недоступен. Повторите попытку позже."
+		}
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(map[string]any{

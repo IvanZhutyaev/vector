@@ -342,7 +342,9 @@ def answer(data: Reading) -> dict:
     claims = _validate(raw.get("claims"), clean, 3)
     if not data.analysis and not _COMPARE.search(data.question) and len(claims) > 1:
         overlap = [len(_terms(c["text"]) & _terms(data.question)) for c in claims]
-        threshold = min(2, max(overlap))
+        # For a direct lookup keep the best matching excerpts, including ties.
+        # Two shared stems alone can refer to an adjacent step of the process.
+        threshold = max(overlap) if provider in ("extract", "fallback") else min(2, max(overlap))
         claims = [c for c, score in zip(claims, overlap) if score >= threshold]
     steps = _validate(raw.get("steps"), clean, 6) if data.analysis else []
     for item in claims + steps:

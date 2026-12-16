@@ -76,8 +76,11 @@ jobs:
         run: |
           test -z "$(gofmt -l cmd internal)"
           go mod tidy -diff
-          go vet ./...
-          go test ./...
+          go mod verify
+          go vet -tags=integration ./...
+          mkdir -p "$RUNNER_TEMP/coverage/raw" "$RUNNER_TEMP/covered"
+          go test -covermode=atomic -coverprofile="$RUNNER_TEMP/coverage/unit.out" ./...
+          go build -cover -covermode=atomic -o "$RUNNER_TEMP/covered/" ./cmd/api ./cmd/migrate
           go build -o "$RUNNER_TEMP/vector-api" ./cmd/api
           go build -o "$RUNNER_TEMP/vector-migrate" ./cmd/migrate
       - name: Test AI Core
@@ -90,13 +93,16 @@ jobs:
         run: |
           export JWT_SECRET="$(openssl rand -hex 32)" MFA_SECRET="$(openssl rand -hex 32)"
           export APP_DB_PASSWORD="$(openssl rand -hex 32)"
-          MIGRATOR="$RUNNER_TEMP/vector-migrate" bash scripts/verify-release-db.sh
+          export GOCOVERDIR="$RUNNER_TEMP/coverage/raw"
+          MIGRATOR="$RUNNER_TEMP/covered/migrate" bash scripts/verify-release-db.sh
           export APP_ENV=production CORS_ORIGIN=https://vector.example.org
           export DATABASE_URL="postgres://vector_app:$APP_DB_PASSWORD@127.0.0.1:5432/vector_test?sslmode=disable"
+          (cd backend && VECTOR_TEST_DATABASE_URL="$DATABASE_URL" go test -tags=integration -run ^TestPilotDecisionTransaction$ -count=1 \
+            -covermode=atomic -coverprofile="$RUNNER_TEMP/coverage/postgres.out" ./internal/repository)
           (cd ai && unset APP_ENV && exec python -m uvicorn app.main:app --host 127.0.0.1 --port 8010) &
           ai_pid=$!
           # All release suites share a loopback IP including MFA and session checks.
-          AUTH_RATE_LIMIT_RPM=32 "$RUNNER_TEMP/vector-api" &
+          AUTH_RATE_LIMIT_RPM=40 "$RUNNER_TEMP/covered/api" &
           api_pid=$!
           trap 'kill "$api_pid" "$ai_pid" 2>/dev/null || true' EXIT
           for endpoint in http://127.0.0.1:8010/health http://127.0.0.1:5173/health/ready http://127.0.0.1:5173/health/dependencies; do
@@ -109,6 +115,26 @@ jobs:
           python scripts/check-operations.py
           python docs/examples/workshop.py pilot --port 5173
           python docs/examples/workshop.py rag --port 5173
+          python scripts/e2e/e2e_citations.py
+          kill -TERM "$api_pid"
+          wait "$api_pid"
+          kill "$ai_pid"
+          trap - EXIT
+      - name: Report Go statement coverage
+        id: coverage
+        run: bash scripts/coverage-report.sh "$RUNNER_TEMP/coverage"
+      - name: Publish coverage profiles and HTML reports
+        if: always() && steps.coverage.outcome != 'skipped'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: go-coverage-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/coverage/*.out
+            ${{ runner.temp }}/coverage/*.txt
+            ${{ runner.temp }}/coverage/*.html
+            ${{ runner.temp }}/coverage/summary.md
+          retention-days: 14
+          if-no-files-found: error
       - name: Package verified build for main
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'
         run: tar -czf "$RUNNER_TEMP/vector.tar.gz" frontend/dist ai/app ai/requirements*.txt ai/requirements*.in ai/tests/fixtures scripts infrastructure deploy.sh DEPLOY.md -C "$RUNNER_TEMP" vector-api vector-migrate

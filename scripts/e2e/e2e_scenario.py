@@ -294,7 +294,7 @@ print("=" * 70)
 print("10. ОТЗЫВ заказчика исполнителю")
 print("=" * 70)
 s, r = req("POST", f"/pilots/{pilot_id}/review", {"rating": 5, "text": "Отличная работа, KPI выполнены"}, cust)
-print(f"    review: {s} {str(r)[:200]}")
+ok(s == 201 and unwrap(r)["rating"] == 5, "customer review saved")
 
 print()
 print("=" * 70)
