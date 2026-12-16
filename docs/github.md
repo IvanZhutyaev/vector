@@ -88,3 +88,23 @@ python3 scripts/check-pages.py --url https://ivanzhutyaev.github.io/vector/
 > Разработал на Go API для управления задачами и приёмки пилотов, описал операции в OpenAPI и настроил запуск сервисов через Docker Compose. Объединил приёмку, расчёт комиссии и запись событий в транзакции PostgreSQL. Проверил на двух одновременных запросах, что только один из них фиксирует результат и моделируемую выплату.
 
 [Вклад команды и коммиты](portfolio.md) · [Тест на PostgreSQL](../backend/internal/repository/pilot_transaction_test.go) · [Профиль Ивана](https://github.com/IvanZhutyaev)
+
+### Блок для README профиля
+
+```markdown
+## Featured project · [Vector](https://github.com/IvanZhutyaev/vector)
+
+**Go · PostgreSQL · OpenAPI · Docker Compose**
+
+Our team presented Vector to the judges at a hackathon. It helps managers choose a
+process to automate and check whether a pilot meets both speed and quality targets.
+
+I built the Go API, documented it in OpenAPI and set up the services with Docker Compose.
+
+**What if a customer approves the same pilot in two tabs?** I used PostgreSQL row
+locks to keep the task status, simulated payout and audit trail consistent. A
+[concurrency test](https://github.com/IvanZhutyaev/vector/blob/v0.11.0/backend/internal/repository/pilot_transaction_test.go#L57-L104)
+checks that one approval succeeds and the other returns a conflict.
+
+[Try the demo](https://ivanzhutyaev.github.io/vector/) · [Engineering write-up](https://github.com/IvanZhutyaev/vector/blob/main/docs/pilot-acceptance.md) · [Architecture](https://github.com/IvanZhutyaev/vector/blob/main/docs/architecture.md) · [Release](https://github.com/IvanZhutyaev/vector/releases/tag/v0.11.0)
+```
