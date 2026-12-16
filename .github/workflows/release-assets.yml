@@ -24,13 +24,24 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Assemble exactly the files listed in the versioned manifest
+      - name: Verify the draft media and assemble the versioned files
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           tag="v$(awk '/^  version:/ {print $2; exit}' contracts/openapi.yaml)"
           [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           echo "TAG=$tag" >> "$GITHUB_ENV"
+          test "$(gh release view "$tag" --json isDraft --jq .isDraft)" = true
+          gh release view "$tag" --json assets --jq '.assets[].name' > "$RUNNER_TEMP/uploaded"
           mkdir "$RUNNER_TEMP/assets"
-          cp LICENSE contracts/openapi.yaml docs/media/tour.mp4 hackathon/Vector{.mp4,-offline.zip,.pdf,.pptx} "$RUNNER_TEMP/assets/"
+          cp LICENSE contracts/openapi.yaml hackathon/Vector-offline.zip "$RUNNER_TEMP/assets/"
+          # A new deck or recording can be supplied in the draft. Reuse an original
+          # from the first release only if it matches this version's manifest.
+          for file in tour.mp4 Vector.mp4 Vector.pdf Vector.pptx; do
+            source_tag=v0.11.0
+            if grep -Fxq "$file" "$RUNNER_TEMP/uploaded"; then source_tag="$tag"; fi
+            gh release download "$source_tag" --pattern "$file" --dir "$RUNNER_TEMP/assets"
+          done
           cd "$RUNNER_TEMP/assets"
           export LC_ALL=C
           sha256sum * > SHA256SUMS
@@ -40,7 +51,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true
-          gh release view "$TAG" --json assets --jq '.assets[].name' > "$RUNNER_TEMP/uploaded"
           for file in "$RUNNER_TEMP/assets/"*; do
             if ! grep -Fxq "${file##*/}" "$RUNNER_TEMP/uploaded"; then
               gh release upload "$TAG" "$file"

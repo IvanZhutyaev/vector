@@ -64,3 +64,15 @@ python3 scripts/check-pages.py --url https://ivanzhutyaev.github.io/vector/
 В настройках репозитория откройте **General → Social preview → Edit → Upload an image**. Загрузите [PNG 1280 × 640](media/social-preview.png). В README используются более узкие обложки с тем же знаком.
 
 ![Vector · Business process automation](media/social-preview.png)
+
+## Материалы выпуска
+
+Ролики и слайды [первого выпуска](https://github.com/IvanZhutyaev/vector/releases/tag/v0.11.0) хранятся в GitHub Releases. Чтобы получить их локально, запустите в корне проекта `gh release download v0.11.0 --dir tmp/v0.11.0`. Сверьте файлы со списком из Git.
+
+```bash
+(cd tmp/v0.11.0 && sha256sum --check ../../releases/v0.11.0/SHA256SUMS)
+```
+
+При подготовке следующего выпуска создайте черновик с тегом `v<версия OpenAPI>`. Обновлённые записи и слайды загрузите в черновик под теми же именами. Для остальных медиаматериалов [Release assets](../.github/workflows/release-assets.yml) возьмёт файлы из v0.11.0. В папке с семью подготовленными файлами выполните `sha256sum LICENSE Vector-offline.zip Vector.mp4 Vector.pdf Vector.pptx openapi.yaml tour.mp4 > SHA256SUMS`. Добавьте результат в `releases/<тег>/SHA256SUMS` вместе с обновлённым CHANGELOG.
+
+После отправки списка в `main` задача проверит каждый файл, дополнит черновик и сверит загруженные копии. Опубликуйте выпуск для проверенного коммита после успешного CI. Отдельная задача проверит загрузки по публичным ссылкам без авторизации.

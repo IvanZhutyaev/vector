@@ -36,3 +36,9 @@ Thumbs.db
 !.env.prod.example
 .env.stage.*
 .env.offline.*
+
+# Released recordings and slide decks live in GitHub Releases.
+/docs/media/tour.mp4
+/hackathon/Vector.mp4
+/hackathon/Vector.pdf
+/hackathon/Vector.pptx

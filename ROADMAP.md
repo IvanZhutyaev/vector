@@ -134,9 +134,9 @@
 
 ## 10. Защита на хакатоне · комплект подготовлен
 
-- [x] [Автономное демо](hackathon/Vector-offline.zip) открывается из файла без сервера и доступа к сети. Кнопка «Сбросить демо» восстанавливает исходное состояние.
+- [x] [Автономное демо](https://github.com/IvanZhutyaev/vector/releases/download/v0.11.0/Vector-offline.zip) открывается из файла без сервера и доступа к сети. Кнопка «Сбросить демо» восстанавливает исходное состояние.
 - [x] На изолированном стенде «Новый „Север“» открывает отдельную вкладку для создания компании с 12 исходными документами. Предыдущий аккаунт и записи сохраняются.
-- [x] Подготовить [запись с титрами](hackathon/Vector.mp4), восемь слайдов в [PowerPoint](hackathon/Vector.pptx) и [PDF](hackathon/Vector.pdf), [речь на 3 и 5 минут и ответы жюри](hackathon/SPEECH.md).
+- [x] Подготовить [запись с титрами](https://github.com/IvanZhutyaev/vector/releases/download/v0.11.0/Vector.mp4), восемь слайдов в [PowerPoint](https://github.com/IvanZhutyaev/vector/releases/download/v0.11.0/Vector.pptx) и [PDF](https://github.com/IvanZhutyaev/vector/releases/download/v0.11.0/Vector.pdf), [речь на 3 и 5 минут и ответы жюри](hackathon/SPEECH.md).
 - [x] Проверить автономный сценарий в Chromium с отключённой сетью на таймерах 3 и 5 минут. [Инструкция для повторного прогона](hackathon/README.md).
 - [ ] Выступить вслух с таймером на целевом компьютере с GTX 1050, проверить проектор, браузер и резервное видео.
 

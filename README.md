@@ -1,5 +1,6 @@
 ![Vector · Business process automation](docs/media/cover.png)
 
+[![Release v0.11.0](https://img.shields.io/badge/Release-v0.11.0-006a86)](https://github.com/IvanZhutyaev/vector/releases/tag/v0.11.0)
 [![Vector CI](https://github.com/IvanZhutyaev/vector/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/IvanZhutyaev/vector/actions/workflows/ci.yml)
 ![Go](https://img.shields.io/badge/Go-1.27-006a86)
 ![Vue](https://img.shields.io/badge/Vue-3-18765b)
@@ -7,7 +8,7 @@
 ![FastAPI](https://img.shields.io/badge/Python-FastAPI-087b73)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-36588d)
 
-**[Try the live demo](https://ivanzhutyaev.github.io/vector/) · [Русская версия](README.ru.md) · [32-second tour](docs/media/tour.mp4) · [Download the offline demo](https://github.com/IvanZhutyaev/vector/raw/refs/heads/main/hackathon/Vector-offline.zip) · [API](contracts/openapi.yaml)**
+**[Try the live demo](https://ivanzhutyaev.github.io/vector/) · [Русская версия](README.ru.md) · [32-second tour](https://github.com/IvanZhutyaev/vector/releases/download/v0.11.0/tour.mp4) · [Download the offline demo](https://github.com/IvanZhutyaev/vector/releases/download/v0.11.0/Vector-offline.zip) · [API](contracts/openapi.yaml)**
 
 [For inspection only](LICENSE) · Reuse in other projects requires separate written permission from the rights holders.
 
@@ -17,7 +18,7 @@ Which process should a company automate first? Vector helps a manager trace a pr
 
 ## Try a decision in one minute
 
-Open the [interactive map](https://ivanzhutyaev.github.io/vector/) without signing in. The interface is in Russian. The [short video](docs/media/tour.mp4) has English captions. For offline use, unzip the [archive](hackathon/Vector-offline.zip) and open **Vector.html** in Chrome or Edge.
+Open the [interactive map](https://ivanzhutyaev.github.io/vector/) without signing in. The interface is in Russian. The [short video](https://github.com/IvanZhutyaev/vector/releases/download/v0.11.0/tour.mp4) has English captions. For offline use, unzip the [archive](https://github.com/IvanZhutyaev/vector/releases/download/v0.11.0/Vector-offline.zip) and open **Vector.html** in Chrome or Edge.
 
 1. Choose **Склад → Схема**. The warehouse checks 1,200 items a month. Cutting each check from eight minutes to three would free up **100 hours**.
 2. Select **Изменить этап**, change the target for the second step from one minute to two, then select **Сохранить**. The forecast drops to **80 hours**.

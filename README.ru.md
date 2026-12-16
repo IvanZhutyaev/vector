@@ -1,5 +1,6 @@
 ![Вектор · Автоматизация бизнес-процессов](docs/media/cover-ru.png)
 
+[![Выпуск v0.11.0](https://img.shields.io/badge/GitHub-v0.11.0-006a86)](https://github.com/IvanZhutyaev/vector/releases/tag/v0.11.0)
 [![Vector CI](https://github.com/IvanZhutyaev/vector/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/IvanZhutyaev/vector/actions/workflows/ci.yml)
 ![Go](https://img.shields.io/badge/Go-1.27-006a86)
 ![Vue](https://img.shields.io/badge/Vue-3-18765b)
@@ -7,7 +8,7 @@
 ![FastAPI](https://img.shields.io/badge/Python-FastAPI-087b73)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-36588d)
 
-**[Открыть демо](https://ivanzhutyaev.github.io/vector/) · [English](README.md) · [Видео на 3 минуты](hackathon/Vector.mp4) · [Скачать демо](https://github.com/IvanZhutyaev/vector/raw/refs/heads/main/hackathon/Vector-offline.zip) · [API](contracts/openapi.yaml)**
+**[Открыть демо](https://ivanzhutyaev.github.io/vector/) · [English](README.md) · [Видео на 3 минуты](https://github.com/IvanZhutyaev/vector/releases/download/v0.11.0/Vector.mp4) · [Скачать демо](https://github.com/IvanZhutyaev/vector/releases/download/v0.11.0/Vector-offline.zip) · [API](contracts/openapi.yaml)**
 
 [Код только для ознакомления](LICENSE) · Использовать его в других проектах можно только с отдельного письменного разрешения правообладателей.
 
@@ -17,7 +18,7 @@
 
 ## Попробовать за минуту
 
-Откройте [карту «Севера»](https://ivanzhutyaev.github.io/vector/) без регистрации. Кнопка **Гид по демо** подскажет, что изменить. Для показа без сети распакуйте [архив](hackathon/Vector-offline.zip) и откройте **Vector.html** в Chrome или Edge.
+Откройте [карту «Севера»](https://ivanzhutyaev.github.io/vector/) без регистрации. Кнопка **Гид по демо** подскажет, что изменить. Для показа без сети распакуйте [архив](https://github.com/IvanZhutyaev/vector/releases/download/v0.11.0/Vector-offline.zip) и откройте **Vector.html** в Chrome или Edge.
 
 1. Нажмите **Склад → Схема**. В месяц кладовщик сверяет 1 200 позиций. Если сократить время сверки с восьми минут до трёх, освободится **100 часов**.
 2. Нажмите **Изменить этап**, замените одну минуту на две в правом поле и нажмите **Сохранить**. Прогноз снизится до **80 часов**.
