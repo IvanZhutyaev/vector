@@ -3,13 +3,15 @@ import { clean, stamp, type Report, type Section, type Value } from './model.ts'
 
 const navy='#152B52', blue='#234FD1'
 const decimals='#,##0.00;[Red](#,##0.00);0.00'
-function text(value:string, style:CellObject={}):CellObject {
+type CellStyle = Omit<CellObject, 'value' | 'type'>
+
+function text(value:string, style:CellStyle={}):CellObject {
   // Always encode external strings, including names starting with "=" or "+", as literal cells.
-  return {value:clean(value),type:String,wrap:true,alignVertical:'center',textColor:navy,...style}
+  return {wrap:true,alignVertical:'center',textColor:navy,...style,value:clean(value),type:String}
 }
-function number(value:number,style:CellObject={}):CellObject {
+function number(value:number,style:CellStyle={}):CellObject {
   const format=Number.isInteger(value)?'#,##0;[Red](#,##0);0':Math.abs(value)<0.01?'0.00E+00':decimals
-  return {value,type:Number,alignVertical:'center',textColor:navy,format,...style}
+  return {alignVertical:'center',textColor:navy,format,...style,value,type:Number}
 }
 const title=(s:string,n:number):Row=>[text(s,{columnSpan:n,backgroundColor:navy,textColor:'#FFFFFF',fontSize:14,fontWeight:'bold',height:32,indent:1}), ...Array(n-1).fill(null)]
 const header=(labels:string[])=>labels.map(v=>text(v,{backgroundColor:blue,textColor:'#FFFFFF',height:34,fontWeight:'bold'}))
