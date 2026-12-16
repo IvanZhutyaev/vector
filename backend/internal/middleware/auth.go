@@ -12,6 +12,7 @@ import (
 type contextKey string
 
 const UserIDKey contextKey = "user_id"
+const SessionIDKey contextKey = "session_id"
 
 func Auth(jwtSecret []byte, active func(context.Context, string, string) (bool, error)) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
@@ -63,6 +64,7 @@ func Auth(jwtSecret []byte, active func(context.Context, string, string) (bool, 
 			}
 
 			ctx := context.WithValue(r.Context(), UserIDKey, userID)
+			ctx = context.WithValue(ctx, SessionIDKey, sid)
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}

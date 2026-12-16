@@ -30,6 +30,7 @@ type registerRequest struct {
 }
 
 type loginRequest struct {
+	Code     string `json:"code"`
 	Email    string `json:"email"`
 	Password string `json:"password"`
 }
@@ -87,7 +88,10 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	u, tokens, err := h.authService.Login(r.Context(), req.Email, req.Password)
+	u, tokens, err := h.authService.Login(r.Context(), strings.TrimSpace(req.Email), req.Password, strings.TrimSpace(req.Code))
+	if factorError(w, err) {
+		return
+	}
 	if err != nil {
 		writeError(w, http.StatusUnauthorized, "INVALID_CREDENTIALS", "Неверная почта или пароль.", nil)
 		return
@@ -181,4 +185,37 @@ func writeError(w http.ResponseWriter, status int, code, message string, details
 			"details": details,
 		},
 	})
+}
+
+func factorError(w http.ResponseWriter, err error) bool {
+	switch err {
+	case service.ErrFactor:
+		writeError(w, 403, "FACTOR_REQUIRED", err.Error(), nil)
+	case service.ErrFactorLimit:
+		writeError(w, 429, "FACTOR_LIMIT", err.Error(), nil)
+	case service.ErrFactorSetup:
+		writeError(w, 400, "FACTOR_SETUP", err.Error(), nil)
+	default:
+		return false
+	}
+	return true
+}
+
+func (h *AuthHandler) Factor(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	var req struct{ Action, Password, Code string }
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req) != nil {
+		writeError(w, 400, "INVALID_REQUEST", "Проверьте параметры.", nil)
+		return
+	}
+	ctx := r.Context()
+	result, err := h.authService.ChangeFactor(ctx, ctx.Value(middleware.UserIDKey).(string), ctx.Value(middleware.SessionIDKey).(string), req.Action, req.Password, strings.TrimSpace(req.Code))
+	if factorError(w, err) {
+		return
+	}
+	if err != nil {
+		writeError(w, 503, "UNAVAILABLE", "Не удалось изменить защиту.", nil)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"success": true, "data": result})
 }

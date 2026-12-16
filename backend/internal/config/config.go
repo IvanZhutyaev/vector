@@ -11,6 +11,7 @@ import (
 )
 
 type Config struct {
+	MFASecret                 string
 	Production                bool
 	Port                      string
 	AIBaseURL                 string
@@ -55,6 +56,7 @@ func Load() Config {
 		loadEnvFiles()
 	}
 	return Config{
+		MFASecret:                 os.Getenv("MFA_SECRET"),
 		Production:                os.Getenv("APP_ENV") == "production",
 		Port:                      getenv("BACKEND_PORT", "8080"),
 		AIBaseURL:                 getenv("AI_BASE_URL", "http://localhost:8000"),

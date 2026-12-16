@@ -94,7 +94,7 @@ func main() {
 		slog.Warn("using default JWT_SECRET, set JWT_SECRET env var")
 	}
 	notificationService := service.NewNotificationService(notificationRepo, userRepo)
-	authService := service.NewAuthService(userRepo, notificationService, jwtSecret, 15*time.Minute, 7*24*time.Hour)
+	authService := service.NewAuthService(userRepo, notificationService, jwtSecret, cfg.MFASecret, 15*time.Minute, 7*24*time.Hour)
 	companyService := service.NewCompanyService(companyRepo)
 	trustScoring := service.TrustScoring{
 		CriterionWeights:   cfg.Scoring.TrustCriterionWeights,
@@ -170,6 +170,12 @@ func main() {
 	mux.Handle("POST /api/v1/auth/login", authLimiter(http.HandlerFunc(authHandler.Login)))
 	mux.Handle("POST /api/v1/auth/refresh", authLimiter(http.HandlerFunc(authHandler.Refresh)))
 	mux.Handle("POST /api/v1/auth/logout", authLimiter(http.HandlerFunc(authHandler.Logout)))
+
+	team := handler.Team(databasePool)
+	mux.Handle("GET /api/v1/team", authMiddleware(team))
+	mux.Handle("POST /api/v1/team", authMiddleware(authLimiter(team)))
+	mux.Handle("GET /api/v1/team/{company}", authMiddleware(team))
+	mux.Handle("POST /api/v1/auth/factor", authMiddleware(authLimiter(http.HandlerFunc(authHandler.Factor))))
 
 	// Защищённые auth
 	mux.Handle("GET /api/v1/auth/me", authMiddleware(http.HandlerFunc(authHandler.Me)))
@@ -281,6 +287,12 @@ func main() {
 	mux.Handle("POST /api/v1/admin/companies/{id}/verification", authMiddleware(http.HandlerFunc(adminHandler.ModerateCompany)))
 	mux.Handle("POST /api/v1/admin/users/{id}/moderate", authMiddleware(http.HandlerFunc(adminHandler.Moderate)))
 
+	if databasePool != nil {
+		jobs, stopJobs := context.WithCancel(context.Background())
+		finished := make(chan struct{})
+		go func() { defer close(finished); repository.Maintain(jobs, databasePool) }()
+		defer func() { stopJobs(); <-finished }()
+	}
 	server := &http.Server{
 		Addr:              ":" + cfg.Port,
 		Handler:           withCORS(cfg.CORSOrigin, mux),

@@ -28,7 +28,7 @@ if [[ "$action" == init ]]; then
   set -C
   {
     printf 'SITE_ADDRESS=%s\n' "$site"
-    for name in POSTGRES_PASSWORD APP_DB_PASSWORD JWT_SECRET; do
+    for name in POSTGRES_PASSWORD APP_DB_PASSWORD JWT_SECRET MFA_SECRET; do
       printf '%s=%s\n' "$name" "$(openssl rand -hex 32)"
     done
     printf 'GIGACHAT_AUTH_KEY=\nGIGACHAT_SCOPE=GIGACHAT_API_PERS\n'
@@ -38,7 +38,7 @@ if [[ "$action" == init ]]; then
 fi
 [[ -f $envfile && $(stat -c %a "$envfile") == 600 ]] || fail "Initialize $mode first and keep $envfile mode 600"
 # Do not source the dotenv file or print the resolved configuration.
-unset SITE_ADDRESS POSTGRES_PASSWORD APP_DB_PASSWORD JWT_SECRET HTTP_BIND HTTPS_BIND COMPOSE_FILE COMPOSE_PROJECT_NAME
+unset SITE_ADDRESS POSTGRES_PASSWORD APP_DB_PASSWORD JWT_SECRET MFA_SECRET HTTP_BIND HTTPS_BIND COMPOSE_FILE COMPOSE_PROJECT_NAME
 site=$(sed -n 's/^SITE_ADDRESS=//p' "$envfile")
 if [[ "$mode" == prod ]]; then
   [[ "$site" =~ ^[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$ ]] || fail 'Invalid production hostname'
@@ -82,6 +82,15 @@ restore_check() (
   docker exec "$container" psql -X -U vector -d verify -v ON_ERROR_STOP=1 -c \
     'SELECT (SELECT count(*) FROM users) AS users, (SELECT count(*) FROM companies) AS companies,
      (SELECT count(*) FROM schema_migrations) AS migrations, (SELECT count(*) FROM knowledge_documents) AS documents'
+  # Archives made before the operations migration are valid rollback points.
+  if [[ $(docker exec "$container" psql -XAt -U vector -d verify -c "SELECT to_regclass('public.activity_log') IS NOT NULL") == t ]]; then
+    docker exec "$container" psql -X -U vector -d verify -v ON_ERROR_STOP=1 -c \
+      'SELECT (SELECT count(*) FROM company_members) AS members,
+       (SELECT count(*) FROM account_factors WHERE pending_session IS NULL) AS protected_accounts,
+       (SELECT count(*) FROM activity_log) AS events,
+       (SELECT count(*) FROM deadline_notices) AS reminders,
+       (SELECT count(*) FROM financial_plans) AS plans'
+  fi
 )
 check() {
   local opts=()

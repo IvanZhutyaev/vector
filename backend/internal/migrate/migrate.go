@@ -130,6 +130,7 @@ func ApplyMigrations(ctx context.Context, pool *pgxpool.Pool, production bool, p
     GRANT USAGE ON SCHEMA public TO vector_app;
     GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO vector_app;
     REVOKE INSERT, UPDATE, DELETE ON schema_migrations FROM vector_app;
+    REVOKE UPDATE, DELETE ON activity_log FROM vector_app;
     GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO vector_app`)
 		return err
 	})

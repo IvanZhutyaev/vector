@@ -84,15 +84,15 @@ jobs:
           python -m unittest discover
       - name: Verify the customer and executor journey
         run: |
-          export JWT_SECRET="$(openssl rand -hex 32)"
+          export JWT_SECRET="$(openssl rand -hex 32)" MFA_SECRET="$(openssl rand -hex 32)"
           export APP_DB_PASSWORD="$(openssl rand -hex 32)"
           MIGRATOR="$RUNNER_TEMP/vector-migrate" bash scripts/verify-release-db.sh
           export APP_ENV=production CORS_ORIGIN=https://vector.example.org
           export DATABASE_URL="postgres://vector_app:$APP_DB_PASSWORD@127.0.0.1:5432/vector_test?sslmode=disable"
           (cd ai && unset APP_ENV && exec python -m uvicorn app.main:app --host 127.0.0.1 --port 8010) &
           ai_pid=$!
-          # The four suites share a loopback IP (8 signups, 2 refreshes and 1 logout).
-          AUTH_RATE_LIMIT_RPM=15 "$RUNNER_TEMP/vector-api" &
+          # All release suites share a loopback IP including MFA and session checks.
+          AUTH_RATE_LIMIT_RPM=32 "$RUNNER_TEMP/vector-api" &
           api_pid=$!
           trap 'kill "$api_pid" "$ai_pid" 2>/dev/null || true' EXIT
           for endpoint in http://127.0.0.1:8010/health http://127.0.0.1:5173/health/ready http://127.0.0.1:5173/health/dependencies; do
@@ -102,6 +102,7 @@ jobs:
           python e2e_knowledge.py
           python e2e_processes.py
           python scripts/check-sessions.py
+          python scripts/check-operations.py
       - name: Package verified build for main
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'
         run: tar -czf "$RUNNER_TEMP/vector.tar.gz" frontend/dist ai/app ai/requirements*.txt scripts infrastructure deploy.sh DEPLOY.md -C "$RUNNER_TEMP" vector-api vector-migrate

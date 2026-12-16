@@ -12,11 +12,13 @@ import (
 	"github.com/IvanZhutyaev/vector/backend/internal/model"
 	"github.com/IvanZhutyaev/vector/backend/internal/repository"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"golang.org/x/crypto/bcrypt"
 )
 
 type AuthService struct {
+	factorKey     []byte
 	userRepo      *repository.UserRepository
 	notifications *NotificationService
 	jwtSecret     []byte
@@ -29,8 +31,14 @@ type Tokens struct {
 	RefreshToken string `json:"refresh_token"`
 }
 
-func NewAuthService(userRepo *repository.UserRepository, notifications *NotificationService, jwtSecret string, accessTTL, refreshTTL time.Duration) *AuthService {
+func NewAuthService(userRepo *repository.UserRepository, notifications *NotificationService, jwtSecret, factorKey string, accessTTL, refreshTTL time.Duration) *AuthService {
+	// Environments created before migration 035 can pin the current signing
+	// secret as MFA_SECRET when rotating their JWT secret.
+	if factorKey == "" {
+		factorKey = jwtSecret
+	}
 	return &AuthService{
+		factorKey:     []byte(factorKey),
 		userRepo:      userRepo,
 		notifications: notifications,
 		jwtSecret:     []byte(jwtSecret),
@@ -81,14 +89,14 @@ func (s *AuthService) Register(ctx context.Context, email, password, firstName, 
 		fmt.Sprintf("Зарегистрирован %s: %s %s (%s).", role, firstName, lastName, email),
 		"/admin")
 
-	tokens, err := s.issueTokens(ctx, u.ID)
+	tokens, err := s.issueTokens(ctx, u.ID, "")
 	if err != nil {
 		return nil, nil, err
 	}
 	return u, tokens, nil
 }
 
-func (s *AuthService) Login(ctx context.Context, email, password string) (*model.User, *Tokens, error) {
+func (s *AuthService) Login(ctx context.Context, email, password, code string) (*model.User, *Tokens, error) {
 	u, err := s.userRepo.GetByEmail(ctx, email)
 	if err != nil {
 		return nil, nil, errors.New("invalid credentials")
@@ -100,7 +108,7 @@ func (s *AuthService) Login(ctx context.Context, email, password string) (*model
 		return nil, nil, errors.New("invalid credentials")
 	}
 
-	tokens, err := s.issueTokens(ctx, u.ID)
+	tokens, err := s.issueTokens(ctx, u.ID, code)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -124,11 +132,29 @@ func (s *AuthService) GetMe(ctx context.Context, userID string) (*model.User, er
 	return s.userRepo.GetByID(ctx, userID)
 }
 
-func (s *AuthService) issueTokens(ctx context.Context, userID string) (*Tokens, error) {
+func (s *AuthService) issueTokens(ctx context.Context, userID, code string) (*Tokens, error) {
 	refresh := rand.Text()
-	sid, err := s.userRepo.StartSession(ctx, userID, hashToken(refresh), time.Now().Add(s.refreshTTL))
+	var sid string
+	var rejected error
+	err := s.userRepo.WithAccount(ctx, userID, func(tx pgx.Tx) error {
+		factor, err := loadFactor(ctx, tx, userID)
+		if err != nil {
+			return err
+		}
+		if factor != nil && factor.Pending == "" {
+			rejected, err = s.consumeCode(ctx, tx, userID, factor, code, false)
+			if err != nil || rejected != nil {
+				return err
+			}
+		}
+		return tx.QueryRow(ctx, `INSERT INTO refresh_tokens(user_id,token_hash,expires_at)
+    VALUES($1,$2,$3) RETURNING id`, userID, hashToken(refresh), time.Now().Add(s.refreshTTL)).Scan(&sid)
+	})
 	if err != nil {
 		return nil, err
+	}
+	if rejected != nil {
+		return nil, rejected
 	}
 	return s.signSession(sid, userID, refresh)
 }

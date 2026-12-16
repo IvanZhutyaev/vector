@@ -12,6 +12,9 @@ if len({db,app,jwt}) != 3 or not all(re.fullmatch(r"[a-fA-F0-9]{64}", s) for s i
     sys.exit("Generate three independent 32-byte hex secrets")
 if urlparse(services["backend"]["environment"]["DATABASE_URL"]).password != app:
     sys.exit("Incorrect runtime database credentials")
+mfa = services["backend"]["environment"].get("MFA_SECRET")
+if mfa and (mfa in {db, app, jwt} or not re.fullmatch(r"[a-fA-F0-9]{64}", mfa)):
+    sys.exit("Generate an independent 32-byte hex MFA secret")
 ai = services["ai"]
 key = ai["environment"]["GIGACHAT_AUTH_KEY"].strip()
 offline = sys.argv[1] == "offline"

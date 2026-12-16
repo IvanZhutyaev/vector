@@ -68,6 +68,7 @@ services:
       AI_BASE_URL: http://ai:8000
       NO_PROXY: "${NO_PROXY:-},ai,localhost,127.0.0.1"
       CORS_ORIGIN: https://${SITE_ADDRESS:?SITE_ADDRESS required}
+      MFA_SECRET: ${MFA_SECRET:-}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET required}
       AI_RATE_LIMIT_RPM: ${AI_RATE_LIMIT_RPM:-20}
       AUTH_RATE_LIMIT_RPM: ${AUTH_RATE_LIMIT_RPM:-10}

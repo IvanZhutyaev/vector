@@ -3,15 +3,19 @@ package repository
 import (
 	"context"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
-// A session retains its ID on rotation. Only the digest of the current
-// high-entropy refresh credential is stored. UPDATE serializes concurrent uses.
-func (r *UserRepository) StartSession(ctx context.Context, userID, digest string, expires time.Time) (string, error) {
-	var id string
-	err := r.db.QueryRow(ctx, `INSERT INTO refresh_tokens(user_id,token_hash,expires_at)
-  SELECT id,$2,$3 FROM users WHERE id=$1 AND status='active' RETURNING id`, userID, digest, expires).Scan(&id)
-	return id, err
+// Serialize login and factor changes for one active account.
+func (r *UserRepository) WithAccount(ctx context.Context, userID string, work func(pgx.Tx) error) error {
+	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		var id string
+		if err := tx.QueryRow(ctx, "SELECT id FROM users WHERE id=$1 AND status='active' FOR UPDATE", userID).Scan(&id); err != nil {
+			return err
+		}
+		return work(tx)
+	})
 }
 
 func (r *UserRepository) RotateSession(ctx context.Context, old, next string, expires time.Time) (string, string, error) {

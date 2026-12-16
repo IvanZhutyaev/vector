@@ -8,6 +8,8 @@ import { useWorkspaceStore } from '../stores/workspace'
 const workspace = useWorkspaceStore()
 const router = useRouter()
 const credentials = reactive({ email: '', password: '' })
+const challenge = ref(false)
+const code = ref('')
 const serverError = ref('')
 const fieldErrors = reactive<Record<string, string>>({})
 const busy = ref(false)
@@ -28,6 +30,7 @@ async function submit() {
     const auth = await platformApi.login({
       email: credentials.email.trim(),
       password: credentials.password,
+      code: code.value.trim(),
     })
     saveAuthTokens(auth.tokens)
     // Смена аккаунта: сбрасываем companyId/diagnosticId/черновик чата,
@@ -45,6 +48,10 @@ async function submit() {
     credentials.password = ''
     router.replace('/dashboard')
   } catch (error) {
+    if (error instanceof ApiError && error.code === 'FACTOR_REQUIRED') {
+      challenge.value = true
+      code.value = ''
+    }
     serverError.value = error instanceof ApiError
       ? error.message
       : error instanceof Error
@@ -70,6 +77,10 @@ async function submit() {
         <h1>Войдите в аккаунт</h1><p>Укажите почту и пароль, с которыми вы регистрировались.</p>
         <label>Электронная почта<span class="credential"><AppIcon name="mail" /><input v-model="credentials.email" type="email" autocomplete="email" :aria-invalid="!!fieldErrors.email" placeholder="name@example.com" /></span><small v-if="fieldErrors.email" class="field-error" role="alert">{{ fieldErrors.email }}</small></label>
         <label>Пароль<span class="credential"><AppIcon name="lock" /><input v-model="credentials.password" type="password" autocomplete="current-password" :aria-invalid="!!fieldErrors.password" placeholder="Ваш пароль" /></span><small v-if="fieldErrors.password" class="field-error" role="alert">{{ fieldErrors.password }}</small></label>
+        <label v-if="challenge">Код подтверждения
+          <input v-model="code" autocomplete="one-time-code" placeholder="6 цифр или резервный код" maxlength="64" />
+          <small>Вход с резервным кодом отключает второй фактор и завершает другие сеансы. После входа настройте его заново.</small>
+        </label>
         <p v-if="serverError" class="registration-error" role="alert">{{ serverError }}</p>
         <div class="registration-actions">
           <button class="button primary" type="submit" :disabled="busy">{{ busy ? 'Входим…' : 'Войти' }} <AppIcon name="arrow" :size="17" /></button>

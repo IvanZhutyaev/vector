@@ -53,7 +53,7 @@ def worker(_):
     samples = []
     try:
         for _ in range(args.cycles):
-            for path in ("/management", "/knowledge", "/diagnostics"):
+            for path in ("/management", "/knowledge", "/diagnostics", "/team"):
                 start = time.perf_counter()
                 data = request(connection, path, token=token)
                 if path == "/management" and data["company"] != name:

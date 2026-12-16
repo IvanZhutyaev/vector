@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Вектор API
-  version: 0.10.0
+  version: 0.11.0
   description: >
     Публичный контракт между frontend и Go Backend.
     Версия 0.6.0: Trust Score по подтверждённым пилотам и ответам на приглашения;
@@ -682,6 +682,76 @@ paths:
           description: Успешный вход
         "401":
           description: Неверные учётные данные
+        "403":
+          description: После проверки пароля нужен код приложения или резервный код (FACTOR_REQUIRED)
+        "429":
+          description: Достигнут лимит попыток
+  /api/v1/auth/factor:
+    post:
+      operationId: changeFactor
+      security: [{ bearerAuth: [] }]
+      summary: Настроить второй фактор для текущего аккаунта
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: {type: string, enum: [setup, confirm, disable]}
+                password: {type: string, format: password, description: Текущий пароль для setup и disable}
+                code: {type: string, pattern: '^[0-9]{6}$', description: Код приложения для confirm и disable}
+      responses:
+        "200":
+          description: setup возвращает secret и recovery один раз. После confirm и disable поле enabled показывает результат.
+        "400":
+          description: Некорректный пароль или этап настройки
+        "403":
+          description: Требуется новый код
+        "429":
+          description: Достигнут лимит попыток
+  /api/v1/team:
+    get:
+      operationId: teamOverview
+      security: [{ bearerAuth: [] }]
+      summary: Получить свой код сотрудника, статус 2FA, компании, права и 100 последних событий
+      responses:
+        "200":
+          description: Поля id, enabled, owned, members, shared, events
+    post:
+      operationId: changeMembership
+      security: [{ bearerAuth: [] }]
+      summary: Выдать, изменить или отозвать доступ к своей компании
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [company, member, permission]
+              properties:
+                company: {type: string, format: uuid}
+                member: {type: string, format: uuid}
+                email: {type: string, format: email, description: Обязателен при выдаче и изменении доступа}
+                permission: {type: string, enum: [projects, finance, revoke]}
+      responses:
+        "200":
+          description: Права обновлены
+        "403":
+          description: Нет прав владельца или сотрудник не найден
+  /api/v1/team/{company}:
+    get:
+      operationId: sharedCompany
+      security: [{ bearerAuth: [] }]
+      summary: Прочитать статусы проектов и доступные финансовые планы
+      parameters:
+        - {name: company, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200":
+          description: Поля name, permission, tasks и plans. Для projects массив plans пуст.
+        "403":
+          description: Доступ отсутствует или отозван
   /api/v1/auth/refresh:
     post:
       operationId: authRefresh
@@ -2603,6 +2673,9 @@ components:
         password:
           type: string
           format: password
+        code:
+          type: string
+          description: Код приложения или одноразовый резервный код при включённой 2FA
     RefreshRequest:
       type: object
       required: [refresh_token]

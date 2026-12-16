@@ -40,6 +40,7 @@ export const router = createRouter({
     { path: '/management', name: 'management', component: () => import('../views/ManagementView.vue') },
     { path: '/knowledge', name: 'knowledge', component: () => import('../views/KnowledgeView.vue') },
     { path: '/diagnostics', name: 'diagnostics', component: DiagnosticsPage },
+    { path: '/team', name: 'team', component: () => import('../views/TeamView.vue') },
     { path: '/profile', name: 'profile', component: ProfilePage },
     { path: '/admin', name: 'admin', component: AdminPage },
     { path: '/:pathMatch(.*)*', redirect: '/dashboard' },

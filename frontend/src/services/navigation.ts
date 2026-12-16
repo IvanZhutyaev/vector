@@ -20,7 +20,9 @@ const developer: Destination[] = [
   { to:'/saved', label:'Сохранённое', group:'Работа', icon:'bookmark', keywords:'закладки' },
 ]
 export function sections(isDeveloper:boolean, admin:boolean): Destination[] {
-  const links = isDeveloper ? developer : customer
+  const links = [...(isDeveloper ? developer : customer), {
+    to:'/team', label:'Команда и защита', group:'Аккаунт', icon:'lock', keywords:'2fa безопасность права сотрудники журнал',
+  }]
   return admin ? [...links, { label:'Администрирование', to:'/admin', icon:'sliders', group:'Система' }] : links
 }
 

@@ -17,6 +17,9 @@ func (c Config) Validate() error {
 	if len(strings.TrimSpace(c.JWTSecret)) < 32 || strings.Contains(c.JWTSecret, "change-me") {
 		return errors.New("a strong JWT secret is required")
 	}
+	if c.MFASecret != "" && (len(strings.TrimSpace(c.MFASecret)) < 32 || c.MFASecret == c.JWTSecret) {
+		return errors.New("MFA_SECRET must be independent and at least 32 bytes")
+	}
 	if c.DatabaseURL == "" {
 		return errors.New("production database is required")
 	}
