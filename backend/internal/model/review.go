@@ -16,9 +16,9 @@ type Review struct {
 }
 
 type ReviewAuthor struct {
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	Role      string `json:"role"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Role string `json:"role"`
 }
 
 type ReviewWithAuthor struct {

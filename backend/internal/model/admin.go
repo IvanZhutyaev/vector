@@ -13,16 +13,16 @@ type AdminUserView struct {
 }
 
 type AdminTaskView struct {
-	ID            string     `json:"id"`
-	Title         string     `json:"title"`
-	Status        string     `json:"status"`
-	Category      string     `json:"category,omitempty"`
-	Industry      string     `json:"industry,omitempty"`
-	CustomerEmail string     `json:"customer_email"`
-	BudgetMin     *float64   `json:"budget_min,omitempty"`
-	BudgetMax     *float64   `json:"budget_max,omitempty"`
-	Currency      string     `json:"currency"`
-	CreatedAt     time.Time  `json:"created_at"`
+	ID            string    `json:"id"`
+	Title         string    `json:"title"`
+	Status        string    `json:"status"`
+	Category      string    `json:"category,omitempty"`
+	Industry      string    `json:"industry,omitempty"`
+	CustomerEmail string    `json:"customer_email"`
+	BudgetMin     *float64  `json:"budget_min,omitempty"`
+	BudgetMax     *float64  `json:"budget_max,omitempty"`
+	Currency      string    `json:"currency"`
+	CreatedAt     time.Time `json:"created_at"`
 }
 
 type AdminPilotView struct {
@@ -40,40 +40,40 @@ type AdminPilotView struct {
 }
 
 type AdminStats struct {
-	UsersTotal        int `json:"users_total"`
-	Customers         int `json:"customers"`
-	Executors         int `json:"executors"`
-	Admins            int `json:"admins"`
-	TasksTotal        int `json:"tasks_total"`
-	TasksPublished    int `json:"tasks_published"`
-	PilotsTotal       int `json:"pilots_total"`
-	PilotsAccepted    int `json:"pilots_accepted"`
-	MatchesTotal      int `json:"matches_total"`
-	TrustEventsTotal  int `json:"trust_events_total"`
-	DiagnosticsTotal  int `json:"diagnostics_total"`
-	DiagnosticsDone   int     `json:"diagnostics_completed"`
-	CommissionRevenue float64 `json:"commission_revenue"`
-	CommissionCurrency string `json:"commission_currency"`
+	UsersTotal         int     `json:"users_total"`
+	Customers          int     `json:"customers"`
+	Executors          int     `json:"executors"`
+	Admins             int     `json:"admins"`
+	TasksTotal         int     `json:"tasks_total"`
+	TasksPublished     int     `json:"tasks_published"`
+	PilotsTotal        int     `json:"pilots_total"`
+	PilotsAccepted     int     `json:"pilots_accepted"`
+	MatchesTotal       int     `json:"matches_total"`
+	TrustEventsTotal   int     `json:"trust_events_total"`
+	DiagnosticsTotal   int     `json:"diagnostics_total"`
+	DiagnosticsDone    int     `json:"diagnostics_completed"`
+	CommissionRevenue  float64 `json:"commission_revenue"`
+	CommissionCurrency string  `json:"commission_currency"`
 }
 
 type AdminVerificationExecutor struct {
-	UserID                 string    `json:"user_id"`
-	Email                  string    `json:"email"`
-	Name                   string    `json:"name"`
-	LegalForm              string    `json:"legal_form,omitempty"`
-	VerificationStatus     string    `json:"verification_status"`
-	LegalVerifyStatus      string    `json:"legal_verification_status"`
-	Inn                    string    `json:"inn,omitempty"`
-	PortfolioURL           string    `json:"portfolio_url,omitempty"`
-	SubmittedAt            time.Time `json:"submitted_at"`
+	UserID             string    `json:"user_id"`
+	Email              string    `json:"email"`
+	Name               string    `json:"name"`
+	LegalForm          string    `json:"legal_form,omitempty"`
+	VerificationStatus string    `json:"verification_status"`
+	LegalVerifyStatus  string    `json:"legal_verification_status"`
+	Inn                string    `json:"inn,omitempty"`
+	PortfolioURL       string    `json:"portfolio_url,omitempty"`
+	SubmittedAt        time.Time `json:"submitted_at"`
 }
 
 type AdminVerificationCompany struct {
-	ID          string    `json:"id"`
-	Name        string    `json:"name"`
-	OwnerEmail  string    `json:"owner_email"`
-	Inn         string    `json:"inn,omitempty"`
-	CreatedAt   time.Time `json:"created_at"`
+	ID         string    `json:"id"`
+	Name       string    `json:"name"`
+	OwnerEmail string    `json:"owner_email"`
+	Inn        string    `json:"inn,omitempty"`
+	CreatedAt  time.Time `json:"created_at"`
 }
 
 type AdminVerificationQueue struct {

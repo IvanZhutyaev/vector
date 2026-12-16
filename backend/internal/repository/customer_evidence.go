@@ -6,15 +6,15 @@ import (
 )
 
 type CustomerPilotEvidence struct {
-	Status       string
-	SubmittedAt  *time.Time
-	DecidedAt    *time.Time
-	CreatedAt    time.Time
+	Status      string
+	SubmittedAt *time.Time
+	DecidedAt   *time.Time
+	CreatedAt   time.Time
 }
 
 type CustomerReliabilityEvidence struct {
-	Pilots          []CustomerPilotEvidence
-	PublishedTasks  int
+	Pilots         []CustomerPilotEvidence
+	PublishedTasks int
 }
 
 func (r *TrustRepository) GetCustomerEvidence(ctx context.Context, userID string) (*CustomerReliabilityEvidence, error) {

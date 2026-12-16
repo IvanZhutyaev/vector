@@ -15,9 +15,9 @@ type User struct {
 }
 
 const (
-	RoleCustomer  = "customer"
-	RoleExecutor  = "executor"
-	RoleAdmin     = "admin"
-	StatusActive  = "active"
-	StatusDemo    = "demo"
+	RoleCustomer = "customer"
+	RoleExecutor = "executor"
+	RoleAdmin    = "admin"
+	StatusActive = "active"
+	StatusDemo   = "demo"
 )

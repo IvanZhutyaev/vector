@@ -16,9 +16,9 @@ type APIError struct {
 
 // Envelope is the standard wrapper for every /api/v1 response.
 type Envelope struct {
-	Success bool        `json:"success"`
-	Data    any         `json:"data,omitempty"`
-	Error   *APIError   `json:"error,omitempty"`
+	Success bool      `json:"success"`
+	Data    any       `json:"data,omitempty"`
+	Error   *APIError `json:"error,omitempty"`
 }
 
 func WriteJSON(w http.ResponseWriter, status int, v any) {
