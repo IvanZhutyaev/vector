@@ -1,0 +1,63 @@
+name: Container compatibility
+on:
+  push:
+    paths:
+      - '.github/workflows/containers.yml'
+      - '**/Dockerfile*'
+      - '**/.dockerignore'
+      - 'ai/requirements*.txt'
+      - 'backend/go.*'
+      - 'frontend/package*.json'
+  pull_request:
+    paths:
+      - '.github/workflows/containers.yml'
+      - '**/Dockerfile*'
+      - '**/.dockerignore'
+      - 'ai/requirements*.txt'
+      - 'backend/go.*'
+      - 'frontend/package*.json'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: containers-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        component: [backend, frontend, ai]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run the Go API and migrator on Alpine
+        if: matrix.component == 'backend'
+        run: |
+          docker build -t vector-api backend
+          docker run --rm --entrypoint /app/migrate vector-api -help
+          docker run -d --name api -p 127.0.0.1:8080:8080 vector-api
+          curl -fsS --retry 10 --retry-all-errors --retry-delay 1 http://127.0.0.1:8080/health
+      - name: Test the Node image and verify the production nginx build
+        if: matrix.component == 'frontend'
+        run: |
+          docker build -t vector-dev frontend
+          docker run --rm vector-dev npm test
+          docker build -t vector-web -f frontend/Dockerfile.prod frontend
+          docker run --rm vector-web nginx -t
+      - name: Test both Python images and load native RAG libraries
+        if: matrix.component == 'ai'
+        run: |
+          for rag in 0 1; do
+            docker build --build-arg RAG_DEPS="$rag" -t "vector-ai:$rag" ai
+            docker run --rm "vector-ai:$rag" python -m pip check
+            docker run --rm -e AI_USE_MOCK=1 -e PYTHONDONTWRITEBYTECODE=1 \
+              -v "$GITHUB_WORKSPACE/ai/tests:/app/tests:ro" "vector-ai:$rag" python -m unittest discover
+          done
+          docker run --rm vector-ai:1 python -c 'import numpy, onnxruntime, tokenizers'
