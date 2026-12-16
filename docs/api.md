@@ -1,11 +1,14 @@
 # API
 
-Публичный контракт: [`contracts/openapi.yaml`](../contracts/openapi.yaml). Его обслуживает Go Backend. Формат — JSON по HTTP.
+Go Backend обслуживает [публичный API](../contracts/openapi.yaml). Формат обмена — JSON по HTTP.
 
-## Реализованные маршруты
+## Основные маршруты
+
+В таблице сгруппированы основные операции. Точные пути, параметры и ответы всех методов указаны в [OpenAPI](../contracts/openapi.yaml).
 
 | Метод | Путь | Кто отвечает | Назначение |
 | --- | --- | --- | --- |
+| GET | `/readyz` | Go Backend | Готовность PostgreSQL и AI Core |
 | GET | `/health` | Go Backend | Сервис запущен |
 | GET | `/health/dependencies` | Go Backend | Backend достучался до AI Core |
 | GET | `/health/ready` | Go Backend | PostgreSQL доступен |
@@ -14,6 +17,11 @@
 | GET | `/api/v1/auth/me` | Go Backend | Текущий пользователь |
 | POST/GET/PATCH | `/api/v1/companies` | Go Backend | Создание, просмотр и изменение компаний |
 | POST/GET/PATCH | `/api/v1/executors` | Go Backend | Создание, просмотр и изменение профилей |
+| GET/POST/DELETE | `/api/v1/knowledge` и вложенные пути | Go Backend | Документы, поиск, аудит и модели процессов |
+| GET/POST/DELETE | `/api/v1/copilot` и `/api/v1/copilot/memory` | Go Backend | Ответы и управление памятью |
+| GET/POST/PUT | `/api/v1/management` и вложенные пути | Go Backend | Аналитика, версии финансового плана и фактические показатели |
+| GET/POST | `/api/v1/team` и вложенные пути | Go Backend | Права команды |
+| POST | `/api/v1/auth/factor` | Go Backend | Второй фактор |
 | GET | `/api/v1/skills` | Go Backend | Каталог навыков |
 | GET/PUT | `/api/v1/executors/me/skills` | Go Backend | Просмотр и замена заявленных навыков исполнителя |
 | GET/POST | `/api/v1/executors/me/projects` | Go Backend | Просмотр и добавление проектов портфолио |
@@ -21,6 +29,7 @@
 | POST/GET/PATCH | `/api/v1/tasks` | Go Backend | Создание, просмотр, редактирование черновика, публикация и отмена |
 | POST/GET | `/api/v1/tasks/{id}/match`, `/api/v1/tasks/{id}/matches` | Go Backend | Подбор до трёх исполнителей и просмотр сохранённых результатов |
 | GET/POST | `/api/v1/executors/me/matches` | Go Backend | Список приглашений и ответ исполнителя |
+| POST | `/api/v1/tasks/{id}/apply` | Go Backend | Самостоятельный отклик исполнителя |
 | POST | `/api/v1/tasks/{id}/assign` | Go Backend | Назначение исполнителя, принявшего приглашение |
 | GET/POST | `/api/v1/tasks/{id}/pilot` | Go Backend | Получение и запуск пилота |
 | POST | `/api/v1/pilots/{pilotId}/submit`, `/decision` | Go Backend | Передача KPI и решение заказчика |

@@ -4,8 +4,8 @@ info:
   version: 0.11.0
   description: >
     Публичный контракт между frontend и Go Backend.
-    Версия 0.6.0: Trust Score по подтверждённым пилотам и ответам на приглашения;
-    реальные платежи не подключены.
+    Trust Score учитывает подтверждённые пилоты и ответы на приглашения.
+    Платежи моделируются.
 servers:
   - url: http://localhost:8080
 paths:
@@ -592,6 +592,30 @@ paths:
           description: Превышен лимит запросов
         "503":
           description: Сценарии временно недоступны
+  /readyz:
+    get:
+      operationId: getReadiness
+      tags: [health]
+      summary: Проверить доступность PostgreSQL и AI Core через Go API
+      responses:
+        "200":
+          description: Оба компонента доступны
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string, enum: [ok] }
+        "503":
+          description: Один или оба компонента недоступны
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string, enum: [unavailable] }
   /health:
     get:
       operationId: getHealth
@@ -1488,6 +1512,36 @@ paths:
           description: Требуется роль исполнителя
         "404":
           description: Профиль исполнителя не найден
+  /api/v1/tasks/{id}/apply:
+    post:
+      operationId: applyToTask
+      summary: Откликнуться на задачу от имени исполнителя
+      tags: [matching]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "201":
+          description: Отклик создан
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data, error]
+                properties:
+                  success: { type: boolean, enum: [true] }
+                  data: { $ref: "#/components/schemas/Match" }
+                  error: { type: object, nullable: true, example: null }
+        "400":
+          description: Некорректный идентификатор задачи
+        "401":
+          description: Требуется авторизация
+        "403":
+          description: Недостаточно прав для отклика
+        "404":
+          description: Задача или профиль исполнителя не найдены
+        "409":
+          description: Отклик недоступен или уже создан
   /api/v1/tasks/{id}/match:
     post:
       operationId: matchTask
@@ -2374,7 +2428,7 @@ components:
     bearerAuth:
       type: http
       scheme: bearer
-      format: JWT
+      bearerFormat: JWT
   schemas:
     ModelEnvelope:
       type: object
@@ -3402,7 +3456,7 @@ components:
         total_calls: { type: integer, format: int64 }
         total_tokens: { type: integer, format: int64 }
         total_latency_ms: { type: integer, format: int64 }
-        total_cost_rub: { type: number, description: Оценочная стоимость AI-вызовов за период, RUB }
+        total_cost_rub: { type: number, description: "Оценочная стоимость AI-вызовов за период, RUB" }
         by_service:
           type: array
           items:
@@ -3446,7 +3500,7 @@ components:
         output_tokens: { type: integer }
         total_tokens: { type: integer }
         latency_ms: { type: integer }
-        estimated_cost: { type: number, description: Оценочная стоимость вызова, RUB }
+        estimated_cost: { type: number, description: "Оценочная стоимость вызова, RUB" }
         cost_currency: { type: string }
         status: { type: string }
         created_at: { type: string, format: date-time }
@@ -3546,7 +3600,7 @@ components:
         trust_events_total: { type: integer }
         diagnostics_total: { type: integer }
         diagnostics_completed: { type: integer, description: Завершённые диагностики (воронка конверсии) }
-        commission_revenue: { type: number, description: Сумма комиссий платформы по RELEASED-эскроу, RUB (симуляция) }
+        commission_revenue: { type: number, description: "Сумма комиссий платформы по RELEASED-эскроу, RUB (симуляция)" }
         commission_currency: { type: string }
     AdminStatsEnvelope:
       type: object
