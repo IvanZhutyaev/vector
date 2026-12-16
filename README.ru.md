@@ -9,6 +9,8 @@
 
 **[English](README.md) · [Видео на 3 минуты](hackathon/Vector.mp4) · [Скачать демо](https://github.com/IvanZhutyaev/vector/raw/refs/heads/main/hackathon/Vector-offline.zip) · [API](contracts/openapi.yaml)**
 
+[Код только для ознакомления](LICENSE) · Использовать его в других проектах можно только с отдельного письменного разрешения правообладателей.
+
 Какой процесс автоматизировать первым? «Вектор» помогает руководителю проверить исходные данные в документах компании, рассчитать окупаемость и принять работу исполнителя по заранее согласованным критериям.
 
 [![Карта учебной сети «Север». Из 180 часов в месяц склад может освободить 100.](docs/media/map.png)](docs/media/map.png)
@@ -58,6 +60,8 @@ docker compose -p vector-dev -f infrastructure/docker-compose.yml up --build
 Сервер поддерживает GigaChat и локальные модели Qwen для разработки. Платежи и эскроу моделируются. Все суммы в демо относятся к вымышленной компании.
 
 [Архитектура](docs/architecture.md) · [Разработка и тесты](docs/guide.md) · [Развёртывание](DEPLOY.md) · [Аудит](docs/audit.md) · [План](PORTFOLIO_ROADMAP.md)
+
+[Практикум по API](docs/workshop.md) · [Данные](docs/database.md) · [ИИ и RAG](docs/ai.md) · [Работа над кодом](CONTRIBUTING.md) · [Безопасность](SECURITY.md)
 
 ## Команда
 

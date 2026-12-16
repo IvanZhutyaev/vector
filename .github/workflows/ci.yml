@@ -107,6 +107,8 @@ jobs:
           python scripts/e2e/e2e_processes.py
           python scripts/check-sessions.py
           python scripts/check-operations.py
+          python docs/examples/workshop.py pilot --port 5173
+          python docs/examples/workshop.py rag --port 5173
       - name: Package verified build for main
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'
         run: tar -czf "$RUNNER_TEMP/vector.tar.gz" frontend/dist ai/app ai/requirements*.txt ai/requirements*.in ai/tests/fixtures scripts infrastructure deploy.sh DEPLOY.md -C "$RUNNER_TEMP" vector-api vector-migrate

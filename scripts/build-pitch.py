@@ -36,6 +36,12 @@ for pattern in (r'<script [^>]*src="/(assets/[^"]+\.js)"[^>]*></script>',
     if count != 1:
         raise RuntimeError(f"Expected a single entry for {pattern}, got {count}")
 
+# Keep the font notice with the embedded WOFF2 even after extracting the HTML.
+notice = (frontend / "public/Manrope-LICENSE.txt").read_text(encoding="utf-8")
+if "</script" in notice.lower() or html.count("</head>") != 1:
+    raise RuntimeError("Cannot embed Manrope license")
+html = html.replace("</head>", f'<script type="text/plain" id="manrope-license">{notice}</script></head>')
+
 target = root / "hackathon/Vector-offline.zip"
 target.parent.mkdir(exist_ok=True)
 with ZipFile(target, "w") as archive:

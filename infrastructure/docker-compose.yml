@@ -40,6 +40,8 @@ services:
     environment:
       BACKEND_PORT: 8080
       AI_BASE_URL: http://ai:8000
+      # Keep requests to the internal AI service inside the Compose network.
+      NO_PROXY: "${NO_PROXY:-},ai,localhost,127.0.0.1"
       CORS_ORIGIN: ${CORS_ORIGIN:-*}
       JWT_SECRET: ${JWT_SECRET:-}
       AI_RATE_LIMIT_RPM: ${AI_RATE_LIMIT_RPM:-20}

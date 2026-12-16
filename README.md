@@ -9,6 +9,8 @@
 
 **[Русская версия](README.ru.md) · [32-second tour](docs/media/tour.mp4) · [Download the offline demo](https://github.com/IvanZhutyaev/vector/raw/refs/heads/main/hackathon/Vector-offline.zip) · [API](contracts/openapi.yaml)**
 
+[For inspection only](LICENSE) · Reuse in other projects requires separate written permission from the rights holders.
+
 Which process should a company automate first? Vector helps a manager trace a proposal back to company documents, estimate its return and decide whether a pilot meets the agreed quality target.
 
 [![Business map for Sever, a fictional retailer. Inventory checks account for 100 of the 180 hours the team could save each month.](docs/media/map.png)](docs/media/map.png)
@@ -58,6 +60,8 @@ Open [the demo](http://localhost:5173/demo) or [the workspace](http://localhost:
 The server supports GigaChat and local Qwen models for development. The browser demo uses neither. Payments and escrow are simulated. The example savings are forecasts for a fictional retailer.
 
 [Architecture](docs/architecture.md) · [Development and testing](docs/guide.md) · [Deployment](DEPLOY.md) · [Repository audit](docs/audit.md) · [Roadmap](PORTFOLIO_ROADMAP.md)
+
+[API walkthrough](docs/workshop.md) · [Data model](docs/database.md) · [AI and data flow](docs/ai.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
 ## Team
 
