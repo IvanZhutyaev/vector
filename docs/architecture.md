@@ -30,6 +30,12 @@ Backend хранит пользователей, компании, профил�
 - `GET /health/ready` проверяет доступность PostgreSQL.
 - `GET /readyz` проверяет и PostgreSQL, и AI Core.
 
+## Границы модулей
+
+[Хранилище Pinia](../frontend/src/stores/platform.ts) собирает общий интерфейс, который используют страницы Vue. [Состояние](../frontend/src/stores/platform/state.ts) создаётся заново для каждого экземпляра. [Действия](../frontend/src/stores/platform/) разделены на загрузку рабочего пространства, диагностику, публикацию, отклики и чат, пилоты, профили и администрирование. Они вызывают [HTTP-клиент](../frontend/src/services/api.ts). Переходы между страницами и обновление связанных данных передаются в функции явно.
+
+В Go [MatchingService](../backend/internal/service/matching.go) координирует приглашения, отклики и назначение. [Ранжирование](../backend/internal/service/matching_score.go) и [критерии](../backend/internal/service/matching_criteria.go) можно тестировать без базы и провайдера ИИ. [Объяснения](../backend/internal/service/matching_explanation.go), [переписка](../backend/internal/service/matching_chat.go) и [условия предложения](../backend/internal/service/matching_offer.go) находятся в отдельных файлах того же пакета.
+
 ## Подбор исполнителя и пилот
 
 Задачи создаются в статусе `DRAFT`. Backend контролирует владельца, поля публикации, допустимые переходы и видимость черновиков. Для опубликованной задачи matching сначала применяет жёсткий фильтр по обязательным навыкам, затем детерминированно ранжирует и сохраняет максимум три приглашения в одной транзакции с переходом `PUBLISHED → MATCHING`.

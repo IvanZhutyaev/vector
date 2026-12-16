@@ -153,8 +153,8 @@ case "$action" in
     check
     export SSL_CERT_FILE="$state/ca.pem" VECTOR_API_URL="$url/api/v1" VECTOR_REQUIRE_RAG=1
     python3 scripts/acceptance.py "$SSL_CERT_FILE"
-    python3 e2e_scenario.py
-    python3 e2e_knowledge.py
+    python3 scripts/e2e/e2e_scenario.py
+    python3 scripts/e2e/e2e_knowledge.py
     python3 scripts/check-sessions.py
     ;;
   *) fail "Unknown operation: $action" ;;

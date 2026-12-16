@@ -2,7 +2,7 @@
 import datetime
 import os
 
-from e2e_knowledge import account, call
+from support import account, call
 
 
 def check_finance(owner, stranger, doc_id):

@@ -74,6 +74,9 @@ jobs:
       - name: Test and build API
         working-directory: backend
         run: |
+          test -z "$(gofmt -l cmd internal)"
+          go mod tidy -diff
+          go vet ./...
           go test ./...
           go build -o "$RUNNER_TEMP/vector-api" ./cmd/api
           go build -o "$RUNNER_TEMP/vector-migrate" ./cmd/migrate
@@ -81,6 +84,7 @@ jobs:
         working-directory: ai
         run: |
           python -m pip install -r requirements.txt
+          python -m pip check
           python -m unittest discover
       - name: Verify the customer and executor journey
         run: |
@@ -98,14 +102,14 @@ jobs:
           for endpoint in http://127.0.0.1:8010/health http://127.0.0.1:5173/health/ready http://127.0.0.1:5173/health/dependencies; do
             curl --fail --silent --show-error --retry 20 --retry-delay 2 --retry-all-errors --max-time 8 "$endpoint"
           done
-          python e2e_scenario.py
-          python e2e_knowledge.py
-          python e2e_processes.py
+          python scripts/e2e/e2e_scenario.py
+          python scripts/e2e/e2e_knowledge.py
+          python scripts/e2e/e2e_processes.py
           python scripts/check-sessions.py
           python scripts/check-operations.py
       - name: Package verified build for main
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-        run: tar -czf "$RUNNER_TEMP/vector.tar.gz" frontend/dist ai/app ai/requirements*.txt scripts infrastructure deploy.sh DEPLOY.md -C "$RUNNER_TEMP" vector-api vector-migrate
+        run: tar -czf "$RUNNER_TEMP/vector.tar.gz" frontend/dist ai/app ai/requirements*.txt ai/requirements*.in ai/tests/fixtures scripts infrastructure deploy.sh DEPLOY.md -C "$RUNNER_TEMP" vector-api vector-migrate
       - name: Keep verified build for main
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -2,6 +2,7 @@ import io
 import json
 import unittest
 from contextlib import redirect_stdout
+from pathlib import Path
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
@@ -52,6 +53,23 @@ class RouteTests(unittest.TestCase):
         self.assertEqual(data["task_draft"]["estimated_budget"], "Недостаточно данных")
         self.assertEqual(data["task_draft"]["estimated_timeline"], "Недостаточно данных")
         self.assertIsNone(data["result"]["economic_assessment"]["implementation_cost"])
+
+    def test_coffee_shop_estimate_keeps_requirements_and_customer_evidence(self):
+        path = Path(__file__).parent / "fixtures" / "coffee-shop.json"
+        sample = json.loads(path.read_text(encoding="utf-8"))
+        body = dict(diagnostic_id="coffee-shop", company=sample["company"],
+                    messages=[dict(sender_type="user", content=a) for a in sample["answers"]])
+        diagnostic = report()
+        diagnostic["task_draft"].update(sample["spec"])
+        with patch("app.api.internal.ask_llm", return_value=reply(diagnostic)), \
+             patch("app.core.estimation.ask_llm", return_value=reply({}, "estimate")) as planner:
+            data = self.complete(body)
+        self.assert_unknown(data)
+        prompt, kind = planner.call_args_list[0].args
+        self.assertEqual(kind, "estimate")
+        for value in sample["answers"] + sample["spec"]["functional_requirements"]:
+            self.assertIn(value, prompt)
+        self.assertNotIn(sample["company"]["name"], self.output.getvalue())
 
     def test_internal_estimate_and_private_trace(self):
         plan = fixture(AUTOMATION)

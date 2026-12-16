@@ -1,0 +1,59 @@
+{
+  "proficiency": {
+    "LLM": 5,
+    "Python": 5,
+    "FastAPI": 4,
+    "REST API": 5,
+    "API integration": 4,
+    "PostgreSQL": 4,
+    "Go": 3,
+    "Vue.js": 2
+  },
+  "projects": [
+    {
+      "title": "ИИ-модерация отзывов для сети клиник",
+      "description": "Классификатор на LLM разбирает отзывы с 4 площадок, выделяет негатив по услугам и врачам, формирует дайджест для главврача. Сократил время реакции на жалобы с 5 дней до 1 дня.",
+      "technologies": [
+        "Python",
+        "LLM",
+        "FastAPI",
+        "PostgreSQL",
+        "REST API"
+      ],
+      "industry": "Медицина"
+    },
+    {
+      "title": "Чат-бот поддержки для HoReCa сети",
+      "description": "Диалоговый бот на GigaChat отвечает на типовые вопросы гостей (меню, доставка, брони), эскалирует сложные кейсы менеджеру. Закрыл 70% обращений без оператора.",
+      "technologies": [
+        "Python",
+        "LLM",
+        "FastAPI",
+        "API integration"
+      ],
+      "industry": "HoReCa"
+    },
+    {
+      "title": "Платформа аналитики NPS по филиалам",
+      "description": "Сбор и агрегация NPS/отзывов по 30+ точкам, дашборд для региональных менеджеров, алерты при падении оценок. Vue-фронтенд + Go backend + Postgres.",
+      "technologies": [
+        "Go",
+        "Vue.js",
+        "PostgreSQL",
+        "REST API",
+        "Python"
+      ],
+      "industry": "Retail"
+    }
+  ],
+  "executor": {
+    "headline": "AI-инженер: LLM-боты, классификация текстов, аналитика",
+    "description": "7 лет в разработке: 4 года строю production-системы на LLM (классификация, RAG, диалоги), до этого — backend на Go и Python. Довожу проекты до продакшена: интеграции с CRM, телефонией, сервисами отзывов (2ГИС, Яндекс.Карты, Otzovik). Пишу понятную документацию и обучаю команду заказчика.",
+    "experience_years": 7,
+    "specialization": "Внедрение ИИ в клиентский сервис и аналитику",
+    "hourly_rate": 3500.0,
+    "availability": "available",
+    "legal_form": "self_employed",
+    "level": "specialist"
+  }
+}

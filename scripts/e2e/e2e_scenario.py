@@ -1,9 +1,15 @@
 # -*- coding: utf-8 -*-
 """Полный пользовательский сценарий VECTOR: customer + executor E2E."""
-import json, time, urllib.request, urllib.error, os, sys, datetime
+import datetime
+import json
+import os
+import secrets
+import sys
+import urllib.error
+import urllib.request
 
-BASE = os.environ.get("VECTOR_API_URL", "http://localhost:5173/api/v1").rstrip("/")
-TS = int(time.time())
+BASE = os.environ["VECTOR_API_URL"].rstrip("/")
+RUN_ID = secrets.token_hex(8)
 
 def req(method, path, body=None, token=None, timeout=200):
     data = json.dumps(body, ensure_ascii=False).encode() if body is not None else None
@@ -27,13 +33,13 @@ def unwrap(resp):
 print("=" * 70)
 print("1. РЕГИСТРАЦИЯ: заказчик + исполнитель")
 print("=" * 70)
-cust_email = f"e2e_cust_{TS}@test.dev"
-exec_email = f"e2e_exec_{TS}@test.dev"
-s, r = req("POST", "/auth/register", {"email": cust_email, "password": "password123",
+cust_email = f"e2e_cust_{RUN_ID}@test.dev"
+exec_email = f"e2e_exec_{RUN_ID}@test.dev"
+s, r = req("POST", "/auth/register", {"email": cust_email, "password": secrets.token_hex(16),
     "first_name": "Иван", "last_name": "Заказчиков", "role": "customer"})
 ok(s in (200, 201), "register customer", r if s >= 400 else "")
 cust = unwrap(r)["tokens"]["access_token"]
-s, r = req("POST", "/auth/register", {"email": exec_email, "password": "password123",
+s, r = req("POST", "/auth/register", {"email": exec_email, "password": secrets.token_hex(16),
     "first_name": "Анна", "last_name": "Исполнителева", "role": "executor"})
 ok(s in (200, 201), "register executor", r if s >= 400 else "")
 exec_tok = unwrap(r)["tokens"]["access_token"]
@@ -41,7 +47,7 @@ exec_tok = unwrap(r)["tokens"]["access_token"]
 print("=" * 70)
 print("2. ПРОФИЛИ: компания заказчика + профиль исполнителя")
 print("=" * 70)
-s, r = req("POST", "/companies", {"name": f"Кофейня E2E {TS}", "industry": "cafe",
+s, r = req("POST", "/companies", {"name": f"Кофейня E2E {RUN_ID}", "industry": "cafe",
     "description": "Сеть из 2 кофеен", "employee_count": 15}, cust)
 ok(s in (200, 201), "create company", r if s >= 400 else "")
 company = unwrap(r); company_id = company["id"]
@@ -161,7 +167,7 @@ ok(s in (200, 201), "executor accepts invitation", r if s >= 400 else "")
 print("=" * 70)
 print("6. ЗАКАЗЧИК: выбор исполнителя -> назначение -> пилот")
 print("=" * 70)
-s, r = req("POST", "/auth/register", {"email": f"alt_{TS}@test.dev", "password":"password123",
+s, r = req("POST", "/auth/register", {"email": f"alt_{RUN_ID}@test.dev", "password": secrets.token_hex(16),
     "first_name":"Пётр", "last_name":"Иванов", "role":"executor"})
 ok(s == 201, "second executor", r if s >= 400 else "")
 alt = unwrap(r)["tokens"]["access_token"]
