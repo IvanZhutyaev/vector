@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PitchGuide from '../components/PitchGuide.vue'
 import PitchReset from '../components/PitchReset.vue'
 import LoadingState from '../components/LoadingState.vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
@@ -21,7 +22,7 @@ import AppIcon from '../components/AppIcon.vue'
 import '../design/demo.css'
 
 const props = defineProps<{ offlineCatalog?: Scenario[] }>()
-const workspace = useWorkspaceStore()
+const workspace = import.meta.env.VITE_PITCH === '1' ? null : useWorkspaceStore()
 const catalog = ref<Scenario[]>([])
 const processes = ref<Process[]>([])
 const active = ref('')
@@ -158,7 +159,8 @@ onMounted(load)
     <div class="showcase-header">
       <header class="showcase-nav">
         <RouterLink class="wordmark" to="/demo">вектор<span class="wordmark-period">.</span></RouterLink>
-        <span class="demo-badge">{{ offlineCatalog ? 'Офлайн' : 'Демо' }}</span>
+        <PitchGuide v-if="offlineCatalog" />
+        <span v-else class="demo-badge">Демо</span>
         <nav class="demo-tabs" aria-label="Разделы демо">
           <RouterLink v-for="tab in tabs" :key="tab.hash" :to="'/demo' + tab.hash"
                       :class="{ chosen: stage === tab.hash }" :aria-current-value="stage === tab.hash ? 'page' : 'false'">
@@ -170,7 +172,7 @@ onMounted(load)
             <AppIcon :name="night ? 'sun' : 'moon'" :size="19" />
           </button>
           <PitchReset v-if="offlineCatalog" />
-          <template v-else-if="!workspace.registered">
+          <template v-else-if="!workspace?.registered">
             <RouterLink to="/login" class="text-button">Войти</RouterLink>
             <RouterLink to="/register" class="button primary">Регистрация <AppIcon name="arrow" :size="17" /></RouterLink>
           </template>
@@ -338,8 +340,8 @@ onMounted(load)
         </article>
         <footer v-if="stage && !offlineCatalog">
           <div><h2>Хотите разобрать свою задачу?</h2><p>Опишите процесс и получите черновик запроса для специалистов.</p></div>
-          <RouterLink class="button dark" :to="workspace.registered ? (workspace.profile.role === 'developer' ? '/opportunities' : '/new-request') : '/register'">
-            {{ workspace.registered && workspace.profile.role === 'developer' ? 'К возможностям' : 'Начать диагностику' }} <AppIcon name="arrow" />
+          <RouterLink class="button dark" :to="workspace?.registered ? (workspace.profile.role === 'developer' ? '/opportunities' : '/new-request') : '/register'">
+            {{ workspace?.registered && workspace.profile.role === 'developer' ? 'К возможностям' : 'Начать диагностику' }} <AppIcon name="arrow" />
           </RouterLink>
         </footer>
       </template>

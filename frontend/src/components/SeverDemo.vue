@@ -7,15 +7,16 @@ import { company, departments, documents, employees } from '../services/sever'
 import type { KnowledgeDocument } from '../services/knowledge'
 import AppIcon from './AppIcon.vue'
 
+const portable = import.meta.env.VITE_PITCH === '1'
 const stand = import.meta.env.VITE_OFFLINE_STAND === '1'
 const enabled = import.meta.env.DEV || stand || import.meta.env.VITE_SEVER_DEMO === '1'
 const router = useRouter()
-const workspace = useWorkspaceStore()
+const workspace = enabled ? useWorkspaceStore() : null
 const dialog = ref<HTMLDialogElement>()
 const busy = ref(false)
 const message = ref('')
 const error = ref('')
-const signedIn = ref(hasAuthTokens())
+const signedIn = ref(enabled && hasAuthTokens())
 let account: AuthResponse | undefined
 let companyId = ''
 let workloadId = ''
@@ -27,7 +28,7 @@ onMounted(() => {
 onUnmounted(() => { disposed = true })
 
 async function start() {
-  if (busy.value || hasAuthTokens() || !enabled) return
+  if (!workspace || busy.value || hasAuthTokens()) return
   busy.value = true
   error.value = ''
   try {
@@ -68,6 +69,7 @@ async function start() {
   <button class="text-button profile" @click="dialog?.showModal()">
     {{ employees }} сотрудников · {{ departments.length }} отделов · {{ documents.length }} документов <AppIcon name="arrow" :size="16" />
   </button>
+  <p v-if="portable" class="demo-scope">Учебные данные · Расчёты без серверного ИИ</p>
   <dialog ref="dialog" aria-labelledby="sever-title" @cancel="busy && $event.preventDefault()">
     <div class="section-heading">
       <small>Демонстрационная компания</small>
@@ -101,6 +103,7 @@ async function start() {
 </template>
 
 <style scoped>
+.demo-scope { font-size:.8rem; margin:0 }
 .profile { margin-top: 3px; min-height:34px; text-align:left; font-size:.9rem }
 dialog { width:min(94vw,560px); max-height:90dvh; padding:24px; border:0; border-radius:22px; background:var(--paper); color:inherit }
 dialog::backdrop { background:#09163188; backdrop-filter:blur(5px) }

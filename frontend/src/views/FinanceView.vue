@@ -18,7 +18,7 @@ import { actualRows, cents, complete, exportFinance, keyOf, money, pick, portfol
 
 const route=useRoute()
 const portable = import.meta.env.VITE_PITCH === '1'
-const demo=route.path==='/demo/finance'
+const demo=portable || route.path==='/demo/finance'
 const path='/management/finance'
 const company=ref('')
 const loading=ref(true)
@@ -170,11 +170,11 @@ function saveActuals(){
     message.value='Фактические суммы сохранены.'
   })
 }
-const workspace=useWorkspaceStore()
+const workspace=portable ? null : useWorkspaceStore()
 function buildReport(){
   const state=!saved.value ? 'Черновик плана' : changed.value ? 'Несохранённые изменения факта' : 'План · версия '+saved.value.revision
   return financeReport(company.value,snapshot(),saved.value?ledger.value:[],
-    demo || workspace.profile.email.endsWith('@demo.invalid'),state)
+    demo || !workspace || workspace.profile.email.endsWith('@demo.invalid'),state)
 }
 function download(){
   const text=exportFinance(snapshot(),saved.value?ledger.value:[],demo)

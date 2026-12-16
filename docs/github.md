@@ -14,7 +14,50 @@ gh repo edit IvanZhutyaev/vector \
   --add-topic golang,vue3,typescript,python,fastapi,postgresql,rag,llm,docker-compose,business-process-automation,decision-support,gigachat
 ```
 
-Поле Website предназначено для адреса демо после публикации и проверки GitHub Pages.
+Для поля **Website** в редакторе **About** используйте [https://ivanzhutyaev.github.io/vector/](https://ivanzhutyaev.github.io/vector/). Это отдельная настройка репозитория.
+
+## Публикация демо
+
+GitHub Pages обслуживает корень ветки [gh-pages](https://github.com/IvanZhutyaev/vector/tree/gh-pages). В ней только `index.html` и `.nojekyll`. [Сборщик](../scripts/build-pitch.py) упаковывает Vue, учебный каталог, шрифты, графику и уведомления о правах в один файл. Политика `connect-src 'none'` запрещает запросы к API. Внешняя языковая модель и ключи не требуются.
+
+[Карта](https://ivanzhutyaev.github.io/vector/) · [Схема](https://ivanzhutyaev.github.io/vector/#/demo#process) · [Расчёт](https://ivanzhutyaev.github.io/vector/#/demo#estimate) · [Пилот](https://ivanzhutyaev.github.io/vector/#/demo#pilot) · [Финансы](https://ivanzhutyaev.github.io/vector/#/demo/finance)
+
+[Маршрутизатор](../frontend/src/pitch.ts) использует фрагмент URL после первого `#`. При прямом переходе или обновлении браузер запрашивает у GitHub только `/vector/`. Ссылка открывает выбранный раздел с исходными данными. Пользовательские замеры в ссылку не включаются.
+
+### Локальная проверка
+
+Запускайте команды в Bash из корня проекта с Node.js 24 и Python 3.13. Нужен Chromium от Playwright. [Проверка](../scripts/check-pages.py) поднимает временный HTTP-сервер с тем же префиксом пути, проходит сценарий в двух размерах окна и отклоняет посторонние запросы.
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python3 -m pip install -r ai/requirements.txt playwright==1.62.0
+python3 -m playwright install --only-shell chromium
+npm ci --prefix frontend
+python3 scripts/build-pitch.py --pages
+python3 scripts/check-pages.py
+```
+
+Сборка с `--pages` пишет `frontend/dist/pages/index.html`. Для обновления [автономного ZIP](../hackathon/Vector-offline.zip) запустите `python3 scripts/build-pitch.py` без флага, проверьте `python3 scripts/rehearse-pitch.py` и включите архив в коммит с изменениями демо.
+
+### Обновление сайта
+
+[Browser demo](../.github/workflows/demo.yml) проверяет новую сборку и архив в CI. Публикация выполняется отдельно, после отправки исходников в `main`. В том же окружении из чистой актуальной ветки `main` выполните следующую команду с правом записи в репозиторий.
+
+```bash
+bash scripts/publish-pages.sh --publish
+```
+
+[Скрипт](../scripts/publish-pages.sh) собирает и проверяет страницу, затем отправляет новый коммит в `gh-pages`, если содержимое изменилось. Он сохраняет историю, не переключает рабочую ветку и останавливается при неожиданных файлах. Если ветка обновилась параллельно, проверьте изменения перед повторной публикацией.
+
+Дождитесь успешного **pages build and deployment** в [Actions](https://github.com/IvanZhutyaev/vector/actions) и проверьте публичную версию.
+
+```bash
+curl -fsS https://ivanzhutyaev.github.io/vector/ | cmp - frontend/dist/pages/index.html
+python3 scripts/check-pages.py --url https://ivanzhutyaev.github.io/vector/
+```
+
+Если сайт возвращает `404`, проверьте [Settings → Pages](https://github.com/IvanZhutyaev/vector/settings/pages). Источник публикации — **Deploy from a branch**, ветка **gh-pages**, каталог **/ (root)**.
 
 ## Social Preview
 

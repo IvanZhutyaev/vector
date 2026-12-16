@@ -7,23 +7,25 @@
 ![FastAPI](https://img.shields.io/badge/Python-FastAPI-087b73)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-36588d)
 
-**[Русская версия](README.ru.md) · [32-second tour](docs/media/tour.mp4) · [Download the offline demo](https://github.com/IvanZhutyaev/vector/raw/refs/heads/main/hackathon/Vector-offline.zip) · [API](contracts/openapi.yaml)**
+**[Try the live demo](https://ivanzhutyaev.github.io/vector/) · [Русская версия](README.ru.md) · [32-second tour](docs/media/tour.mp4) · [Download the offline demo](https://github.com/IvanZhutyaev/vector/raw/refs/heads/main/hackathon/Vector-offline.zip) · [API](contracts/openapi.yaml)**
 
 [For inspection only](LICENSE) · Reuse in other projects requires separate written permission from the rights holders.
 
 Which process should a company automate first? Vector helps a manager trace a proposal back to company documents, estimate its return and decide whether a pilot meets the agreed quality target.
 
-[![Business map for Sever, a fictional retailer. Inventory checks account for 100 of the 180 hours the team could save each month.](docs/media/map.png)](docs/media/map.png)
+[![Business map for Sever, a fictional retailer. Inventory checks account for 100 of the 180 hours the team could save each month.](docs/media/map.png)](https://ivanzhutyaev.github.io/vector/)
 
 ## Try a decision in one minute
 
-Unzip the [demo](hackathon/Vector-offline.zip) and open **Vector.html** in Chrome or Edge. The interface is in Russian. The [short video](docs/media/tour.mp4) has English captions.
+Open the [interactive map](https://ivanzhutyaev.github.io/vector/) without signing in. The interface is in Russian. The [short video](docs/media/tour.mp4) has English captions. For offline use, unzip the [archive](hackathon/Vector-offline.zip) and open **Vector.html** in Chrome or Edge.
 
 1. Choose **Склад → Схема**. The warehouse checks 1,200 items a month. Cutting each check from eight minutes to three would free up **100 hours**.
 2. Select **Изменить этап**, change the target for the second step from one minute to two, then select **Сохранить**. The forecast drops to **80 hours**.
 3. Select **Сбросить параметры → Пилот → Смоделировать пилот**. Enter three minutes and five errors per 100 items. The pilot fails even though it meets the time target. Change five errors to two and it passes both checks.
 
-The file runs locally with fictional data and client-side calculations. Document retrieval, language models, user accounts and persistent plans require the full application.
+In the [portfolio example](https://ivanzhutyaev.github.io/vector/#/demo/finance), reduce the budget from 250,000 to 180,000 RUB and choose **Подобрать портфель**. Select **Сбросить демо** to return to the original map.
+
+Both demos use fictional data and run calculations in your browser. Document retrieval, language models, user accounts and persistent plans require the full application.
 
 ## From evidence to a pilot
 
