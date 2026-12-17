@@ -13,6 +13,30 @@ from app.main import app
 
 
 class StreamTests(unittest.TestCase):
+    def test_missing_terminal_record_never_completes_partial_reply(self):
+        for chunks in ([], ['{"question":"Как'], ['{"question":"Как?"}', {}]):
+            with self.subTest(chunks=chunks), patch("app.api.internal.stream_dialogue", return_value=chunks):
+                events = list(_dialogue_events(InternalDiagnosticRequest(diagnostic_id="x")))
+                self.assertEqual(events[-1], {"type": "error", "code": "PROVIDER_UNAVAILABLE"})
+                self.assertNotIn("done", [event["type"] for event in events])
+
+    def test_stream_and_json_apply_identical_validation(self):
+        client = TestClient(app)
+        path = "/internal/diagnostics/messages"
+        body = {"diagnostic_id": "x"}
+        usage = {"source": "gigachat", "kind": "dialogue"}
+        for question in ("Как идёт проверка?", "   ", "Бюджет 500 тыс. ₽?", "я" * 351):
+            raw = json.dumps({"question": question, "ready": False, "missing": [" Сроки ", 2]})
+            with (self.subTest(question=question),
+                  patch("app.api.internal.ask_llm", return_value=(raw, "gigachat", usage)),
+                  patch("app.api.internal.stream_dialogue", return_value=[raw[:19], raw[19:], usage])):
+                answer = client.post(path, json=body).json()
+                events = [json.loads(line) for line in client.post(path + "/stream", json=body).iter_lines()]
+                self.assertEqual(events[-1], {"type": "done", "data": answer})
+                self.assertEqual(answer["missing"], ["Сроки"])
+                self.assertTrue(answer["message"].strip())
+                self.assertNotIn("500", str(events))
+
     def test_provider_sse_through_sdk(self):
         sent = {}
 

@@ -98,6 +98,20 @@ class RouteTests(unittest.TestCase):
         self.assertEqual(trace["implementation_rub"], [50000, 95200])
         self.assertNotIn("sources", data["result"])
 
+    def test_usage_counts_all_report_and_estimate_attempts(self):
+        reports = [reply({"bad": True}), reply(report())]
+        plans = [reply({}, "estimate"), reply(fixture(AUTOMATION), "estimate")]
+        with (patch("app.api.internal.ask_llm", side_effect=reports) as provider,
+              patch("app.core.estimation.ask_llm", side_effect=plans) as planner):
+            data = self.complete()
+        self.assertEqual((provider.call_count, planner.call_count), (2, 2))
+        self.assertEqual(data["usage"], {
+            "source": "gigachat", "model": "GigaChat", "kind": "report", "calls": 4,
+            "prompt_tokens": 8, "completion_tokens": 20, "total_tokens": 28, "latency_ms": 40,
+        })
+        self.assertFalse(data["demo"])
+        self.assertEqual(data["result"]["economic_assessment"]["implementation_cost"], 72600)
+
     def test_planner_failures_do_not_discard_report(self):
         for response in [("bad json", "gigachat", None), ("", "mock", {"kind": "estimate", "source": "mock"}),
                          reply({"blockers": ["inconsistent requirements"]}), reply({"price": 1}), TimeoutError()]:

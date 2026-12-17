@@ -36,6 +36,8 @@ Backend хранит пользователей, компании, профил�
 
 В Go [MatchingService](../backend/internal/service/matching.go) координирует приглашения, отклики и назначение. [Ранжирование](../backend/internal/service/matching_score.go) и [критерии](../backend/internal/service/matching_criteria.go) можно тестировать без базы и провайдера ИИ. [Объяснения](../backend/internal/service/matching_explanation.go), [переписка](../backend/internal/service/matching_chat.go) и [условия предложения](../backend/internal/service/matching_offer.go) находятся в отдельных файлах того же пакета.
 
+В AI Core [маршруты FastAPI](../ai/app/api/internal.py) передают запросы в [модуль диагностики](../ai/app/core/diagnostics/). Обычный и потоковый ответы проходят одну проверку вопроса. Пока модель отвечает, интерфейс получает предварительный текст. Только событие `done` подтверждает результат. [Генератор отчёта](../ai/app/core/diagnostics/reports.py) проверяет обязательные поля до расчёта сметы. [Статистика вызовов](../ai/app/core/usage.py) включает повторные попытки обоих этапов.
+
 ## Подбор исполнителя и пилот
 
 **Задача, отклик и пилот имеют независимые статусы.** Пример с `POST /apply` в [практикуме](workshop.md#заказчик-и-исполнитель) проходит без рассылки приглашений. При автоматическом подборе появляется дополнительный статус `MATCHING`.

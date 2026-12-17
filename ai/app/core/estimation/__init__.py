@@ -9,6 +9,7 @@ from pydantic import ValidationError
 from app.core.llm import ask_llm
 from app.core.runtime import local_mode
 from app.core.security import mask_pii
+from app.core.usage import merge_usage
 from app.schemas.internal import InternalDiagnosticRequest, InternalDiagnosticResult
 from .calculation import calculate
 from .plan import (LOCAL_PLAN_PROMPT, PLAN_PROMPT, Plan, expand_local_plan, repair_coverage,
@@ -37,20 +38,6 @@ def _customer_context(request: InternalDiagnosticRequest) -> dict:
     if re.search(r"\b(USD|EUR|GBP|KZT|BYN|CNY|AED|евро|доллар\w*|тенге)\b|[$€£]", text, re.I):
         raise Unavailable("unsupported_market")
     return {"company": company, "answers": answers}
-
-
-def _merge_usage(first, second):
-    if not first:
-        return second
-    if not second:
-        return first
-    merged = dict(first)
-    for key, value in second.items():
-        if isinstance(value, (int, float)) and isinstance(merged.get(key), (int, float)):
-            merged[key] = merged[key] + value
-        else:
-            merged[key] = value
-    return merged
 
 
 def _audit(request: InternalDiagnosticRequest, record: dict) -> None:
@@ -97,7 +84,7 @@ def apply_estimate(request: InternalDiagnosticRequest, result: InternalDiagnosti
                         "approach": draft.technology_approach, "missing": result.missing_data}
             raw, source, step_usage = ask_llm(
                 prompt + json.dumps(data, ensure_ascii=False) + feedback, "estimate")
-            usage = _merge_usage(usage, step_usage)
+            usage = merge_usage(usage, step_usage)
             if source == "mock" or not isinstance(raw, str):
                 raise Unavailable("planner_unavailable")
             cleaned = raw.strip().removeprefix("```json").strip("` \r\n")
