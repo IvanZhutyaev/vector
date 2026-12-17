@@ -155,7 +155,7 @@ func finalizeNDAIfComplete(ctx context.Context, q pilotQuerier, pilotID string) 
 	return insertPilotEvent(ctx, q, pilotID, &parties.customerID, "NDA_ACCEPTED", map[string]any{"both_parties": true})
 }
 
-func scanNDAAgreement(row pilotScanner) (*model.NDAAgreement, error) {
+func scanNDAAgreement(row pgx.Row) (*model.NDAAgreement, error) {
 	nda := &model.NDAAgreement{}
 	var documentRef *string
 	err := row.Scan(

@@ -59,7 +59,16 @@ func TestPilotDecisionTransaction(t *testing.T) {
         '[{"name":"Time","actual_value":3}]',1000,'RUB',now()) RETURNING id`, task, customer, profile)
 	repo := NewPilotRepository(pool, 3, 5)
 	decision := model.PilotDecisionInput{Decision: "accept", DeadlineExceptionReason: "NONE"}
-	decide := func(who string) error { return repo.Decide(ctx, who, pilot, decision, 12) }
+	decide := func(who string) error {
+		updated, err := repo.Decide(ctx, who, pilot, decision, 12)
+		if err == nil && (updated == nil || updated.ID != pilot || updated.Status != model.PilotStatusAccepted || updated.SimulatedEscrow.Status != model.SimulatedEscrowReleased) {
+			t.Errorf("unexpected committed response: %+v", updated)
+		}
+		if err != nil && updated != nil {
+			t.Errorf("rolled back transaction returned a pilot")
+		}
+		return err
+	}
 
 	check := func(expected string) {
 		t.Helper()
@@ -76,6 +85,16 @@ func TestPilotDecisionTransaction(t *testing.T) {
 	if err := decide(executor); !errors.Is(err, ErrPilotForbidden) {
 		t.Fatalf("non-owner: %v", err)
 	}
+	// A revision writes the status and event without touching escrow. Without
+	// the escrow row the response cannot be read, so both writes must roll back.
+	revise := model.PilotDecisionInput{Decision: "revise", Note: "Repeat the sample"}
+	if got, err := repo.Decide(ctx, customer, pilot, revise, 12); !errors.Is(err, ErrPilotNotFound) || got != nil {
+		t.Fatalf("unreadable result: %v, %v", got, err)
+	}
+	check("PILOT_ACTIVE/SUBMITTED/missing/0/0/0")
+	if n := id(`SELECT count(*)::text FROM pilot_events WHERE pilot_id=$1 AND event_type='REVISION_REQUESTED'`, pilot); n != "0" {
+		t.Fatalf("revision event survived rollback")
+	}
 	// The pilot UPDATE and its audit trigger precede settlement. Missing escrow must undo both.
 	if err := decide(customer); !errors.Is(err, ErrPilotState) {
 		t.Fatalf("missing escrow: %v", err)
@@ -83,6 +102,13 @@ func TestPilotDecisionTransaction(t *testing.T) {
 	check("PILOT_ACTIVE/SUBMITTED/missing/0/0/0")
 	id("INSERT INTO simulated_escrows(pilot_id,amount,currency) VALUES($1,1000,'RUB') RETURNING id", pilot)
 
+	stale := decision
+	before := time.Unix(1, 0)
+	stale.SubmittedAt = &before
+	if got, err := repo.Decide(ctx, customer, pilot, stale, 12); !errors.Is(err, ErrPilotState) || got != nil {
+		t.Fatalf("stale submission returned %v, %v", got, err)
+	}
+	check("PILOT_ACTIVE/SUBMITTED/HELD/0/0/0")
 	start := make(chan struct{})
 	outcomes := make(chan error, 2)
 	for range 2 {

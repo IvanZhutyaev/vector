@@ -12,15 +12,11 @@ import (
 func TestValidateKPIResultsNormalizesInput(t *testing.T) {
 	kpis := []model.KPI{{Name: "conversion rate", Unit: "%", Target: floatPointer(10)}}
 	value := 12.5
-	raw, err := validateKPIResults([]model.KPIResult{{
+	result, err := validateKPIResults([]model.KPIResult{{
 		Name: "  conversion rate  ", ActualValue: &value, Notes: "  measured after pilot  ",
 	}}, kpis)
 	if err != nil {
 		t.Fatalf("valid KPI result rejected: %v", err)
-	}
-	var result []model.KPIResult
-	if err := json.Unmarshal(raw, &result); err != nil {
-		t.Fatalf("decode normalized result: %v", err)
 	}
 	if len(result) != 1 || result[0].Name != "conversion rate" || result[0].Notes != "measured after pilot" {
 		t.Fatalf("unexpected normalized result: %+v", result)
@@ -104,4 +100,27 @@ func TestValidateAgreedPilotAmount(t *testing.T) {
 
 func floatPointer(value float64) *float64 {
 	return &value
+}
+
+func TestNormalizeDecision(t *testing.T) {
+	for _, test := range []struct {
+		decision, reason, note, wantReason string
+		valid                              bool
+	}{
+		{" Accept ", "", "", "NONE", true},
+		{"accept", " scope_change ", " extra step ", "SCOPE_CHANGE", true},
+		{"accept", "customer_delay", "", "", false},
+		{"revise", "none", "details", "", false},
+		{"cancel", "", "  ", "", false},
+		{"revise", "", " new data ", "", true},
+		{"unknown", "", "", "", false},
+	} {
+		got, err := normalizeDecision(model.PilotDecisionInput{Decision: test.decision, DeadlineExceptionReason: test.reason, Note: test.note})
+		if (err == nil) != test.valid {
+			t.Errorf("%+v: %v", test, err)
+		}
+		if test.valid && (got.DeadlineExceptionReason != test.wantReason || got.Note != strings.TrimSpace(test.note) || got.Decision != strings.ToLower(strings.TrimSpace(test.decision))) {
+			t.Errorf("wrong normalization: %+v", got)
+		}
+	}
 }

@@ -270,3 +270,19 @@ func scanTask(row taskScanner) (*model.Task, error) {
 	task.KPIData = append(json.RawMessage(nil), kpiData...)
 	return task, nil
 }
+
+type lockedTask struct {
+	id, customerID string
+	status         model.TaskStatus
+}
+
+// Lock the parent before a match or pilot. Authorization and transitions must
+// use the state observed after any concurrent writer has committed.
+func lockTask(ctx context.Context, tx pgx.Tx, id string) (lockedTask, error) {
+	t := lockedTask{id: id}
+	err := tx.QueryRow(ctx, `SELECT customer_id, status FROM tasks WHERE id = $1 FOR UPDATE`, id).Scan(&t.customerID, &t.status)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return lockedTask{}, ErrTaskNotFound
+	}
+	return t, err
+}
