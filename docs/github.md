@@ -9,7 +9,7 @@
 **Description**
 
 ```text
-AI platform for business process automation. Analyze company documents, estimate ROI and track pilot results with Go, Vue and Python.
+AI-powered platform for business process automation. Analyze company documents, estimate ROI and track pilot results with Go, Vue and Python.
 ```
 
 **Website**
@@ -20,17 +20,19 @@ https://ivanzhutyaev.github.io/vector/
 
 **Topics**
 
+Добавьте 13 тем. Если после вставки они не разделились, вводите по одной и нажимайте Enter. Перед сохранением проверьте, что каждая тема отображается отдельной меткой.
+
 ```text
-golang vue3 typescript python fastapi postgresql rag llm docker-compose business-process-automation decision-support gigachat
+golang vue3 typescript python fastapi postgresql rag llm docker-compose business-process-automation decision-support gigachat artificial-intelligence
 ```
 
 Вместо формы можно использовать GitHub CLI от имени администратора репозитория. Команда сохраняет существующие темы и добавляет недостающие. Прав на запись файлов недостаточно для изменения этих настроек.
 
 ```bash
 gh repo edit IvanZhutyaev/vector \
-  --description "AI platform for business process automation. Analyze company documents, estimate ROI and track pilot results with Go, Vue and Python." \
+  --description "AI-powered platform for business process automation. Analyze company documents, estimate ROI and track pilot results with Go, Vue and Python." \
   --homepage "https://ivanzhutyaev.github.io/vector/" \
-  --add-topic golang,vue3,typescript,python,fastapi,postgresql,rag,llm,docker-compose,business-process-automation,decision-support,gigachat
+  --add-topic golang,vue3,typescript,python,fastapi,postgresql,rag,llm,docker-compose,business-process-automation,decision-support,gigachat,artificial-intelligence
 ```
 
 ## Публикация демо
