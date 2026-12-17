@@ -4,17 +4,34 @@
 
 ## About
 
-> AI platform for business process automation. Analyze company documents, estimate ROI and track pilot results with Go, Vue and Python.
+На [странице проекта](https://github.com/IvanZhutyaev/vector) нажмите шестерёнку рядом с **About**, заполните поля и нажмите **Save changes**. Если доступен флажок **Use your GitHub Pages website**, он подставит адрес демо автоматически.
 
-Команда ниже применяет описание и добавляет темы, сохраняя уже заданные. Для неё требуется GitHub CLI с правами на изменение настроек репозитория.
+**Description**
+
+```text
+AI platform for business process automation. Analyze company documents, estimate ROI and track pilot results with Go, Vue and Python.
+```
+
+**Website**
+
+```text
+https://ivanzhutyaev.github.io/vector/
+```
+
+**Topics**
+
+```text
+golang vue3 typescript python fastapi postgresql rag llm docker-compose business-process-automation decision-support gigachat
+```
+
+Вместо формы можно использовать GitHub CLI от имени администратора репозитория. Команда сохраняет существующие темы и добавляет недостающие. Прав на запись файлов недостаточно для изменения этих настроек.
 
 ```bash
 gh repo edit IvanZhutyaev/vector \
   --description "AI platform for business process automation. Analyze company documents, estimate ROI and track pilot results with Go, Vue and Python." \
+  --homepage "https://ivanzhutyaev.github.io/vector/" \
   --add-topic golang,vue3,typescript,python,fastapi,postgresql,rag,llm,docker-compose,business-process-automation,decision-support,gigachat
 ```
-
-Для поля **Website** в редакторе **About** используйте [https://ivanzhutyaev.github.io/vector/](https://ivanzhutyaev.github.io/vector/). Это отдельная настройка репозитория.
 
 ## Публикация демо
 
@@ -61,7 +78,14 @@ python3 scripts/check-pages.py --url https://ivanzhutyaev.github.io/vector/
 
 ## Social Preview
 
-В настройках репозитория откройте **General → Social preview → Edit → Upload an image**. Загрузите [PNG 1280 × 640](media/social-preview.png). В README используются более узкие обложки с тем же знаком.
+[Скачайте обложку в PNG](https://raw.githubusercontent.com/IvanZhutyaev/vector/main/docs/media/social-preview.png) размером 1280 × 640. В [настройках репозитория](https://github.com/IvanZhutyaev/vector/settings) откройте **General → Social preview → Edit → Upload an image** и выберите этот файл. В самом README используется более узкая обложка.
+
+Проверить результат можно без публикации ссылки в соцсетях. GitHub возвращает `true` в поле `usesCustomOpenGraphImage` и адрес загруженной картинки в `openGraphImageUrl`.
+
+```bash
+gh api repos/IvanZhutyaev/vector --jq '{description, homepage, topics}'
+gh api graphql -f query='query{repository(owner:"IvanZhutyaev",name:"vector"){usesCustomOpenGraphImage openGraphImageUrl}}' --jq '.data.repository'
+```
 
 ![Vector · Business process automation](media/social-preview.png)
 
@@ -89,22 +113,13 @@ python3 scripts/check-pages.py --url https://ivanzhutyaev.github.io/vector/
 
 [Вклад команды и коммиты](portfolio.md) · [Тест на PostgreSQL](../backend/internal/repository/pilot_transaction_test.go) · [Профиль Ивана](https://github.com/IvanZhutyaev)
 
-### Блок для README профиля
+### Запись в Selected Projects
+
+В [README профиля](https://github.com/IvanZhutyaev/IvanZhutyaev/blob/main/README.md#selected-projects) «Вектор» расположен между EventFlow и Cluster. Для всех проектов используется один формат — название со ссылкой и короткое описание.
 
 ```markdown
-## Featured project · [Vector](https://github.com/IvanZhutyaev/vector)
+### [Vector](https://github.com/IvanZhutyaev/vector)
 
-**Go · PostgreSQL · OpenAPI · Docker Compose**
-
-Our team presented Vector to the judges at a hackathon. It helps managers choose a
-process to automate and check whether a pilot meets both speed and quality targets.
-
-I built the Go API, documented it in OpenAPI and set up the services with Docker Compose.
-
-**What if a customer approves the same pilot in two tabs?** I used PostgreSQL row
-locks to keep the task status, simulated payout and audit trail consistent. A
-[concurrency test](https://github.com/IvanZhutyaev/vector/blob/v0.11.0/backend/internal/repository/pilot_transaction_test.go#L57-L104)
-checks that one approval succeeds and the other returns a conflict.
-
-[Try the demo](https://ivanzhutyaev.github.io/vector/) · [Engineering write-up](https://github.com/IvanZhutyaev/vector/blob/main/docs/pilot-acceptance.md) · [Architecture](https://github.com/IvanZhutyaev/vector/blob/main/docs/architecture.md) · [Release](https://github.com/IvanZhutyaev/vector/releases/tag/v0.11.0)
+AI-powered platform that helps teams analyze business processes, estimate
+the return on automation and track pilot results.
 ```
