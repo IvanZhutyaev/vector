@@ -1,6 +1,6 @@
 """Check tracked Markdown links and compare the current Go ServeMux with OpenAPI.
 
-Install the documentation-only dependencies listed in docs/audit.md.
+Install the documentation-only dependencies listed in CONTRIBUTING.md.
 """
 from pathlib import Path
 import re

@@ -39,6 +39,7 @@ Thumbs.db
 
 # Released recordings and slide decks live in GitHub Releases.
 /docs/media/tour.mp4
-/hackathon/Vector.mp4
-/hackathon/Vector.pdf
-/hackathon/Vector.pptx
+Vector.mp4
+Vector.pdf
+Vector.pptx
+Vector-offline.zip

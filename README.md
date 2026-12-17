@@ -35,7 +35,7 @@ Both demos use fictional data and run calculations in your browser. Document ret
 | [![Conflicting return policies with citations](docs/media/sources.png)](docs/media/sources.png) | [![Portfolio selection and discounted cash flows](docs/media/finance.png)](docs/media/finance.png) |
 | The handbook says 24 hours. The policy says 48. Search shows both passages so the process owner can resolve the conflict. | With a ₽250,000 cap, the example portfolio includes inventory checks and invoice entry. Compare forecast cash flows with actual costs. |
 | **Model a change** | **Review the outcome** |
-| [![Current and proposed warehouse process](docs/sever-process.png)](docs/sever-process.png) | [![Pilot quality and time checks](docs/media/passed.png)](docs/media/passed.png) |
+| [![Current and proposed warehouse process](docs/media/sever-process.png)](docs/media/sever-process.png) | [![Pilot quality and time checks](docs/media/passed.png)](docs/media/passed.png) |
 | Inspect each step and adjust the assumptions behind the estimate. | Compare the sample with the agreed limits before rolling out the change. |
 
 ## Run the full application
@@ -62,7 +62,7 @@ Open [the demo](http://localhost:5173/demo) or [the workspace](http://localhost:
 
 The server supports GigaChat and local Qwen models for development. The browser demo uses neither. Payments and escrow are simulated. The example savings are forecasts for a fictional retailer.
 
-[Architecture](docs/architecture.md) · [Development and testing](docs/guide.md) · [Quality checks](docs/quality.md) · [Changelog](CHANGELOG.md) · [Deployment](DEPLOY.md) · [Repository audit](docs/audit.md) · [Roadmap](PORTFOLIO_ROADMAP.md)
+[Architecture](docs/architecture.md) · [Development and testing](docs/guide.md) · [Quality checks](docs/quality.md) · [Changelog](CHANGELOG.md) · [Deployment](DEPLOY.md) · [Build the demo](docs/demo.md)
 
 [API walkthrough](docs/workshop.md) · [Data model](docs/database.md) · [AI and data flow](docs/ai.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
@@ -70,4 +70,4 @@ The server supports GigaChat and local Qwen models for development. The browser 
 
 [Ivan Zhutyaev](https://github.com/IvanZhutyaev) led backend development, API contracts and infrastructure. Sergey led frontend development and Amir led AI Core. The team integrated the full workflow and presented the project at a hackathon.
 
-[Engineering case study · Two approvals, one settlement](docs/pilot-acceptance.md) · [Team contributions (RU)](docs/portfolio.md) · [Presentation and demo materials](hackathon/README.md)
+[Engineering case study · Two approvals, one settlement](docs/pilot-acceptance.md) · [Team contributions (RU)](docs/portfolio.md) · [Presentation and demo materials](https://github.com/IvanZhutyaev/vector/releases/tag/v0.11.0)

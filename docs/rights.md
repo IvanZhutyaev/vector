@@ -1,6 +1,6 @@
 # Права на код и материалы
 
-[Условия ознакомления](../LICENSE) · [Команда](../README.ru.md#команда) · [План](../PORTFOLIO_ROADMAP.md)
+[Условия ознакомления](../LICENSE) · [Команда](../README.ru.md#команда)
 
 Оригинальный код опубликован для ознакомления. Использование его частей в других проектах требует отдельного письменного разрешения правообладателей. Это относится и к бесплатным проектам. Публичность репозитория даёт возможности, описанные в [условиях GitHub, раздел D](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service#d-user-generated-content), включая просмотр и создание форков в рамках сервиса.
 
@@ -11,7 +11,7 @@
 | Код и контракты | [Go](../backend/), [Vue](../frontend/), [Python](../ai/), [API](../contracts/) | Командный проект. Порядок использования кода указан в [LICENSE](../LICENSE) |
 | Manrope, латиница и кириллица | [Файлы WOFF2](../frontend/src/assets/), [уведомление авторов](../frontend/public/Manrope-LICENSE.txt) | The Manrope Project Authors, SIL Open Font License 1.1. Лицензия входит в веб-сборку. В [автономной сборке](../scripts/build-pitch.py) текст встроен в `Vector.html` под идентификатором `manrope-license` |
 | Знак, фон и иллюстрации | [vector.svg](../frontend/src/assets/vector.svg), [orbits.svg](../frontend/src/assets/orbits.svg), [prism.webp](../frontend/src/assets/prism.webp) | До повторной публикации уточнить автора, происхождение и разрешённые способы использования каждого файла |
-| Обложки, снимки, видео и презентация | [Галерея](media/), [материалы выпуска](https://github.com/IvanZhutyaev/vector/releases/tag/v0.11.0), [сценарий защиты](../hackathon/) | Проверить разрешения на составные элементы, в том числе графику, шрифты и звук |
+| Обложки, снимки, видео и презентация | [Галерея](media/), [материалы выпуска](https://github.com/IvanZhutyaev/vector/releases/tag/v0.11.0), [титры](../scripts/pitch.ru.srt) | Проверить разрешения на составные элементы, в том числе графику, шрифты и звук |
 | Зависимости и веса моделей | [npm](../frontend/package-lock.json), [Go](../backend/go.mod), [Python](../ai/requirements.txt), [RAG](../ai/requirements-rag.txt) | Проверять лицензии конкретных версий и условия поставщиков моделей отдельно. Фиксация версий не заменяет проверку разрешений |
 
 ## История материалов

@@ -1,6 +1,6 @@
 # Как проверить «Вектор»
 
-[Руководство](guide.md) · [Все запуски GitHub Actions](https://github.com/IvanZhutyaev/vector/actions) · [План](../PORTFOLIO_ROADMAP.md)
+[Руководство](guide.md) · [Все запуски GitHub Actions](https://github.com/IvanZhutyaev/vector/actions) · [Проверка демо](demo.md#локальная-проверка)
 
 Для проверки pull request откройте вкладку **Checks**. На ветке `main` те же проверки можно запустить вручную через **Actions → Run workflow**.
 

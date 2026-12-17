@@ -64,8 +64,7 @@ if args.pages:
     print(target)
     sys.exit(0)
 
-target = root / "hackathon/Vector-offline.zip"
-target.parent.mkdir(exist_ok=True)
+target = frontend / "dist/Vector-offline.zip"
 with ZipFile(target, "w") as archive:
     archive.writestr(ZipInfo("Vector.html"), html.encode(), compress_type=ZIP_DEFLATED)
 print(target)

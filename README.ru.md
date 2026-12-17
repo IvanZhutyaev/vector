@@ -35,7 +35,7 @@
 | [![Противоречие между памяткой и регламентом](docs/media/sources.png)](docs/media/sources.png) | [![Подбор проектов и график NPV](docs/media/finance.png)](docs/media/finance.png) |
 | Памятка даёт на проверку возврата 24 часа, регламент даёт 48. Поиск показывает обе цитаты. Владелец процесса уточняет, какое правило действует. | При бюджете 250 000 ₽ в портфель вошли сверка остатков и ввод счетов. Руководитель может сравнить прогноз с фактическими расходами. |
 | **Модель процесса** | **Приёмка пилота** |
-| [![Схема складской сверки до и после изменений](docs/sever-process.png)](docs/sever-process.png) | [![Проверка скорости и качества](docs/media/passed.png)](docs/media/passed.png) |
+| [![Схема складской сверки до и после изменений](docs/media/sever-process.png)](docs/media/sever-process.png) | [![Проверка скорости и качества](docs/media/passed.png)](docs/media/passed.png) |
 | На схеме можно изменить длительность каждого шага и сразу увидеть, как изменится эффект. | Контрольная выборка показывает, выполнил ли исполнитель оба условия приёмки. |
 
 ## Запуск
@@ -62,7 +62,7 @@ docker compose -p vector-dev -f infrastructure/docker-compose.yml up --build
 
 Сервер поддерживает GigaChat и локальные модели Qwen для разработки. Платежи и эскроу моделируются. Все суммы в демо относятся к вымышленной компании.
 
-[Архитектура](docs/architecture.md) · [Разработка и тесты](docs/guide.md) · [Контроль качества](docs/quality.md) · [История версий](CHANGELOG.md) · [Развёртывание](DEPLOY.md) · [Аудит](docs/audit.md) · [План](PORTFOLIO_ROADMAP.md)
+[Архитектура](docs/architecture.md) · [Разработка и тесты](docs/guide.md) · [Контроль качества](docs/quality.md) · [История версий](CHANGELOG.md) · [Развёртывание](DEPLOY.md) · [Сборка демо](docs/demo.md)
 
 [Практикум по API](docs/workshop.md) · [Данные](docs/database.md) · [ИИ и RAG](docs/ai.md) · [Работа над кодом](CONTRIBUTING.md) · [Безопасность](SECURITY.md)
 
@@ -70,4 +70,4 @@ docker compose -p vector-dev -f infrastructure/docker-compose.yml up --build
 
 [Иван Жутяев](https://github.com/IvanZhutyaev) отвечал за backend, контракты API и инфраструктуру. Сергей занимался интерфейсом, Амир разрабатывал AI Core. Вместе участники проверили сквозной сценарий, представили и защитили проект на хакатоне.
 
-[Вклад команды и примеры кода](docs/portfolio.md) · [Как обработать два запроса на приёмку (EN)](docs/pilot-acceptance.md) · [Материалы защиты](hackathon/README.md)
+[Вклад команды и примеры кода](docs/portfolio.md) · [Как обработать два запроса на приёмку (EN)](docs/pilot-acceptance.md) · [Материалы защиты](https://github.com/IvanZhutyaev/vector/releases/tag/v0.11.0)

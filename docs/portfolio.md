@@ -1,6 +1,6 @@
 # «Вектор» — от диагностики до приёмки пилота
 
-[Демо](https://ivanzhutyaev.github.io/vector/) · [Архитектура](architecture.md) · [Код приёмки](../backend/internal/repository/pilot.go) · [Защита проекта](../hackathon/README.md) · [Выпуск v0.11.0](https://github.com/IvanZhutyaev/vector/releases/tag/v0.11.0)
+[Демо](https://ivanzhutyaev.github.io/vector/) · [Архитектура](architecture.md) · [Код приёмки](../backend/internal/repository/pilot.go) · [Выпуск v0.11.0](https://github.com/IvanZhutyaev/vector/releases/tag/v0.11.0)
 
 **Иван Жутяев · Backend · Go, PostgreSQL, OpenAPI, Docker Compose**
 
