@@ -1,4 +1,4 @@
-"""Offline smoke test, timed rehearsal and optional Playwright screen recording."""
+"""Offline smoke test, timed walkthrough and optional Playwright screen recording."""
 import argparse
 from pathlib import Path
 import tempfile
@@ -12,7 +12,7 @@ parser.add_argument("--minutes", type=int, choices=[3, 5], help="Omit for a quic
 parser.add_argument("--record", type=Path, help="Destination WebM")
 parser.add_argument("--shots", type=Path, help="Directory for PNG captures")
 args = parser.parse_args()
-archive = Path(__file__).resolve().parents[1] / "frontend/dist/Vector-offline.zip"
+archive = Path(__file__).resolve().parents[2] / "frontend/dist/Vector-offline.zip"
 viewport = {"width": 1366, "height": 768}
 with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
     with ZipFile(archive) as source:

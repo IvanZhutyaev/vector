@@ -1,7 +1,7 @@
 from fastapi import FastAPI, Request
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from slowapi.errors import RateLimitExceeded
+from app import __version__
 from app.api.routes import router
 from app.api.internal import internal_router
 from app.core.config import settings
@@ -18,7 +18,7 @@ if settings.APP_ENV == "production":
 app = FastAPI(
     title="Vector AI Core",
     description="Сервис AI-диагностики и матчинга",
-    version="1.0.0",
+    version=__version__,
     openapi_url=None if settings.APP_ENV == "production" else "/openapi.json",
 )
 
@@ -35,17 +35,7 @@ async def rate_limit_handler(request: Request, exc: RateLimitExceeded):
         },
     )
 
-# CORS.
-# allow_origins=["*"] + allow_credentials=True — небезопасно и запрещено спецификацией.
-# Для хакатона открываем *, но БЕЗ credentials (токенов через куки у нас нет).
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=False,
-    allow_methods=["GET", "POST", "OPTIONS"],
-    allow_headers=["*"],
-)
-
+# Browser clients use the Go API. AI Core accepts server-to-server requests.
 app.include_router(router, prefix="/api/v1")
 app.include_router(internal_router)
 

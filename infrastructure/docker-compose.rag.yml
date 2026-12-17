@@ -1,4 +1,4 @@
-# Use with docker-compose.yml after running scripts/download-rag.sh.
+# Use with docker-compose.yml after running scripts/models/download-rag.sh.
 services:
   ai:
     build:

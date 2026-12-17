@@ -16,6 +16,12 @@ At Sever, a fictional retailer, staff check 1,200 inventory items a month. Cutti
 
 The [web demo](https://ivanzhutyaev.github.io/vector/) and [offline ZIP](https://github.com/IvanZhutyaev/vector/releases/download/v0.11.0/Vector-offline.zip) run in Russian with sample data, no sign-in and no AI service. The full application adds document search with citations, an AI copilot and saved plans. Payments are simulated.
 
+## Backend engineering
+
+[Ivan Zhutyaev](https://github.com/IvanZhutyaev) led development of the [Go API](backend/cmd/api/main.go), the OpenAPI contract and deployment infrastructure. He also integrated the [Python AI service](backend/internal/aiclient/client.go).
+
+If a customer approves the same pilot in two tabs, [PostgreSQL row locks](docs/pilot-acceptance.md) let one approval commit. The other request returns HTTP 409. The [integration test](backend/internal/repository/pilot_transaction_test.go) checks that the simulated payout happens once and that a failed settlement rolls back the approval.
+
 ## Run locally
 
 Use Docker Compose 2.24.4+ on an isolated development machine. A fresh clone uses simulated AI responses without a provider key.
@@ -28,6 +34,6 @@ docker compose -p vector-dev -f infrastructure/docker-compose.yml up --build
 
 Open the [workspace](http://localhost:5173) or check [API readiness](http://localhost:8080/readyz). See [setup and shutdown](docs/guide.md) for ports, model settings and cleanup.
 
-[Architecture](docs/architecture.md) · [OpenAPI](contracts/openapi.yaml) · [Releases](https://github.com/IvanZhutyaev/vector/releases) · [Team](docs/portfolio.md)
+[Architecture](docs/architecture.md) · [OpenAPI](contracts/openapi.yaml) · [Releases](https://github.com/IvanZhutyaev/vector/releases) · [Team](docs/team.md)
 
 [For inspection only](LICENSE). Reuse in other projects requires separate written permission from the rights holders.

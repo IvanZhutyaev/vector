@@ -24,6 +24,6 @@
 | Сервисы и данные | [Архитектура](architecture.md) · [Справочник API](api.md) · [OpenAPI](../contracts/openapi.yaml) · [PostgreSQL](database.md) |
 | ИИ | [Поиск и цитаты](ai.md) · [Локальные модели](models.md) · [Проверка GigaChat](workshop.md#проверка-с-gigachat) · [Оценка трудозатрат](../ai/ESTIMATION.md) |
 | Изменения и тесты | [Работа с кодом](../CONTRIBUTING.md) · [Проверки и покрытие](quality.md) · [Одновременная приёмка пилота (EN)](pilot-acceptance.md) |
-| Публикация | [Сборка демо и выпуск](demo.md#локальная-проверка) · [Стенд и сервер](../DEPLOY.md) · [Безопасность](../SECURITY.md) |
+| Публикация | [Сборка демо и выпуск](publishing.md) · [Стенд и сервер](../DEPLOY.md) · [Безопасность](../SECURITY.md) |
 
-[История версий](../CHANGELOG.md) · [Команда](portfolio.md) · [Права на материалы](rights.md) · [Условия использования](../LICENSE)
+[История версий](../CHANGELOG.md) · [Команда](team.md) · [Права на материалы](rights.md) · [Условия использования](../LICENSE)

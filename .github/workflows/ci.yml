@@ -56,15 +56,15 @@ jobs:
         run: |
           bash -n deploy.sh
           ./deploy.sh offline init
-          GIGACHAT_AUTH_KEY=offline-fixture docker compose --env-file .env.offline -f infrastructure/docker-compose.prod.yml -f infrastructure/staging/offline.yml config --format json | python scripts/check-release.py offline
+          GIGACHAT_AUTH_KEY=offline-fixture docker compose --env-file .env.offline -f infrastructure/docker-compose.prod.yml -f infrastructure/staging/offline.yml config --format json | python scripts/operations/check-release.py offline
           ./deploy.sh stage init
           if docker compose --env-file .env.stage -f infrastructure/docker-compose.prod.yml -f infrastructure/staging/online.yml config --quiet 2>/dev/null; then
             echo "Missing GigaChat credential accepted"
             exit 1
           fi
-          GIGACHAT_AUTH_KEY=synthetic-ci-configuration docker compose --env-file .env.stage -f infrastructure/docker-compose.prod.yml -f infrastructure/staging/online.yml config --format json | python scripts/check-release.py stage
+          GIGACHAT_AUTH_KEY=synthetic-ci-configuration docker compose --env-file .env.stage -f infrastructure/docker-compose.prod.yml -f infrastructure/staging/online.yml config --format json | python scripts/operations/check-release.py stage
           ./deploy.sh prod init vector.example.org
-          GIGACHAT_AUTH_KEY=synthetic-ci-configuration docker compose --env-file .env.prod -f infrastructure/docker-compose.prod.yml config --format json | python scripts/check-release.py prod
+          GIGACHAT_AUTH_KEY=synthetic-ci-configuration docker compose --env-file .env.prod -f infrastructure/docker-compose.prod.yml config --format json | python scripts/operations/check-release.py prod
       - name: Test and build Vue
         working-directory: frontend
         run: |
@@ -94,7 +94,7 @@ jobs:
           export JWT_SECRET="$(openssl rand -hex 32)" MFA_SECRET="$(openssl rand -hex 32)"
           export APP_DB_PASSWORD="$(openssl rand -hex 32)"
           export GOCOVERDIR="$RUNNER_TEMP/coverage/raw"
-          MIGRATOR="$RUNNER_TEMP/covered/migrate" bash scripts/verify-release-db.sh
+          MIGRATOR="$RUNNER_TEMP/covered/migrate" bash scripts/ci/verify-release-db.sh
           export APP_ENV=production CORS_ORIGIN=https://vector.example.org
           export DATABASE_URL="postgres://vector_app:$APP_DB_PASSWORD@127.0.0.1:5432/vector_test?sslmode=disable"
           (cd backend && VECTOR_TEST_DATABASE_URL="$DATABASE_URL" go test -tags=integration -run ^TestPilotDecisionTransaction$ -count=1 \
@@ -111,8 +111,8 @@ jobs:
           python scripts/e2e/e2e_scenario.py
           python scripts/e2e/e2e_knowledge.py
           python scripts/e2e/e2e_processes.py
-          python scripts/check-sessions.py
-          python scripts/check-operations.py
+          python scripts/e2e/check-sessions.py
+          python scripts/e2e/check-operations.py
           python docs/examples/workshop.py pilot --port 5173
           python docs/examples/workshop.py rag --port 5173
           python scripts/e2e/e2e_citations.py
@@ -122,7 +122,7 @@ jobs:
           trap - EXIT
       - name: Report Go statement coverage
         id: coverage
-        run: bash scripts/coverage-report.sh "$RUNNER_TEMP/coverage"
+        run: bash scripts/ci/coverage-report.sh "$RUNNER_TEMP/coverage"
       - name: Publish coverage profiles and HTML reports
         if: always() && steps.coverage.outcome != 'skipped'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

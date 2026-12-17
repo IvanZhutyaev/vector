@@ -1,6 +1,6 @@
 # Как проверить «Вектор»
 
-[Документация](README.md) · [Запуск](guide.md) · [Все запуски GitHub Actions](https://github.com/IvanZhutyaev/vector/actions) · [Проверка демо](demo.md#локальная-проверка)
+[Документация](README.md) · [Запуск](guide.md) · [Все запуски GitHub Actions](https://github.com/IvanZhutyaev/vector/actions) · [Проверка демо](publishing.md#локальная-проверка)
 
 Для проверки pull request откройте вкладку **Checks**. На ветке `main` те же проверки можно запустить вручную через **Actions → Run workflow**.
 
@@ -9,7 +9,7 @@
 | [Vector CI](../.github/workflows/ci.yml) | Типы Vue, сборку, тесты финансовых расчётов, `go vet`, тесты Go и Python, миграции, права, транзакции, поиск и полный путь от диагностики до отзыва |
 | [Browser demo](../.github/workflows/demo.yml) | Совпадение HTML из автономного ZIP с новой сборкой страницы, основные действия и прямые ссылки в Chromium, работу архива без сети |
 | [Container compatibility](../.github/workflows/containers.yml) | При изменениях образов или зависимостей собирает контейнеры, проверяет запуск API и мигратора, выполняет тесты фронтенда и проверку nginx. Запускает тесты AI Core с зависимостями RAG и без них, проверяет импорт нативных библиотек |
-| [Contracts and security](../.github/workflows/quality.yml) | Структуру OpenAPI, совпадение методов и путей Go, локальные ссылки и якоря Markdown, ошибки Python, секреты и известные уязвимости зависимостей. Запускается также каждый понедельник |
+| [Contracts and security](../.github/workflows/quality.yml) | Согласованность версий, структуру OpenAPI, совпадение методов и путей Go, локальные ссылки и якоря Markdown, ошибки Python, секреты и известные уязвимости зависимостей. Запускается также каждый понедельник |
 
 ## Автоматические проверки
 
@@ -34,18 +34,18 @@ export VECTOR_API_URL=http://127.0.0.1:5173/api/v1
 python3 scripts/e2e/e2e_scenario.py
 python3 scripts/e2e/e2e_knowledge.py
 python3 scripts/e2e/e2e_processes.py
-python3 scripts/check-sessions.py
-python3 scripts/check-operations.py
+python3 scripts/e2e/check-sessions.py
+python3 scripts/e2e/check-operations.py
 ```
 
 [Сценарий пилота](../scripts/e2e/e2e_scenario.py) проверяет сравнение двух исполнителей, приватность диалогов, этапы, доработку и попадание обоих KPI в аналитику. [Проверка моделей процессов](../scripts/e2e/e2e_processes.py) создаёт два аккаунта и проверяет публикацию личного черновика. Для обязательного участия локальной модели задайте `VECTOR_REQUIRE_RAG=1`.
 
-[Проверка отчётов](../scripts/acceptance-ui.py) на [изолированном стенде](../DEPLOY.md) скачивает PDF, DOCX и XLSX и сверяет источники в DOCX и XLSX.
+[Проверка отчётов](../scripts/operations/acceptance-ui.py) на [изолированном стенде](../DEPLOY.md) скачивает PDF, DOCX и XLSX и сверяет источники в DOCX и XLSX.
 
-[Скрипт подготовки профилей](../scripts/fill_profiles.py) нужен только для демонстрации в локальной среде. Каждый запуск создаёт новую пару аккаунтов в тестовой базе. Он попросит общий пароль двух новых пользователей и выведет их адреса. Для автоматического запуска задайте `VECTOR_DEMO_PASSWORD` через временную переменную окружения. В репозитории пароля нет.
+[Скрипт подготовки профилей](../scripts/demo/fill_profiles.py) нужен только для демонстрации в локальной среде. Каждый запуск создаёт новую пару аккаунтов в тестовой базе. Он попросит общий пароль двух новых пользователей и выведет их адреса. Для автоматического запуска задайте `VECTOR_DEMO_PASSWORD` через временную переменную окружения. В репозитории пароля нет.
 
 ```bash
-VECTOR_API_URL=http://127.0.0.1:8080/api/v1 python3 scripts/fill_profiles.py
+VECTOR_API_URL=http://127.0.0.1:8080/api/v1 python3 scripts/demo/fill_profiles.py
 ```
 
 Данные кофейни и спецификация хранятся в [тестовом примере AI Core](../ai/tests/fixtures/coffee-shop.json). [Профиль исполнителя](../scripts/fixtures/executor.json) содержит навыки и проекты. Сценарий «Севера» в браузере от этих профилей не зависит.
@@ -63,7 +63,7 @@ python -m pip install -r ai/requirements.txt -r ai/requirements-rag.txt
 python -m pip check
 ```
 
-Для планового обновления прямых зависимостей измените [базовый список](../ai/requirements.in) или [список RAG](../ai/requirements-rag.in). Из корня запустите `bash scripts/lock-ai.sh` с установленным uv (проверено на 0.13.9). Скрипт обновит версии в двух файлах `.txt`. Сначала он разрешает базовые зависимости, затем использует их как ограничения для RAG. Проверьте изменения и прогоните тесты в двух чистых окружениях, с RAG и без него. Для обычной установки uv не нужен.
+Для планового обновления прямых зависимостей измените [базовый список](../ai/requirements.in) или [список RAG](../ai/requirements-rag.in). Из корня запустите `bash scripts/ci/lock-ai.sh` с установленным uv (проверено на 0.13.9). Скрипт обновит версии в двух файлах `.txt`. Сначала он разрешает базовые зависимости, затем использует их как ограничения для RAG. Проверьте изменения и прогоните тесты в двух чистых окружениях, с RAG и без него. Для обычной установки uv не нужен.
 
 При обновлении образов проверяйте [совместимость контейнеров](../.github/workflows/containers.yml). Для Node.js выбирайте [поддерживаемую LTS-ветку](https://github.com/nodejs/Release#release-schedule) и согласуйте версии разработки, сборки и CI. Для перехода на Python 3.15 нужен пакет ONNX Runtime с поддержкой этой версии. В текущем списке RAG закреплён `onnxruntime==1.32.0`, у которого нет сборки для CPython 3.15.
 
@@ -79,7 +79,7 @@ python -m pip check
 | `integration` | Тест PostgreSQL, мигратор и API во время сквозных сценариев | 54,7% | 53% |
 | `combined` | Объединение обоих прогонов | 58,9% | 58% |
 
-[Скрипт отчёта](../scripts/coverage-report.sh) использует общий набор операторов Go. Блок, который прошли оба набора тестов, учитывается один раз. Отсутствие счётчиков API или мигратора и падение ниже любого из трёх порогов завершают проверку ошибкой. Пороги выбраны по первому полному прогону с небольшим запасом. Они не оценивают полноту проверки бизнес-правил.
+[Скрипт отчёта](../scripts/ci/coverage-report.sh) использует общий набор операторов Go. Блок, который прошли оба набора тестов, учитывается один раз. Отсутствие счётчиков API или мигратора и падение ниже любого из трёх порогов завершают проверку ошибкой. Пороги выбраны по первому полному прогону с небольшим запасом. Они не оценивают полноту проверки бизнес-правил.
 
 Для быстрого локального замера из корня проекта выполните команды в Bash.
 
@@ -107,13 +107,13 @@ VECTOR_API_URL=http://127.0.0.1:5173/api/v1 python3 scripts/e2e/e2e_citations.py
 
 ## Зависимости и секреты
 
-[Dependabot](../.github/dependabot.yml) раз в неделю проверяет Go, npm, Python, Docker и GitHub Actions. Обновления проходят обычный review и CI. При изменении входных зависимостей Python пересоберите оба списка командой `bash scripts/lock-ai.sh` с установленным uv.
+[Dependabot](../.github/dependabot.yml) раз в неделю проверяет Go, npm, Python, Docker и GitHub Actions. Обновления проходят обычный review и CI. При изменении входных зависимостей Python пересоберите оба списка командой `bash scripts/ci/lock-ai.sh` с установленным uv.
 
 Для проверки из корня проекта используйте отдельное окружение Python 3.13, Node.js 24 и Go из [go.mod](../backend/go.mod).
 
 ```bash
 python -m pip install openapi-spec-validator==0.7.2 markdown-it-py==4.3.0 ruff==0.17.7 pip-audit==2.10.1
-python scripts/check-docs.py
+python scripts/ci/check-docs.py
 ruff check --select F,E9 ai scripts docs/examples
 (cd frontend && npm audit --audit-level=high)
 pip-audit --no-deps --disable-pip -r ai/requirements.txt -r ai/requirements-rag.txt

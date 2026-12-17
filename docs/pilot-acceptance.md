@@ -1,6 +1,6 @@
 # Two approvals, one settlement
 
-[Documentation (RU)](README.md) · [Vector](../README.md) · [Try the pilot](https://ivanzhutyaev.github.io/vector/#/demo#pilot) · [Architecture](architecture.md) · [Вклад команды](portfolio.md)
+[Documentation (RU)](README.md) · [Vector](../README.md) · [Try the pilot](https://ivanzhutyaev.github.io/vector/#/demo#pilot) · [Architecture](architecture.md) · [Вклад команды](team.md)
 
 A customer approves a pilot in one tab and clicks **Accept** in another before the first response arrives. Both tabs show a submitted result. Which request gets to close the task, release the simulated payment and update the contractor’s track record?
 

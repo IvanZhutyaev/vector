@@ -16,6 +16,12 @@
 
 [Демо в браузере](https://ivanzhutyaev.github.io/vector/) и [автономный ZIP](https://github.com/IvanZhutyaev/vector/releases/download/v0.11.0/Vector-offline.zip) работают на учебных данных без регистрации и серверного ИИ. В полной версии доступны поиск по документам с цитатами, ИИ-копилот и сохранение планов. Платежи имитируются.
 
+## Серверная часть
+
+[Иван Жутяев](https://github.com/IvanZhutyaev) отвечал за [API на Go](backend/cmd/api/main.go), контракт OpenAPI и инфраструктуру развёртывания. Он также реализовал [Go-клиент для связи с AI Core](backend/internal/aiclient/client.go).
+
+Если заказчик принимает один пилот в двух вкладках, [блокировка строки в PostgreSQL](docs/team.md#два-запроса-на-приёмку) позволяет завершить приёмку только один раз. Второй запрос получает HTTP 409. [Интеграционный тест](backend/internal/repository/pilot_transaction_test.go) проверяет, что сумма начисляется один раз, а при сбое расчёта транзакция откатывается.
+
 ## Запуск
 
 Нужны Docker Compose 2.24.4 или новее и изолированный компьютер для разработки. В чистой копии ИИ использует демонстрационные ответы, ключ провайдера не нужен.
@@ -28,6 +34,6 @@ docker compose -p vector-dev -f infrastructure/docker-compose.yml up --build
 
 Откройте [рабочий кабинет](http://localhost:5173) или проверьте [готовность API](http://localhost:8080/readyz). Порты, выбор модели и остановка сервисов описаны в [руководстве по запуску](docs/guide.md).
 
-[Архитектура](docs/architecture.md) · [OpenAPI](contracts/openapi.yaml) · [Выпуски](https://github.com/IvanZhutyaev/vector/releases) · [Команда](docs/portfolio.md)
+[Архитектура](docs/architecture.md) · [OpenAPI](contracts/openapi.yaml) · [Выпуски](https://github.com/IvanZhutyaev/vector/releases) · [Команда](docs/team.md)
 
 [Код доступен для ознакомления](LICENSE). Для использования в других проектах нужно отдельное письменное разрешение правообладателей.

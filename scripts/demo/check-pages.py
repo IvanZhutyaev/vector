@@ -14,7 +14,7 @@ def site(url):
     if url:
         yield url.rstrip("/") + "/"
         return
-    folder = Path(__file__).resolve().parents[1] / "frontend/dist/pages"
+    folder = Path(__file__).resolve().parents[2] / "frontend/dist/pages"
     entry = folder / "index.html"
     assert list(folder.iterdir()) == [entry] and not entry.is_symlink(), "Publish only index.html"
     html = entry.read_bytes()

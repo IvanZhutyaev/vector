@@ -37,9 +37,9 @@ jobs:
           python -m playwright install --with-deps --only-shell chromium
       - name: Verify the static page and the offline archive
         run: |
-          bash -n scripts/publish-pages.sh
-          python scripts/build-pitch.py --pages
-          python scripts/check-pages.py
-          python scripts/build-pitch.py
+          bash -n scripts/demo/publish-pages.sh
+          python scripts/demo/build.py --pages
+          python scripts/demo/check-pages.py
+          python scripts/demo/build.py
           unzip -p frontend/dist/Vector-offline.zip Vector.html | cmp - frontend/dist/pages/index.html
-          python scripts/rehearse-pitch.py
+          python scripts/demo/check-offline.py

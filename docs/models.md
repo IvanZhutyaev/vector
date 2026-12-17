@@ -12,7 +12,7 @@
 
 ```bash
 ai/.venv/bin/python -m pip install -r ai/requirements-rag.txt
-scripts/run-llm.sh 2b
+scripts/models/run-llm.sh 2b
 ```
 
 | Аргумент | Что загружается |
@@ -22,7 +22,7 @@ scripts/run-llm.sh 2b
 | `both` | Оба файла. Сервер держит в памяти одну модель и меняет её по запросу |
 | Без аргумента | Прежний запуск Qwen2.5 для базы знаний |
 
-Для подготовки весов без запуска используйте `scripts/download-rag.sh both`. Параметры запуска Qwen3.5 по умолчанию — `LLM_THREADS=4`, `LLM_CONTEXT=4096`, `LLM_PORT=58110`. При смене порта обновите URL ниже. Не открывайте порт модели внешним клиентам.
+Для подготовки весов без запуска используйте `scripts/models/download-rag.sh both`. Параметры запуска Qwen3.5 по умолчанию — `LLM_THREADS=4`, `LLM_CONTEXT=4096`, `LLM_PORT=58110`. При смене порта обновите URL ниже. Не открывайте порт модели внешним клиентам.
 
 Во втором терминале запустите AI Core вместо обычного сервиса разработки. Для использования из кабинета задайте в конфигурации Go API `AI_BASE_URL=http://127.0.0.1:8010`. Используйте отдельную базу для демонстрации. Миграция 029 нужна для памяти копилота.
 
@@ -47,7 +47,7 @@ export AI_MODE=local RAG_LLM_URL=http://127.0.0.1:58110/v1 RAG_ENCODER_DIR=../tm
 Из корня проекта после настройки корневого файла `.env` выполните команды ниже. Скрипту загрузки нужны bash, curl и sha256sum. Модели монтируются только для чтения. Сервер генерации доступен внутри сети Compose.
 
 ```bash
-scripts/download-rag.sh
+scripts/models/download-rag.sh
 docker compose -p vector-dev --env-file .env -f infrastructure/docker-compose.yml -f infrastructure/docker-compose.rag.yml up --build
 ```
 
@@ -57,7 +57,7 @@ docker compose -p vector-dev --env-file .env -f infrastructure/docker-compose.ym
 
 ```bash
 ai/.venv/bin/python -m pip install -r ai/requirements-rag.txt
-scripts/run-llm.sh
+scripts/models/run-llm.sh
 ```
 
 Добавьте настройки в `ai/.env` и перезапустите AI Core из каталога `ai`. Для другой рабочей директории задайте абсолютный путь к моделям.
@@ -68,7 +68,7 @@ RAG_LLM_URL=http://127.0.0.1:58110/v1
 RAG_LLM_MODEL=qwen2.5
 ```
 
-На других архитектурах используйте `scripts/download-rag.sh` (нужны bash, curl и sha256sum) и совместимый llama-server с параметрами из последней строки `scripts/run-llm.sh`.
+На других архитектурах используйте `scripts/models/download-rag.sh` (нужны bash, curl и sha256sum) и совместимый llama-server с параметрами из последней строки `scripts/models/run-llm.sh`.
 
 ## Индекс и ограничения
 

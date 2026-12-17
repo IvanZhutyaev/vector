@@ -3,7 +3,7 @@
 set -euo pipefail
 export LC_ALL=C
 dir=$(cd "${1:?pass the directory containing unit.out, postgres.out and raw/}" && pwd)
-cd "$(dirname "$0")/../backend"
+cd "$(dirname "$0")/../../backend"
 go tool covdata textfmt -i="$dir/raw" -o="$dir/api.out"
 for cmd in api migrate; do
   if ! awk -v file="/cmd/$cmd/main.go:" 'index($1,file) && $3>0 {ok=1} END{exit !ok}' "$dir/api.out"; then

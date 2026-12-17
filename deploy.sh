@@ -108,11 +108,11 @@ probe() {
 }
 case "$action" in
   up|activate|rollback)
-    compose config --format json | python3 scripts/check-release.py "$mode"
+    compose config --format json | python3 scripts/operations/check-release.py "$mode"
     if [[ "$action" != rollback ]]; then
       export RELEASE_TAG="$mode-$(git rev-parse --short=12 HEAD)"
       if [[ $mode == prod ]] && [[ -n $(git status --porcelain) ]]; then fail 'Use a clean release checkout'; fi
-      bash scripts/download-rag.sh --encoder-only
+      bash scripts/models/download-rag.sh --encoder-only
       if [[ $(id -u) == 0 ]]; then chmod 644 tmp/models/{model.onnx,tokenizer.json}; fi
       if [[ "$action" == up ]]; then compose build frontend backend ai; fi
     else
@@ -152,10 +152,10 @@ case "$action" in
     [[ $mode == offline ]] || fail 'Synthetic journeys run against the offline stand only'
     check
     export SSL_CERT_FILE="$state/ca.pem" VECTOR_API_URL="$url/api/v1" VECTOR_REQUIRE_RAG=1
-    python3 scripts/acceptance.py "$SSL_CERT_FILE"
+    python3 scripts/operations/acceptance.py "$SSL_CERT_FILE"
     python3 scripts/e2e/e2e_scenario.py
     python3 scripts/e2e/e2e_knowledge.py
-    python3 scripts/check-sessions.py
+    python3 scripts/e2e/check-sessions.py
     ;;
   *) fail "Unknown operation: $action" ;;
 esac

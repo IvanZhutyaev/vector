@@ -1,10 +1,29 @@
 import unittest
 from unittest.mock import patch
 from fastapi import HTTPException
+from fastapi.testclient import TestClient
+from app import __version__
+from app.main import app
 from app.api.internal import internal_diagnostic_complete, _dialogue_events
 from app.core.config import Settings, settings
 from app.core import llm
 from app.schemas.internal import InternalDiagnosticRequest
+
+
+class ServiceMetadata(unittest.TestCase):
+    def test_api_version_matches_package(self):
+        self.assertEqual(app.version, __version__)
+
+    def test_browser_origins_are_not_granted_access(self):
+        client = TestClient(app)
+        origin = {"Origin": "https://example.org"}
+        response = client.get("/health", headers=origin)
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("access-control-allow-origin", response.headers)
+        preflight = client.options("/internal/diagnostics/messages", headers={
+            **origin, "Access-Control-Request-Method": "POST",
+        })
+        self.assertNotIn("access-control-allow-origin", preflight.headers)
 
 
 class ProductionMode(unittest.TestCase):

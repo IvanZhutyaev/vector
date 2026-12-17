@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 if [[ $(uname -sm) != 'Linux x86_64' ]]; then
-  echo 'Use llama-server for your architecture. See README.md.' >&2
+  echo 'Use llama-server for your architecture. See docs/models.md.' >&2
   exit 1
 fi
 mode=${1:-legacy}
-scripts/download-rag.sh "$mode"
+scripts/models/download-rag.sh "$mode"
 if [[ ! -x tmp/llama/llama-server ]]; then
   mkdir -p tmp/llama
   curl -fLsS --retry 2 -o tmp/llama.tar.gz https://github.com/ggml-org/llama.cpp/releases/download/b13171/llama-b13171-bin-ubuntu-x64.tar.gz

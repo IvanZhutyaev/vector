@@ -38,7 +38,7 @@ jobs:
         run: |
           npm ci --prefix frontend
           python -m pip install -r ai/requirements.txt
-          python scripts/build-pitch.py
+          python scripts/demo/build.py
       - name: Verify the draft media and assemble the versioned files
         env:
           GH_TOKEN: ${{ github.token }}

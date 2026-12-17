@@ -15,7 +15,7 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--pages", action="store_true", help="Write frontend/dist/pages/index.html instead of the ZIP")
 args = parser.parse_args()
 
-root = Path(__file__).resolve().parents[1]
+root = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(root / "ai"))
 from app.core.scenarios import SCENARIOS
 

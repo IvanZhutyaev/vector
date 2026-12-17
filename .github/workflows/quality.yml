@@ -25,10 +25,10 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.13'
-      - name: Validate OpenAPI, Go routes and local Markdown links
+      - name: Validate component versions, OpenAPI, Go routes and Markdown links
         run: |
           python -m pip install openapi-spec-validator==0.7.2 markdown-it-py==4.3.0 ruff==0.17.7
-          python scripts/check-docs.py
+          python scripts/ci/check-docs.py
       - name: Check Python imports, names and syntax
         run: ruff check --select F,E9 ai scripts docs/examples
 

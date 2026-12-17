@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Publish only the tested static file. Leave the main worktree and index alone.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 if [[ ${1:-} != --publish ]]; then
-  echo "Usage: bash scripts/publish-pages.sh --publish" >&2
+  echo "Usage: bash scripts/demo/publish-pages.sh --publish" >&2
   exit 2
 fi
 git fetch origin main gh-pages
@@ -17,8 +17,8 @@ if [[ $(git ls-tree --name-only "$parent") != $'.nojekyll\nindex.html' ]]; then
   exit 1
 fi
 
-python3 scripts/build-pitch.py --pages
-python3 scripts/check-pages.py
+python3 scripts/demo/build.py --pages
+python3 scripts/demo/check-pages.py
 html=$(git hash-object -w frontend/dist/pages/index.html)
 empty=$(git hash-object -w --stdin </dev/null)
 tree=$(printf '100644 blob %s\t.nojekyll\n100644 blob %s\tindex.html\n' "$empty" "$html" | git mktree)

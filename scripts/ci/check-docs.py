@@ -1,9 +1,11 @@
-"""Check tracked Markdown links and compare the current Go ServeMux with OpenAPI.
+"""Check Markdown links, component versions and Go routes against OpenAPI.
 
 Install the documentation-only dependencies listed in CONTRIBUTING.md.
 """
+import json
 from pathlib import Path
 import re
+import runpy
 import subprocess
 from urllib.parse import unquote, urlsplit
 
@@ -12,7 +14,7 @@ from openapi_spec_validator import validate
 import yaml
 
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 MD = MarkdownIt("commonmark").enable("table")
 
 
@@ -50,9 +52,25 @@ def check_docs():
     print(f"{len(links)} local references in {len(anchors)} Markdown files OK")
 
 
+def check_versions(version):
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+        raise SystemExit(f"Expected a release version X.Y.Z in OpenAPI, got {version!r}")
+    package = json.loads((ROOT / "frontend/package.json").read_text(encoding="utf-8"))
+    lock = json.loads((ROOT / "frontend/package-lock.json").read_text(encoding="utf-8"))
+    for source, metadata in (("package.json", package), ("package-lock.json", lock),
+                             ("package-lock.json packages root", lock["packages"][""])):
+        if metadata["name"] != package["name"] or metadata["version"] != version:
+            raise SystemExit(f"{source}: expected {package['name']}@{version}")
+    ai_version = runpy.run_path(str(ROOT / "ai/app/__init__.py"))["__version__"]
+    if ai_version != version:
+        raise SystemExit(f"AI Core: expected {version}, got {ai_version}")
+    print(f"OpenAPI, frontend and AI Core agree on {version}")
+
+
 def check_api():
     contract = yaml.safe_load((ROOT / "contracts/openapi.yaml").read_text(encoding="utf-8"))
     validate(contract)
+    check_versions(contract["info"]["version"])
     declared = {(method.upper(), path) for path, item in contract["paths"].items()
                 for method in item if method in {"get", "post", "put", "patch", "delete", "head", "options", "trace"}}
     # The router currently registers string literals and three loops over method lists.
