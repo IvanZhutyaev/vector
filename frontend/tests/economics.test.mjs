@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { demoCosts, economicsText, forecast } from '../src/services/economics.ts'
-import { readDialogue } from '../src/services/stream.ts'
 
 test('ROI uses all first-year costs and payback uses recurring net benefit', () => {
   const x = forecast(120, demoCosts())
@@ -23,25 +22,4 @@ test('incomplete inputs, zero cost and no payback are distinct', () => {
   const free = forecast(120, { ...demoCosts(), monthly: 0, upfront: 0 })
   assert.equal(free.roi, null)
   assert.equal(free.payback, 0)
-})
-
-function splitBytes(text) {
-  return new ReadableStream({
-    start(controller) {
-      for (const byte of new TextEncoder().encode(text)) controller.enqueue(Uint8Array.of(byte))
-      controller.close()
-    },
-  })
-}
-
-test('stream preserves UTF-8 across chunks and uses the committed response', async () => {
-  const parts = []
-  const data = await readDialogue(splitBytes('{"type":"preview","text":"Сколько"}\n{"type":"done","data":{"id":"a","content":"Сколько минут?"}}'), text => parts.push(text))
-  assert.deepEqual(parts, ['Сколько'])
-  assert.equal(data.content, 'Сколько минут?')
-})
-
-test('interruption never promotes a preview to a saved message', async () => {
-  await assert.rejects(readDialogue(splitBytes('{"type":"preview","text":"Когда"}\n'), () => {}), /прервался/)
-  await assert.rejects(readDialogue(splitBytes('{"type":"error","message":"Ошибка записи"}\n'), () => {}), /Ошибка записи/)
 })

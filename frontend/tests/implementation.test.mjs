@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { assess, orderOffers, progress, timing } from '../src/services/implementation.ts'
+import { assess, localInput, orderOffers, progress, timing } from '../src/services/implementation.ts'
 
 test('KPI comparison follows direction, including zero and missing measurements', () => {
   const criteria = [
@@ -42,4 +42,12 @@ test('progress is derived from the agreed plan and the correct event type', () =
   assert.equal(rows[0].report,first)
   assert.equal(rows[1].report,undefined)
   assert.deepEqual(progress([{event_type:'PILOT_CREATED',details:{offer:null}}]),[])
+})
+
+test('deadline inputs use local wall time and count complete remaining days', () => {
+  const due = new Date(2027, 0, 21, 14, 30)
+  assert.equal(localInput(), '')
+  assert.equal(localInput(due.toISOString()), '2027-01-21T14:30')
+  assert.equal(timing(due.toISOString(), null, +due - 86400000), 'Осталось 1 дн.')
+  assert.equal(timing(due.toISOString(), null, +due - 86399999), 'Осталось меньше суток')
 })

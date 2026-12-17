@@ -69,7 +69,9 @@ jobs:
         working-directory: frontend
         run: |
           npm ci
-          npm test
+          mkdir -p "$RUNNER_TEMP/metrics"
+          set -o pipefail
+          npm run test:coverage | tee "$RUNNER_TEMP/metrics/frontend.txt"
           npm run build
       - name: Test and build API
         working-directory: backend
@@ -83,12 +85,19 @@ jobs:
           go build -cover -covermode=atomic -o "$RUNNER_TEMP/covered/" ./cmd/api ./cmd/migrate
           go build -o "$RUNNER_TEMP/vector-api" ./cmd/api
           go build -o "$RUNNER_TEMP/vector-migrate" ./cmd/migrate
+          go test -run '^$' -bench '^BenchmarkRetrieve$' -benchmem -benchtime=250ms -count=3 ./internal/knowledge > "$RUNNER_TEMP/metrics/ranking.txt"
+          cat "$RUNNER_TEMP/metrics/ranking.txt"
       - name: Test AI Core
         working-directory: ai
         run: |
-          python -m pip install -r requirements.txt
+          python -m pip install -r requirements.txt coverage==7.13.5
           python -m pip check
-          python -m unittest discover
+          export COVERAGE_FILE="$RUNNER_TEMP/ai.coverage"
+          python -m coverage run --source=app -m unittest discover
+          set -o pipefail
+          python -m coverage report --precision=2 --fail-under=85 | tee "$RUNNER_TEMP/metrics/ai.txt"
+      - name: Test workload checks
+        run: python -m unittest discover -s scripts/operations
       - name: Verify the customer and executor journey
         run: |
           export JWT_SECRET="$(openssl rand -hex 32)" MFA_SECRET="$(openssl rand -hex 32)"
@@ -118,8 +127,27 @@ jobs:
           python scripts/e2e/e2e_citations.py
           kill -TERM "$api_pid"
           wait "$api_pid"
+
+          # Reuse the disposable DB and AI fixture, but measure the release binary without counters.
+          unset GOCOVERDIR
+          "$RUNNER_TEMP/vector-api" &
+          api_pid=$!
+          curl -fsS --retry 10 --retry-delay 1 --retry-all-errors --max-time 8 http://127.0.0.1:5173/health/ready
+          set -o pipefail
+          python scripts/operations/acceptance.py --local-port 5173 --clients 8 --cycles 10 \
+            --summary "$GITHUB_STEP_SUMMARY" | tee "$RUNNER_TEMP/metrics/load.json"
+          kill -TERM "$api_pid"
+          wait "$api_pid"
           kill "$ai_pid"
           trap - EXIT
+      - name: Publish service coverage and performance reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: metrics-${{ github.sha }}
+          path: ${{ runner.temp }}/metrics/
+          retention-days: 14
+          if-no-files-found: warn
       - name: Report Go statement coverage
         id: coverage
         run: bash scripts/ci/coverage-report.sh "$RUNNER_TEMP/coverage"

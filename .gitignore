@@ -43,3 +43,7 @@ Vector.mp4
 Vector.pdf
 Vector.pptx
 Vector-offline.zip
+
+# Local Python coverage database
+.coverage
+.coverage.*

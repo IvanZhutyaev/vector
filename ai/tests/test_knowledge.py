@@ -64,3 +64,42 @@ class ComparisonTests(unittest.TestCase):
         changed = self.rule.replace("24 часа", "48 часов")
         self.assertFalse(k.conflicting_claims(self.question, [(1, "a", self.rule), (2, "a", changed)]))
         self.assertFalse(k.conflicting_claims("Сколько стоит доставка?", [(1, "a", self.rule), (2, "b", changed)]))
+
+
+class IngestionLimits(unittest.TestCase):
+    def test_bad_documents_never_reach_the_encoder(self):
+        for texts, reason in [
+            ([" \x00\n "], "empty"),
+            (["а" * 50001, "б" * 50000], "limit"),
+            (["Короткая запись"] * (k.LIMIT + 1), "limit"),
+        ]:
+            with self.subTest(reason=reason, parts=len(texts)), patch.object(k, "encode") as encoder:
+                data = k.IndexRequest(parts=[k.Part(location="Лист", text=text) for text in texts])
+                self.assertEqual(k.index_document(data), {"error": reason})
+                encoder.assert_not_called()
+
+    def test_exact_chunk_limit_preserves_page_order_and_embeddings(self):
+        data = k.IndexRequest(parts=[k.Part(location=str(i), text=f"Пункт {i}") for i in range(k.LIMIT)])
+        with patch.object(k, "encode", return_value=[[i] for i in range(k.LIMIT)]) as encoder:
+            chunks = k.index_document(data)["chunks"]
+        encoder.assert_called_once_with([part.text for part in data.parts], "passage")
+        self.assertEqual([(c["location"], c["vector"]) for c in chunks],
+                         [(str(i), [i]) for i in range(k.LIMIT)])
+
+    def test_query_and_index_mask_private_fields_before_encoding(self):
+        email = "user@example.org"
+        text = f"Уточнить у {email} заказ на 1200 рублей"
+        data = k.IndexRequest(parts=[k.Part(location=email, text=text)])
+        with patch.object(k, "encode", return_value=[[0.25]]) as encoder:
+            index = k.index_document(data)
+            query = k.query_vector(k.Query(question=text))
+        self.assertNotIn(email, str(index))
+        self.assertEqual(query["vector"], [0.25])
+        self.assertEqual([c.args[1] for c in encoder.call_args_list], ["passage", "query"])
+        for invocation in encoder.call_args_list:
+            self.assertEqual(invocation.args[0], ["Уточнить у [EMAIL_1] заказ на 1200 рублей"])
+
+    def test_provider_is_not_called_on_oversized_passages(self):
+        with patch.object(k, "generate") as generate, self.assertRaisesRegex(ValueError, "oversized"):
+            k.answer(k.Reading(question="Что?", passages=["а" * (k.CHUNK + 1)]))
+        generate.assert_not_called()

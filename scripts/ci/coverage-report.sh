@@ -45,7 +45,7 @@ report() {
   fi
 }
 printf '## Go statement coverage\n\n| Suite | Coverage | Minimum |\n| --- | ---: | ---: |\n' > "$dir/summary.md"
-report unit 16
+report unit 19
 report integration 53
 report combined 58
 cat "$dir/summary.md" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"

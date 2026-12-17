@@ -100,3 +100,19 @@ test('finishing logout cannot erase a newer login', async t => {
   await pending
   assert.deepEqual(stored(), tokens('other'))
 })
+
+test('GET retries a gateway error once with the same credentials', async t => {
+  const responses = [failure(502), success('ok')]
+  const calls = t.mock.method(globalThis, 'fetch', async (_, { headers }) => {
+    assert.equal(headers.get('Authorization'), 'Bearer first')
+    return responses.shift()
+  })
+  assert.equal(await api.apiRequest('/a'), 'ok')
+  assert.equal(calls.mock.callCount(), 2)
+})
+
+test('the client never replays a write on service failure', async t => {
+  const calls = t.mock.method(globalThis, 'fetch', async () => failure(503))
+  await assert.rejects(api.apiRequest('/a', { method: 'PATCH' }), { status: 503 })
+  assert.equal(calls.mock.callCount(), 1)
+})

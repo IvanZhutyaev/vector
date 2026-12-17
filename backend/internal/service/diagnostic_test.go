@@ -2,9 +2,8 @@ package service
 
 import (
 	"encoding/json"
+	"errors"
 	"testing"
-
-	"github.com/IvanZhutyaev/vector/backend/internal/model"
 )
 
 func validReport() json.RawMessage {
@@ -53,13 +52,26 @@ func TestValidateDiagnosticResultRejectsUnknownComplexity(t *testing.T) {
 	}
 }
 
-func TestUpdateTaskDraftValidationFields(t *testing.T) {
-	draft := model.TaskDraft{
-		Title:              "Valid title",
-		ProblemDescription: "Valid problem",
-		Goal:               "Valid goal",
-	}
-	if draft.Title == "" || draft.ProblemDescription == "" || draft.Goal == "" {
-		t.Fatal("test draft unexpectedly invalid")
+func TestDiagnosticReportRejectsIncompleteDraftAndEmptyEvidence(t *testing.T) {
+	for _, field := range []string{"title", "problem_description", "goal", "root_causes", "expected_results", "preliminary_kpis", "required_data", "risks", "next_actions"} {
+		t.Run(field, func(t *testing.T) {
+			var report map[string]any
+			if err := json.Unmarshal(validReport(), &report); err != nil {
+				t.Fatal(err)
+			}
+			draft := report["task_draft"].(map[string]any)
+			if _, ok := draft[field]; ok {
+				draft[field] = "   "
+			} else {
+				report[field] = []any{}
+			}
+			raw, err := json.Marshal(report)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := validateDiagnosticResult(raw); !errors.Is(err, ErrDiagnosticIncomplete) {
+				t.Fatalf("missing %s: %v", field, err)
+			}
+		})
 	}
 }

@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "test:coverage": "node --experimental-strip-types --experimental-test-coverage --test-coverage-include=\"src/services/*.ts\" --test-coverage-lines=95 --test-coverage-branches=85 --test tests/*.test.mjs",
     "build": "vue-tsc -b && vite build",
     "preview": "vite preview",
     "predev": "node scripts/prepare-ocr.mjs",
