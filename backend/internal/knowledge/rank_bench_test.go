@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// Use the same candidate ordering on every iteration. retrieve sorts in place.
+// Keep the input copy in the measurement for comparison with the original in-place sorts.
 func BenchmarkRetrieve(b *testing.B) {
 	for _, n := range []int{32, 256, 1024} {
 		b.Run(fmt.Sprintf("passages-%d", n), func(b *testing.B) {
@@ -21,7 +21,7 @@ func BenchmarkRetrieve(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
 				copy(items, corpus)
-				if hits := retrieve(items, false, "Сколько часов склад проверяет состояние товара?"); len(hits) != 6 {
+				if hits := retrieve(items, "Сколько часов склад проверяет состояние товара?"); len(hits) != 6 {
 					b.Fatalf("expected 6 passages, got %d", len(hits))
 				}
 			}

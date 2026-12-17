@@ -80,7 +80,7 @@ func (h *Handler) Discover(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	items, err := s.search(r.Context(), r.PathValue("id"), "", aiclient.Vector{})
+	items, err := s.documentPassages(r.Context(), r.PathValue("id"))
 	if err != nil {
 		unavailable(w)
 		return
@@ -155,7 +155,7 @@ func (h *Handler) SaveProcesses(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx, id := r.Context(), r.PathValue("id")
-	items, err := s.search(ctx, id, "", aiclient.Vector{})
+	items, err := s.documentPassages(ctx, id)
 	if err != nil {
 		unavailable(w)
 		return

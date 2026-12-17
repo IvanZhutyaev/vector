@@ -115,28 +115,27 @@ func (h *Handler) consult(ctx context.Context, s scope, in copilotInput) (aiclie
 			return empty, err
 		}
 		data.Evidence = append(data.Evidence, models...)
-		vector, err := h.AI.Embed(ctx, query)
-		if err != nil && ctx.Err() != nil {
-			return empty, ctx.Err()
-		}
-		// PostgreSQL full-text search still works when the encoder is unavailable.
-		items, err := s.search(ctx, in.DocumentID, query, vector)
+		matches, err := h.lookup(ctx, s, in.DocumentID, query)
 		if err != nil {
 			return empty, err
 		}
-		if in.DocumentID != "" && len(items) == 0 {
+		if in.DocumentID != "" && matches.total == 0 {
 			return empty, errNoEvidence
 		}
 		search = "lexical"
-		for _, p := range items {
-			if p.semantic != 0 {
-				search = "hybrid"
-				break
-			}
+		if matches.hybrid {
+			search = "hybrid"
 		}
-		hits := retrieve(items, false, query)
+		hits := matches.hits
 		if in.DocumentID != "" && len(hits) == 0 {
-			hits = retrieve(items, true, "")
+			items, err := s.documentPassages(ctx, in.DocumentID)
+			if err != nil {
+				return empty, err
+			}
+			if len(items) == 0 {
+				return empty, errNoEvidence
+			}
+			hits = overview(items)
 			search = "overview"
 		}
 		for _, p := range hits {

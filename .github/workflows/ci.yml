@@ -106,8 +106,8 @@ jobs:
           MIGRATOR="$RUNNER_TEMP/covered/migrate" bash scripts/ci/verify-release-db.sh
           export APP_ENV=production CORS_ORIGIN=https://vector.example.org
           export DATABASE_URL="postgres://vector_app:$APP_DB_PASSWORD@127.0.0.1:5432/vector_test?sslmode=disable"
-          (cd backend && VECTOR_TEST_DATABASE_URL="$DATABASE_URL" go test -tags=integration -run ^TestPilotDecisionTransaction$ -count=1 \
-            -covermode=atomic -coverprofile="$RUNNER_TEMP/coverage/postgres.out" ./internal/repository)
+          (cd backend && VECTOR_TEST_DATABASE_URL="$DATABASE_URL" go test -tags=integration -run '^(TestPilotDecisionTransaction|TestSearchSnapshot|TestLatestDiagnostics)$' -count=1 \
+            -covermode=atomic -coverprofile="$RUNNER_TEMP/coverage/postgres.out" ./internal/repository ./internal/knowledge)
           (cd ai && unset APP_ENV && exec python -m uvicorn app.main:app --host 127.0.0.1 --port 8010) &
           ai_pid=$!
           # All release suites share a loopback IP including MFA and session checks.

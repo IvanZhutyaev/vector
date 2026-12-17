@@ -80,7 +80,7 @@ func (r *DiagnosticRepository) ListByUser(ctx context.Context, userID string, li
 		       ai_source, created_at, updated_at, completed_at
 		FROM diagnostics
 		WHERE user_id = $1
-		ORDER BY created_at DESC
+		ORDER BY created_at DESC, id
 		LIMIT $2 OFFSET $3
 	`, userID, limit, offset)
 	if err != nil {

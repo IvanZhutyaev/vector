@@ -5,36 +5,18 @@ package repository
 import (
 	"context"
 	"errors"
-	"os"
 	"testing"
 	"time"
 
 	"github.com/IvanZhutyaev/vector/backend/internal/model"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/IvanZhutyaev/vector/backend/internal/testdb"
 )
 
 // This test writes synthetic rows only to the disposable, migrated CI database.
 func TestPilotDecisionTransaction(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
-	url := os.Getenv("VECTOR_TEST_DATABASE_URL")
-	if url == "" {
-		t.Fatal("set VECTOR_TEST_DATABASE_URL to the disposable vector_test database")
-	}
-	cfg, err := pgxpool.ParseConfig(url)
-	if err != nil {
-		t.Fatal("invalid test database configuration")
-	}
-	c := cfg.ConnConfig
-	if c.Host != "127.0.0.1" || c.Database != "vector_test" || c.User != "vector_app" || len(c.Fallbacks) != 0 {
-		t.Fatal("expected the loopback CI database and application role")
-	}
-	pool, err := pgxpool.NewWithConfig(ctx, cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer pool.Close()
-
+	pool := testdb.Open(t)
 	id := func(query string, args ...any) string {
 		t.Helper()
 		var value string

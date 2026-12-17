@@ -101,34 +101,3 @@ func (s scope) remove(ctx context.Context, id string) (bool, error) {
 	tag, err := s.db.Exec(ctx, `DELETE FROM knowledge_documents WHERE owner_id=$1 AND company_id=$2 AND id=$3`, s.owner, s.company, id)
 	return tag.RowsAffected() == 1, err
 }
-
-// Exact search over a bounded private collection. No global nearest neighbours are
-// fetched or filtered after ranking. Vectors from a different model are never mixed.
-func (s scope) search(ctx context.Context, id, question string, query aiclient.Vector, selected ...string) ([]passage, error) {
-	rows, err := s.db.Query(ctx, `
-        WITH q AS (
-          SELECT to_tsquery('russian',coalesce(string_agg(quote_literal(t),' | '),'')) AS terms
-          FROM unnest(tsvector_to_array(to_tsvector('russian',$3))) t
-        )
-        SELECT d.id,d.title,d.version,c.seq,c.location,c.body,
-            CASE WHEN d.encoder=$4 AND $4<>'' THEN c.embedding END,
-            ts_rank_cd(c.terms,q.terms,32)
-        FROM knowledge_documents d JOIN knowledge_chunks c ON c.document_id=d.id CROSS JOIN q
-        WHERE d.owner_id=$1 AND d.company_id=$2 AND ($5='' OR d.id::text=$5) AND ($6::text[] IS NULL OR d.id::text=ANY($6))
-        ORDER BY d.created_at DESC,d.id,c.seq`, s.owner, s.company, question, query.Encoder, id, selected)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []passage
-	for rows.Next() {
-		var x passage
-		var vector []float32
-		if err := rows.Scan(&x.DocumentID, &x.Title, &x.Version, &x.Seq, &x.Location, &x.Text, &vector, &x.lexical); err != nil {
-			return nil, err
-		}
-		x.semantic = dot(vector, query.Values)
-		items = append(items, x)
-	}
-	return items, rows.Err()
-}

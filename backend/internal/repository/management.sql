@@ -1,4 +1,4 @@
-WITH company AS (
+WITH RECURSIVE company AS (
     SELECT id, name FROM companies WHERE owner_id=$1 AND ($2='' OR id::text=$2) ORDER BY created_at, id LIMIT 1
 ), portfolio AS (
     SELECT t.id, t.title, t.status, t.deadline, t.created_at, t.budget_max, t.currency,
@@ -18,8 +18,10 @@ WITH company AS (
            count(*) FILTER (WHERE pilot IS NULL AND status <> 'COMPLETED' AND (currency <> 'RUB' OR budget_max IS NULL)) AS unpriced,
            sum(agreed_amount) FILTER (WHERE pilot IN ('ACTIVE','REVISION_REQUESTED','SUBMITTED') AND pilot_currency='RUB') AS committed
     FROM portfolio
+), window_start AS (
+    SELECT (date_trunc('month',now() AT TIME ZONE 'UTC') - interval '11 months') AT TIME ZONE 'UTC' AS since
 ), calendar AS (
-    SELECT generate_series(date_trunc('month',now() AT TIME ZONE 'UTC') - interval '11 months',
+    SELECT generate_series((SELECT since FROM window_start) AT TIME ZONE 'UTC',
                            date_trunc('month',now() AT TIME ZONE 'UTC'), interval '1 month') AS month
 ), events AS (
     SELECT date_trunc('month', e.at AT TIME ZONE 'UTC') AS month,
@@ -31,7 +33,7 @@ WITH company AS (
     FROM portfolio
     CROSS JOIN LATERAL (VALUES ('request',created_at), ('pilot',started),
          ('accepted', CASE WHEN pilot='ACCEPTED' THEN decided_at END)) AS e(kind,at)
-    WHERE e.at IS NOT NULL AND e.at<=now()
+    WHERE e.at BETWEEN (SELECT since FROM window_start) AND now()
     GROUP BY 1
 ), targets AS (
     -- Compare only reported results for measurable KPIs with an explicit direction.
@@ -44,7 +46,7 @@ WITH company AS (
     CROSS JOIN LATERAL jsonb_array_elements(p.kpi_snapshot) k
     CROSS JOIN LATERAL (SELECT value AS r FROM jsonb_array_elements(p.results)
                          WHERE value->>'name'=k->>'name' LIMIT 1) result
-    WHERE p.pilot='ACCEPTED' AND p.decided_at<=now() AND k->>'direction' IN ('increase','decrease')
+    WHERE p.pilot='ACCEPTED' AND p.decided_at BETWEEN (SELECT since FROM window_start) AND now() AND k->>'direction' IN ('increase','decrease')
       AND jsonb_typeof(k->'target')='number' AND jsonb_typeof(r->'actual_value')='number'
     GROUP BY 1
 ), history AS (
@@ -56,12 +58,25 @@ WITH company AS (
 ), upcoming AS (
     SELECT id, title, status, deadline, pilot FROM portfolio WHERE status <> 'COMPLETED'
     ORDER BY coalesce(pilot='SUBMITTED',false) DESC, deadline ASC NULLS LAST, created_at DESC LIMIT 6
-), facts AS (
-    SELECT DISTINCT ON (result_data->'process_facts'->>'label') id, coalesce(completed_at,created_at) AS measured_at,
-           task_draft->>'title' AS title, result_data->'process_facts' AS data
-    FROM diagnostics WHERE user_id=$1 AND company_id=(SELECT id FROM company) AND status='COMPLETED'
+), labeled AS NOT MATERIALIZED (
+    SELECT id, result_data->'process_facts'->>'label' AS label, coalesce(completed_at,created_at) AS measured
+    FROM diagnostics
+    WHERE user_id=$1 AND company_id=(SELECT id FROM company) AND status='COMPLETED'
       AND result_data->'process_facts'->>'label' IS NOT NULL
-    ORDER BY result_data->'process_facts'->>'label', coalesce(completed_at,created_at) DESC, id
+), latest_facts AS (
+    -- One index seek per process label, skipping all older reports in that group.
+    (SELECT id,label FROM labeled ORDER BY label,measured DESC,id LIMIT 1)
+    UNION ALL
+    SELECT next_fact.* FROM latest_facts prev
+    CROSS JOIN LATERAL (
+        SELECT id,label FROM labeled WHERE label > prev.label
+        ORDER BY label,measured DESC,id LIMIT 1
+    ) next_fact
+), facts AS (
+    -- Read report JSON only for the winner in each process category.
+    SELECT d.id, coalesce(d.completed_at,d.created_at) AS measured_at,
+           d.task_draft->>'title' AS title, d.result_data->'process_facts' AS data
+    FROM latest_facts f JOIN diagnostics d ON d.id=f.id
 ), opportunities AS (
     SELECT 'audit' AS origin, d.id, d.title, d.audited_at AS measured_at, a.ordinality AS position, a.value AS data
     FROM knowledge_documents d CROSS JOIN LATERAL jsonb_array_elements(d.audit_items) WITH ORDINALITY a

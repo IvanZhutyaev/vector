@@ -212,37 +212,25 @@ func (h *Handler) Query(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) read(ctx context.Context, s scope, input query) (result, error) {
 	out := result{Search: "lexical", Answer: aiclient.Answer{Provider: "none", Claims: []aiclient.Claim{}, Steps: []aiclient.Claim{}}}
-	var vector aiclient.Vector
-	var err error
-	if !input.Analysis {
-		vector, err = h.AI.Embed(ctx, input.Question)
-		if err != nil && ctx.Err() != nil {
-			return out, ctx.Err()
+	if input.Analysis {
+		items, err := s.documentPassages(ctx, input.DocumentID)
+		if err != nil {
+			return out, err
 		}
-	} else {
 		out.Search = "overview"
-	}
-	items, err := s.search(ctx, input.DocumentID, input.Question, vector, input.DocumentIDs...)
-	if err != nil {
-		return out, err
-	}
-	if len(input.DocumentIDs) > 0 {
-		found := map[string]bool{}
-		for _, item := range items {
-			found[item.DocumentID] = true
+		out.Total = len(items)
+		out.Sources = overview(items)
+	} else {
+		matches, err := h.lookup(ctx, s, input.DocumentID, input.Question, input.DocumentIDs...)
+		if err != nil {
+			return out, err
 		}
-		if len(found) != len(input.DocumentIDs) {
-			return out, nil
-		}
-	}
-	out.Total = len(items)
-	for _, item := range items {
-		if item.semantic != 0 {
+		out.Total = matches.total
+		out.Sources = matches.hits
+		if matches.hybrid {
 			out.Search = "hybrid"
-			break
 		}
 	}
-	out.Sources = retrieve(items, input.Analysis, input.Question, input.DocumentIDs...)
 	if len(out.Sources) == 0 {
 		return out, nil
 	}
@@ -252,6 +240,7 @@ func (h *Handler) read(ctx context.Context, s scope, input query) (result, error
 		texts[i] = p.Text
 		documents[i] = p.DocumentID
 	}
+	var err error
 	out.Answer, err = h.AI.Read(ctx, input.Question, input.Analysis, texts, documents)
 	return out, err
 }
@@ -267,7 +256,7 @@ func (h *Handler) Audit(w http.ResponseWriter, r *http.Request) {
 		invalid(w, "Выберите документ для аудита.")
 		return
 	}
-	items, err := s.search(r.Context(), id, "", aiclient.Vector{})
+	items, err := s.documentPassages(r.Context(), id)
 	if err != nil {
 		unavailable(w)
 		return
