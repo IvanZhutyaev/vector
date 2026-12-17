@@ -1,6 +1,6 @@
 # История версий «Вектора»
 
-[English overview](README.md) · [Руководство](docs/guide.md) · [Все выпуски](https://github.com/IvanZhutyaev/vector/releases)
+[English overview](README.md) · [Документация](docs/README.md) · [Все выпуски](https://github.com/IvanZhutyaev/vector/releases)
 
 ## v0.11.0 — 16 декабря 2026
 

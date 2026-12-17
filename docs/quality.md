@@ -1,6 +1,6 @@
 # Как проверить «Вектор»
 
-[Руководство](guide.md) · [Все запуски GitHub Actions](https://github.com/IvanZhutyaev/vector/actions) · [Проверка демо](demo.md#локальная-проверка)
+[Документация](README.md) · [Запуск](guide.md) · [Все запуски GitHub Actions](https://github.com/IvanZhutyaev/vector/actions) · [Проверка демо](demo.md#локальная-проверка)
 
 Для проверки pull request откройте вкладку **Checks**. На ветке `main` те же проверки можно запустить вручную через **Actions → Run workflow**.
 
@@ -10,6 +10,64 @@
 | [Browser demo](../.github/workflows/demo.yml) | Совпадение HTML из автономного ZIP с новой сборкой страницы, основные действия и прямые ссылки в Chromium, работу архива без сети |
 | [Container compatibility](../.github/workflows/containers.yml) | При изменениях образов или зависимостей собирает контейнеры, проверяет запуск API и мигратора, выполняет тесты фронтенда и проверку nginx. Запускает тесты AI Core с зависимостями RAG и без них, проверяет импорт нативных библиотек |
 | [Contracts and security](../.github/workflows/quality.yml) | Структуру OpenAPI, совпадение методов и путей Go, локальные ссылки и якоря Markdown, ошибки Python, секреты и известные уязвимости зависимостей. Запускается также каждый понедельник |
+
+## Автоматические проверки
+
+GitHub Actions запускает `Vector CI` при пушах и pull request, доступен также ручной запуск. Сборка использует Node.js 24, версию Go из `backend/go.mod`, Python 3.13 и временный PostgreSQL 16. AI Core использует демонстрационные ответы. Ключ внешнего провайдера не нужен.
+
+После успешной проверки `main` в разделе Actions доступен архив на семь дней. Внутри — статика Vue, Linux-бинарник API, код AI Core и список Python-зависимостей. Развёртывание на сервере остаётся отдельным шагом по [DEPLOY.md](../DEPLOY.md).
+
+Для локальной проверки из корня проекта в Bash после установки зависимостей и активации окружения Python выполните команды ниже.
+
+```bash
+(cd frontend && npm ci && npm test && npm run build)
+(cd backend && go test ./... && go build -o /tmp/vector-api ./cmd/api)
+(cd ai && AI_USE_MOCK=1 python -m unittest discover)
+```
+
+### Сквозные сценарии и демо-профили
+
+Тесты создают аккаунты, документы, задачи и пилоты. Укажите адрес API с отдельной тестовой базой в `VECTOR_API_URL`. Для сквозных сценариев переменная обязательна. Ниже пример для адреса, который использует CI.
+
+```bash
+export VECTOR_API_URL=http://127.0.0.1:5173/api/v1
+python3 scripts/e2e/e2e_scenario.py
+python3 scripts/e2e/e2e_knowledge.py
+python3 scripts/e2e/e2e_processes.py
+python3 scripts/check-sessions.py
+python3 scripts/check-operations.py
+```
+
+[Сценарий пилота](../scripts/e2e/e2e_scenario.py) проверяет сравнение двух исполнителей, приватность диалогов, этапы, доработку и попадание обоих KPI в аналитику. [Проверка моделей процессов](../scripts/e2e/e2e_processes.py) создаёт два аккаунта и проверяет публикацию личного черновика. Для обязательного участия локальной модели задайте `VECTOR_REQUIRE_RAG=1`.
+
+[Проверка отчётов](../scripts/acceptance-ui.py) на [изолированном стенде](../DEPLOY.md) скачивает PDF, DOCX и XLSX и сверяет источники в DOCX и XLSX.
+
+[Скрипт подготовки профилей](../scripts/fill_profiles.py) нужен только для демонстрации в локальной среде. Каждый запуск создаёт новую пару аккаунтов в тестовой базе. Он попросит общий пароль двух новых пользователей и выведет их адреса. Для автоматического запуска задайте `VECTOR_DEMO_PASSWORD` через временную переменную окружения. В репозитории пароля нет.
+
+```bash
+VECTOR_API_URL=http://127.0.0.1:8080/api/v1 python3 scripts/fill_profiles.py
+```
+
+Данные кофейни и спецификация хранятся в [тестовом примере AI Core](../ai/tests/fixtures/coffee-shop.json). [Профиль исполнителя](../scripts/fixtures/executor.json) содержит навыки и проекты. Сценарий «Севера» в браузере от этих профилей не зависит.
+
+### Зависимости и повторная сборка
+
+- **Frontend.** Используйте Node.js 24 и `npm ci`. Точные версии зафиксированы в [package-lock.json](../frontend/package-lock.json). Тесты Pinia запускаются вместе с остальными тестами через `npm test` и используют Vite без запуска внешнего сервера.
+- **Go.** Версия компилятора указана в [go.mod](../backend/go.mod). В каталоге `backend` выполните `go mod verify`, `go mod tidy -diff`, `go vet ./...` и `go test ./...`. Команда `gofmt -l cmd internal` должна вернуть пустой список.
+- **AI Core.** В Docker используется Python 3.14, в основном CI — 3.13. Для Python 3.12–3.14 устанавливайте готовые списки точных версий. Для локальных эмбеддингов дополнительно установите RAG. Файлы рассчитаны на совместное использование.
+
+```bash
+python -m pip install -r ai/requirements.txt
+# Только для локального E5
+python -m pip install -r ai/requirements.txt -r ai/requirements-rag.txt
+python -m pip check
+```
+
+Для планового обновления прямых зависимостей измените [базовый список](../ai/requirements.in) или [список RAG](../ai/requirements-rag.in). Из корня запустите `bash scripts/lock-ai.sh` с установленным uv (проверено на 0.13.9). Скрипт обновит версии в двух файлах `.txt`. Сначала он разрешает базовые зависимости, затем использует их как ограничения для RAG. Проверьте изменения и прогоните тесты в двух чистых окружениях, с RAG и без него. Для обычной установки uv не нужен.
+
+При обновлении образов проверяйте [совместимость контейнеров](../.github/workflows/containers.yml). Для Node.js выбирайте [поддерживаемую LTS-ветку](https://github.com/nodejs/Release#release-schedule) и согласуйте версии разработки, сборки и CI. Для перехода на Python 3.15 нужен пакет ONNX Runtime с поддержкой этой версии. В текущем списке RAG закреплён `onnxruntime==1.32.0`, у которого нет сборки для CPython 3.15.
+
+Для проверки Vue оставлен TypeScript 6. Установленный `vue-tsc` загружает `typescript/lib/tsc`, а TypeScript 7.0.2 не экспортирует этот модуль. При обновлении `write-excel-file` проверьте `npm ls minimatch` и `npm audit`. Ограничение для `archiver-node@8` в [package.json](../frontend/package.json) можно убрать, когда дерево зависимостей без него пройдёт аудит и тесты экспорта.
 
 ## Покрытие Go
 
