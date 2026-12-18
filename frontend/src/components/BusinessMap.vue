@@ -14,6 +14,12 @@ const emit = defineEmits<{ select: [id: string]; next: [id?: string, inputs?: In
 const list = ref(false)
 const overview = computed(() => portfolio(props.processes))
 const selected = computed(() => overview.value.ranked.find(item => item.scenario.id === props.active)!)
+const otherLoss = computed(() => {
+  const net = overview.value.net
+  const current = selected.value.money?.net
+  if (net === null || current === undefined) return 0
+  return Math.max(0, Math.round(current - net))
+})
 const routes = [
   'M400 250 C306 250 328 130 226 130',
   'M400 250 C494 250 472 130 574 130',
@@ -94,7 +100,7 @@ function navigate(e: KeyboardEvent, i:number) {
           <span><i :style="{width: (100 - selected.scenario.reduction) + '%'}"></i></span>
         </div>
         <div class="process-forecast">
-          <div><small>Эффект в месяц</small><strong>{{ selected.money ? rub(selected.money.net) : 'Нет данных' }}</strong></div>
+          <div><small>По процессу в месяц</small><strong>{{ selected.money ? rub(selected.money.net) : 'Нет данных' }}</strong></div>
           <div><small>Окупаемость</small><strong>{{ selected.money ? paybackText(selected.money.payback) : 'Нет данных' }}</strong></div>
         </div>
         <div class="process-actions">
@@ -106,10 +112,11 @@ function navigate(e: KeyboardEvent, i:number) {
 
     <section class="summary-strip">
       <div><AppIcon name="clock" /><span>Резерв в месяц</span><strong>{{ format(overview.total) }} ч</strong></div>
-      <div><AppIcon name="sales" /><span>Эффект в месяц</span><strong>{{ overview.net === null ? 'Нет данных' : rub(overview.net) }}</strong></div>
-      <div class="summary-insight">
-        <AppIcon name="spark" /><b>С чего начать</b>
-        <p v-if="overview.total && overview.ranked[0]">
+      <div><AppIcon name="sales" /><span>По компании в месяц</span><strong>{{ overview.net === null ? 'Нет данных' : rub(overview.net) }}</strong></div>
+      <div class="summary-insight" aria-live="polite">
+        <AppIcon name="spark" /><b>{{ otherLoss ? 'Почему итог ниже' : 'С чего начать' }}</b>
+        <p v-if="otherLoss">У остальных процессов расходы на сопровождение превышают экономию на {{ rub(otherLoss) }} в месяц.</p>
+        <p v-else-if="overview.total && overview.ranked[0]">
           «{{ overview.ranked[0].scenario.label }}» даёт наибольшую экономию времени — {{ format(overview.ranked[0].time.saved) }} ч в месяц.
         </p>
         <p v-else>По текущим целям ни один процесс не высвобождает время.</p>
@@ -118,6 +125,18 @@ function navigate(e: KeyboardEvent, i:number) {
     <div class="map-footer">
       <details class="map-help">
       <summary>Как посчитан прогноз</summary>
+      <table class="map-breakdown">
+        <caption>Расчёт за месяц по процессам</caption>
+        <thead><tr><th scope="col">Процесс</th><th scope="col">Экономия</th><th scope="col">Эффект</th></tr></thead>
+        <tbody>
+          <tr v-for="{ scenario, money } in overview.ranked" :key="scenario.id">
+            <th scope="row">{{ scenario.label }}</th>
+            <td>{{ money ? rub(money.benefit) : '—' }}</td>
+            <td>{{ money ? rub(money.net) : '—' }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>Эффект равен экономии за вычетом сопровождения. Суммы в таблице округлены до рубля.</p>
       <p>Данные демонстрационные. Полосы на карте показывают долю времени, которую можно освободить. Приоритет получает процесс с наибольшей экономией часов. Денежный эффект учитывает долю времени, которая снизит расходы, и затраты на сопровождение. Разовые вложения входят в расчёт окупаемости.</p>
       <p>Итоги складываются по независимым процессам. Сопровождение оплачивается для каждого процесса отдельно, поэтому убыточный пилот может уменьшить общий эффект. Параметры каждого процесса можно изменить в разделе «Расчёт и ТЗ». Если данных недостаточно, общий денежный эффект не показывается.</p>
       </details>

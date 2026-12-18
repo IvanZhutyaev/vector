@@ -8,6 +8,9 @@ on:
       - 'ai/requirements*.txt'
       - 'backend/go.*'
       - 'frontend/package*.json'
+      - 'infrastructure/docker-compose.yml'
+      - 'scripts/operations/init-dev.py'
+      - 'scripts/e2e/check-workspace.py'
   pull_request:
     paths:
       - '.github/workflows/containers.yml'
@@ -16,6 +19,9 @@ on:
       - 'ai/requirements*.txt'
       - 'backend/go.*'
       - 'frontend/package*.json'
+      - 'infrastructure/docker-compose.yml'
+      - 'scripts/operations/init-dev.py'
+      - 'scripts/e2e/check-workspace.py'
   workflow_dispatch:
 
 permissions:
@@ -61,3 +67,34 @@ jobs:
               -v "$GITHUB_WORKSPACE/ai/tests:/app/tests:ro" "vector-ai:$rag" python -m unittest discover
           done
           docker run --rm vector-ai:1 python -c 'import numpy, onnxruntime, tokenizers'
+
+  workspace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Start a clean development workspace and exercise the browser session
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/browser"
+          source "$RUNNER_TEMP/browser/bin/activate"
+          pip install playwright==1.62.0
+          python -m playwright install --with-deps --only-shell chromium
+          test ! -f .env
+          stack() { docker compose -p vector-smoke -f infrastructure/docker-compose.yml "$@"; }
+          trap 'stack down --volumes' EXIT
+          stack config --format json | python -c '
+          import json, sys
+          services = json.load(sys.stdin)["services"]
+          ports = [p for s in services.values() for p in s["ports"]]
+          assert len(ports) == 4 and all(p["host_ip"] == "127.0.0.1" for p in ports)
+          assert services["ai"]["environment"]["AI_USE_MOCK"] == "1"'
+          python scripts/operations/init-dev.py
+          if python scripts/operations/init-dev.py; then exit 1; fi
+          stack --env-file .env up --build -d
+          for url in http://127.0.0.1:8080/readyz http://127.0.0.1:5173/; do
+            curl -fsS --retry 30 --retry-delay 2 --retry-all-errors --max-time 8 "$url" >/dev/null
+          done
+          python scripts/e2e/check-workspace.py

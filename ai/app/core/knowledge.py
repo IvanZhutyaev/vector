@@ -162,9 +162,9 @@ def generate(data: Reading, passages: list[str]) -> tuple[dict, str]:
         "(номер источника с 1). Не придумывай цифры и условия. Если ответа нет, верни пустые массивы. "
     )
     if data.analysis:
-        system += ("В claims опиши цель, важные ограничения и риски. В steps перечисли в порядке выполнения "
+        system += ("Для claims и steps цитируй предложения целиком без пересказа. В claims выбери цель, ограничения и риски. В steps перечисли в порядке выполнения "
                    "до шести отдельных действий из документа. Каждый шаг содержит text (кто что делает, "
-                   "до 90 символов) и source. Не включай в схему то, чего нет в документе.")
+                   "до 420 символов) и source. Не включай в схему то, чего нет в документе.")
         payload = json.dumps({"question": mask_pii(data.question)[0],
                               "sources": [{"id": i, "text": s} for i, s in enumerate(passages, 1)]}, ensure_ascii=False)
     else:
@@ -235,26 +235,36 @@ def _terms(text: str):
     return {word[:4] for word in re.findall(r"[а-яa-z]{4,}", text.lower().replace("ё", "е"))} - ignored
 
 
-def _grounded(text: str, passage: str):
-    numbers, terms = _numbers(text), _terms(text)
+def _sentences(passage: str):
     for line in re.split(r"\n+|(?<=[.!?])\s+", passage):
         sentence = " ".join(line.split())
+        if 1 <= len(sentence) <= 420:
+            yield sentence
+
+
+def _grounded(text: str, passage: str, *, suggestion=False):
+    # A model selects evidence. Only a source sentence may be displayed.
+    # Prefer an exact match over a similar, earlier sentence in the same chunk.
+    numbers, terms = _numbers(text), _terms(text)
+    candidates = []
+    for sentence in _sentences(passage):
         if text == sentence or text == sentence.rstrip(".!?"):
             return text
-        if not terms or not terms.intersection(_terms(sentence)):
+        # Copilot recommendations are separate from factual quotes.
+        if suggestion and not numbers and not _numbers(sentence) and terms:
+            if len(terms & _terms(sentence)) >= (len(terms) + 1) // 2 and not re.search(
+                r"\b(?:если|только|не|нельзя|без|запрещено|при условии)\b", sentence, re.I
+            ):
+                return text
+        if not numbers or numbers != _numbers(sentence) or len(terms) < 2:
             continue
-        # Always quote numerical facts and conditions verbatim. An incomplete
-        # excerpt such as "5 рабочих дней" loses the start of the period.
-        if numbers or _numbers(sentence) or re.search(r"\b(если|только|при условии)\b", sentence, re.I):
-            if (numbers == _numbers(sentence) and len(sentence) <= 420
-                    and len(terms & _terms(sentence)) >= min(len(terms), 2)):
-                return sentence
-        elif text in sentence or len(terms & _terms(sentence)) >= max(1, (len(terms) + 1) // 2):
-            return text
-    return ""
+        if len(terms & _terms(sentence)) >= max(2, (len(terms) * 2 + 2) // 3):
+            candidates.append(sentence)
+    # Restore the complete condition and unit only for an unambiguous match.
+    return candidates[0] if len(candidates) == 1 else ""
 
 
-def _validate(items, texts, limit):
+def _validate(items, texts, limit, *, suggestion=False):
     kept = []
     for item in items if isinstance(items, list) else []:
         if not isinstance(item, dict):
@@ -265,29 +275,62 @@ def _validate(items, texts, limit):
         text = " ".join(text.split())
         if not text or len(text) > 420 or detect_prompt_injection(text):
             continue
-        text = _grounded(text, texts[idx-1])
-        if not text:
+        text = _grounded(text, texts[idx-1], suggestion=suggestion)
+        if not text or detect_prompt_injection(text):
             continue
         if not any(row["text"] == text for row in kept):
             kept.append({"text": text, "source": idx})
     return kept[:limit]
 
 
-def _excerpt(texts: list[str], analysis: bool) -> dict:
-    sentences = []
+_QUESTION_WORDS = {"како", "кака", "каки", "когд", "чере", "поче", "срав", "доку", "спис", "врем"}
+
+
+def _unit(word: str) -> str:
+    first = word[0].lower()
+    return {"₽": "р", "п": "%"}.get(first, first)
+
+
+def _answers_quantity(question: str, sentence: str) -> bool:
+    """A price, a count and a duration cannot stand in for one another."""
+    requested = re.search(
+        r"\bсколько\s+(?:(?:рабочих|календарных)\s+)?(часов|минут|дней|рублей|процентов)\b",
+        question, re.I)
+    if requested:
+        return any(_unit(m["unit"]) == _unit(requested[1]) for m in _MEASURE.finditer(sentence))
+    return not re.search(r"\b(?:сколько|скольких|стоимость|цена|сумма)\b", question, re.I) or bool(_numbers(sentence))
+
+
+def _excerpt(texts: list[str], data: Reading) -> dict:
+    # Search all bounded passages before applying the output limit. A passage
+    # can contain unrelated actions and the answer may be its last sentence.
+    terms = _terms(data.question) - _QUESTION_WORDS
+    ranked = []
+    seen = set()
     for i, text in enumerate(texts, 1):
-        for line in re.split(r"\n+|(?<=[.!?])\s+(?=[А-ЯA-Z])", text):
-            line = line.strip()
-            if len(line) > 8:
-                sentences.append({"text": line[:300], "source": i})
-    return {"claims": sentences[:3], "steps": sentences[:6] if analysis and len(sentences) > 1 else []}
+        for sentence in _sentences(text):
+            if sentence in seen or len(sentence) < 9:
+                continue
+            if data.analysis:
+                score = 0
+            else:
+                score = len(terms & _terms(sentence))
+                if not terms or score < min(2, len(terms)) or score * 2 < len(terms):
+                    continue
+                if not _answers_quantity(data.question, sentence):
+                    continue
+            seen.add(sentence)
+            ranked.append((score, {"text": sentence, "source": i}))
+    ranked.sort(key=lambda hit: -hit[0])
+    rows = [item for _, item in ranked]
+    return {"claims": rows[:3], "steps": rows[:6] if data.analysis and len(rows) > 1 else []}
 
 
 # Deliberately narrow. Preserve subject, conditions, polarity and calendar qualifiers.
 _MEASURE = re.compile(
     r"(?<![\w+−-])(?P<value>\d+(?:[.,]\d+)?)\s*"
     r"(?P<calendar>(?:рабочих|календарных)\s+)?"
-    r"(?P<unit>час(?:а|ов)?|минут(?:а|ы|у)?|день|дня|дней|рубл(?:ь|я|ей)|₽|%)(?!\w)", re.I)
+    r"(?P<unit>час(?:а|ов)?|минут(?:а|ы|у)?|день|дня|дней|рубл(?:ь|я|ей)|₽|процент(?:а|ов)?|%)(?!\w)", re.I)
 
 
 def conflicting_claims(question, passages):
@@ -305,7 +348,7 @@ def conflicting_claims(question, passages):
             match = _MEASURE.search(sentence)
             if not match or len(re.findall(r"\d+(?:[.,]\d+)?", sentence)) != 1:
                 continue
-            unit = match["unit"][0].replace("₽", "р")
+            unit = _unit(match["unit"])
             key = (sentence[:match.start()], match["calendar"], unit, sentence[match.end():])
             number = Decimal(match["value"].replace(",", "."))
             claim = {"source": position, "text": quote}
@@ -330,7 +373,7 @@ def answer(data: Reading) -> dict:
     if not data.analysis and len(data.document_ids) == len(data.passages):
         pair = conflicting_claims(data.question, (
             (pos, data.document_ids[pos - 1], text) for pos, text in zip(positions, clean)))
-        if pair:
+        if pair and all(_answers_quantity(data.question, c["text"]) for c in pair):
             return {**empty, "provider": "extract", "conflict": True, "claims": pair}
     try:
         raw, provider = generate(data, clean)
@@ -338,8 +381,10 @@ def answer(data: Reading) -> dict:
         print(f"[knowledge] {type(exc).__name__}", flush=True)
         raw, provider = {}, "fallback"
     if provider in ("extract", "fallback"):
-        raw = _excerpt(clean, data.analysis)
+        raw = _excerpt(clean, data)
     claims = _validate(raw.get("claims"), clean, 3)
+    if not data.analysis:
+        claims = [c for c in claims if _answers_quantity(data.question, c["text"])]
     if not data.analysis and not _COMPARE.search(data.question) and len(claims) > 1:
         overlap = [len(_terms(c["text"]) & _terms(data.question)) for c in claims]
         # For a direct lookup keep the best matching excerpts, including ties.

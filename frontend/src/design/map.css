@@ -194,3 +194,13 @@
   .process-actions .button svg { display:none }
   .map-page .stage-heading .profile { font-size:.8rem }
 }
+
+.map-breakdown { width: 100%; max-width: 34rem; margin-block: 14px; border-collapse: collapse; font-variant-numeric: tabular-nums }
+.map-breakdown caption { text-align: left; color: var(--ink); font-weight: 700; margin-bottom: 6px }
+.map-breakdown :is(th,td) { text-align: right; padding: 6px 0; border-bottom: 1px solid var(--line) }
+.map-breakdown th:first-child { text-align: left }
+.map-breakdown td:last-child { color: var(--ink); font-weight: 700 }
+@media (max-width: 430px) {
+  .map-breakdown { font-size: .75rem }
+  .map-help { min-width: 0 }
+}

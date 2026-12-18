@@ -7,7 +7,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-vector}
       POSTGRES_DB: ${POSTGRES_DB:-vector}
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - vector_pg:/var/lib/postgresql/data
     healthcheck:
@@ -20,18 +20,20 @@ services:
     restart: unless-stopped
     build:
       context: ../ai
-    env_file:
-      # .env опционален: без него AI-сервис работает в режиме mock (USE_MOCK=1).
-      # Для реального GigaChat скопируйте .env.example в .env и заполните ключи.
-      - path: ../.env
-        required: false
-    # GIGACHAT_*/AI_USE_MOCK приходят из ../.env через env_file;
-    # не дублировать их в environment — интерполяция ${VAR} резолвится
-    # до пересоздания контейнера и затрёт значения пустыми строками.
+    # Keep database credentials and signing keys out of the AI container.
     environment:
       AI_PORT: 8000
+      AI_USE_MOCK: "${AI_USE_MOCK:-1}"
+      AI_MODE: "${AI_MODE:-configured}"
+      GIGACHAT_AUTH_KEY: "${GIGACHAT_AUTH_KEY:-}"
+      GIGACHAT_SCOPE: "${GIGACHAT_SCOPE:-GIGACHAT_API_PERS}"
+      GIGACHAT_CA_BUNDLE: "${GIGACHAT_CA_BUNDLE:-}"
+      RAG_ENCODER_DIR: "${RAG_ENCODER_DIR:-}"
+      RAG_LLM_URL: "${RAG_LLM_URL:-}"
+      RAG_LLM_MODEL: "${RAG_LLM_MODEL:-qwen2.5}"
+      RAG_LLM_KEY: "${RAG_LLM_KEY:-}"
     ports:
-      - "${AI_PORT:-8000}:8000"
+      - "127.0.0.1:${AI_PORT:-8000}:8000"
 
   backend:
     restart: unless-stopped
@@ -42,7 +44,8 @@ services:
       AI_BASE_URL: http://ai:8000
       # Keep requests to the internal AI service inside the Compose network.
       NO_PROXY: "${NO_PROXY:-},ai,localhost,127.0.0.1"
-      CORS_ORIGIN: ${CORS_ORIGIN:-*}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
+      MFA_SECRET: ${MFA_SECRET:-}
       JWT_SECRET: ${JWT_SECRET:-}
       AI_RATE_LIMIT_RPM: ${AI_RATE_LIMIT_RPM:-20}
       AUTH_RATE_LIMIT_RPM: ${AUTH_RATE_LIMIT_RPM:-10}
@@ -54,7 +57,7 @@ services:
       AI_OUTPUT_TOKEN_PRICE_RUB: ${AI_OUTPUT_TOKEN_PRICE_RUB:-500}
       DATABASE_URL: postgres://${POSTGRES_USER:-vector}:${POSTGRES_PASSWORD:-vector}@postgres:5432/${POSTGRES_DB:-vector}?sslmode=disable
     ports:
-      - "${BACKEND_PORT:-8080}:8080"
+      - "127.0.0.1:${BACKEND_PORT:-8080}:8080"
     depends_on:
       postgres:
         condition: service_healthy
@@ -73,7 +76,7 @@ services:
       # Значение из .env (localhost:8080) здесь не подходит — задаём явно.
       VITE_API_PROXY_TARGET: http://backend:8080
     ports:
-      - "5173:5173"
+      - "${VECTOR_WEB_BIND:-127.0.0.1}:5173:5173"
     depends_on:
       - backend
 

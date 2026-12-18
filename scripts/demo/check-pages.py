@@ -87,6 +87,13 @@ def journey(browser, base, width, height):
         visit("")
         check(".summary-strip", "180ч")
         check(".demo-scope", "безсерверногоИИ")
+        check(".process-forecast", "31000₽")
+        check(".summary-strip", "25000₽")
+        check(".summary-insight", "6000₽")
+        page.locator(".map-help summary").click()
+        check(".map-breakdown", "31000₽")
+        assert page.locator(".map-breakdown tbody tr").count() == 4
+        page.locator(".map-help summary").click()
         click("Гид по демо")
         check("dialog[open]", "100до80")
         click("Закрыть гид")

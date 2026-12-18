@@ -50,7 +50,9 @@ const scopeSQL = `
     SELECT coalesce(sum(chunk_count),0) AS total FROM docs
     HAVING $4::text[] IS NULL OR count(*)=cardinality($4)
  ), q AS (
-    SELECT to_tsquery('russian',coalesce(string_agg(quote_literal(t),' | '),'')) AS terms
+    -- The lexemes are already stemmed. Serialize each with PostgreSQL's
+    -- escaping rules, without applying the Russian dictionary a second time.
+    SELECT coalesce(string_agg(array_to_tsvector(ARRAY[t])::text,' | '),'')::tsquery AS terms
     FROM unnest(tsvector_to_array(to_tsvector('russian',$5))) t
  )
 `

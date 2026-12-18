@@ -103,3 +103,49 @@ class IngestionLimits(unittest.TestCase):
         with patch.object(k, "generate") as generate, self.assertRaisesRegex(ValueError, "oversized"):
             k.answer(k.Reading(question="Что?", passages=["а" * (k.CHUNK + 1)]))
         generate.assert_not_called()
+
+
+class EvidenceTests(unittest.TestCase):
+    def answer(self, question, passages, provider="extract"):
+        with patch.object(k, "generate", return_value=({}, provider)):
+            return k.answer(k.Reading(question=question, passages=passages))
+
+    def test_best_sentence_can_be_last_and_not_the_first_document(self):
+        target = "Мастер проверяет пломбу за 12 минут после остановки линии."
+        other = "Смена начинается утром. Участок закрыт. Пломбу привозит курьер."
+        for provider in ("extract", "fallback"):
+            out = self.answer("Сколько минут мастер проверяет пломбу?", [other, other + " " + target], provider)
+            self.assertEqual(out["claims"], [{"text": target, "source": 2}])
+            self.assertEqual(out["provider"], provider)
+
+    def test_topic_alone_is_not_an_answer(self):
+        for question in ("Сколько минут мастер проверяет пломбу?", "Какая зарплата у мастера?", "Какой срок?"):
+            out = self.answer(question, ["Мастер проверяет пломбу при запуске."])
+            self.assertEqual(out["claims"], [])
+
+    def test_do_not_turn_a_prohibition_into_permission(self):
+        quote = "Оператор не выдаёт груз без согласования."
+        generated = {"claims": [{"text": "Оператор выдаёт груз", "source": 1}]}
+        with patch.object(k, "generate", return_value=(generated, "gigachat")):
+            out = k.answer(k.Reading(question="Кто выдаёт груз?", passages=[quote]))
+        self.assertEqual(out["claims"], [])
+
+    def test_ambiguous_measurements_and_exact_later_match(self):
+        a = "Банк платит за 5 дней после приёмки."
+        b = "Банк платит за 5 дней после проверки."
+        self.assertFalse(k._grounded("Банк платит за 5 дней", a + " " + b))
+        self.assertEqual(k._grounded(b, a + " " + b), b)
+
+    def test_no_truncated_condition_or_duplicate_quote(self):
+        line = "Архив принимает договор после регистрации."
+        out = self.answer("Кто принимает договор?", ["Архив принимает договор " + "а" * 430, line, line])
+        self.assertEqual(out["claims"], [{"text": line, "source": 2}])
+
+    def test_quantity_requires_matching_unit_even_for_real_quotes(self):
+        quote = "Склад проверяет коробку за 2 минуты."
+        data = k.Reading(question="Сколько часов склад проверяет коробку?", passages=[quote])
+        for provider in ("extract", "fallback", "gigachat"):
+            with patch.object(k, "generate", return_value=({"claims": [{"text": quote, "source": 1}]}, provider)):
+                self.assertEqual(k.answer(data)["claims"], [])
+        self.assertTrue(k._answers_quantity("Сколько рублей?", "Комиссия 300 ₽."))
+        self.assertTrue(k._answers_quantity("Сколько процентов?", "Скидка 5%."))

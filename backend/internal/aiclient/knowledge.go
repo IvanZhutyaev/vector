@@ -1,6 +1,11 @@
 package aiclient
 
-import "context"
+import (
+	"context"
+	"errors"
+	"strings"
+	"unicode"
+)
 
 type Part struct {
 	Location string `json:"location"`
@@ -42,9 +47,68 @@ func (c *Client) Embed(ctx context.Context, question string) (Vector, error) {
 	return postJSON[Vector](ctx, c, "/internal/knowledge/query", map[string]any{"question": question})
 }
 func (c *Client) Read(ctx context.Context, question string, analysis bool, passages, documents []string) (Answer, error) {
-	return postJSON[Answer](ctx, c, "/internal/knowledge/answer", map[string]any{
+	answer, err := postJSON[Answer](ctx, c, "/internal/knowledge/answer", map[string]any{
 		"question": question, "analysis": analysis, "passages": passages, "document_ids": documents,
 	})
+	if err != nil {
+		return Answer{}, err
+	}
+	if !answer.supportedBy(passages, documents, analysis) {
+		return Answer{}, errors.New("AI Core returned invalid document references")
+	}
+	return answer, nil
+}
+
+// Verify references at the API boundary before exposing model output. A
+// substring alone could drop a negation, a condition or the subject.
+func (a Answer) supportedBy(passages, documents []string, analysis bool) bool {
+	if len(a.Claims) > 3 || len(a.Steps) > 6 || (!analysis && len(a.Steps) > 0) {
+		return false
+	}
+	for _, items := range [][]Claim{a.Claims, a.Steps} {
+		for _, item := range items {
+			if item.Source < 1 || item.Source > len(passages) || !quotedSentence(passages[item.Source-1], item.Text) {
+				return false
+			}
+		}
+	}
+	if !a.Conflict {
+		return true
+	}
+	if analysis || len(a.Claims) != 2 || len(documents) != len(passages) {
+		return false
+	}
+	first, second := documents[a.Claims[0].Source-1], documents[a.Claims[1].Source-1]
+	return first != "" && second != "" && first != second && a.Claims[0].Text != a.Claims[1].Text
+}
+
+func quotedSentence(passage, quote string) bool {
+	quote = strings.Join(strings.Fields(quote), " ")
+	if quote == "" {
+		return false
+	}
+	for line := range strings.SplitSeq(passage, "\n") {
+		start := 0
+		var previous rune
+		for i, r := range line {
+			if unicode.IsSpace(r) && strings.ContainsRune(".!?", previous) {
+				if sameSentence(line[start:i], quote) {
+					return true
+				}
+				start = i
+			}
+			previous = r
+		}
+		if sameSentence(line[start:], quote) {
+			return true
+		}
+	}
+	return false
+}
+
+func sameSentence(text, quote string) bool {
+	sentence := strings.Join(strings.Fields(text), " ")
+	return sentence == quote || strings.TrimRight(sentence, ".!?") == quote
 }
 
 type AuditItem struct {

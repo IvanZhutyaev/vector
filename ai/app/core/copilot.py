@@ -309,7 +309,7 @@ def consult(data: Request) -> dict:
         raw, provider = {}, "fallback"
     texts = [s.text for s in sources]
     additional = [c for c in knowledge._validate(raw.get("claims"), texts, 3) if c["source"] > len(fixed)]
-    steps = knowledge._validate(raw.get("steps"), texts, 2)
+    steps = knowledge._validate(raw.get("steps"), texts, 2, suggestion=True)
     steps = [s for s in steps if not re.search(r"\d|https?://", s["text"])
              and s["text"].rstrip(".") not in texts[s["source"] - 1]
              and all(s["text"].rstrip(".") != c["text"].rstrip(".") for c in additional)]

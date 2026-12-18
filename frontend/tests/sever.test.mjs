@@ -23,5 +23,7 @@ test('Sever demo uses the same workload in the library, map and management repor
     return saved
   })
   assert.deepEqual(savings, [100, 30, 40, 10])
-  assert.equal(forecast(savings[0], demoCosts()).net, 31000)
+  const monthly = savings.map(hours => forecast(hours, demoCosts()).net)
+  assert.deepEqual(monthly, [31000, -500, 4000, -9500])
+  assert.equal(monthly.reduce((total, net) => total + net, 0), 25000)
 })

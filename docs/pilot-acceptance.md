@@ -8,7 +8,7 @@ A customer approves a pilot in one tab and clicks **Accept** in another before t
 
 ## What happens at the database
 
-The [decision endpoint](https://github.com/IvanZhutyaev/vector/blob/v0.11.0/contracts/openapi.yaml#L1759-L1792) takes a pilot ID and a decision. The [Go service](https://github.com/IvanZhutyaev/vector/blob/v0.11.0/backend/internal/service/pilot.go#L158-L193) checks the customer role. The [repository](https://github.com/IvanZhutyaev/vector/blob/v0.11.0/backend/internal/repository/pilot.go#L276-L365) checks ownership and state while holding row locks.
+The [decision endpoint](https://github.com/IvanZhutyaev/vector/blob/v1.0.0/contracts/openapi.yaml#L1765-L1798) takes a pilot ID and a decision. The [Go service](https://github.com/IvanZhutyaev/vector/blob/v1.0.0/backend/internal/service/pilot.go#L140-L154) checks the customer role. The [repository](https://github.com/IvanZhutyaev/vector/blob/v1.0.0/backend/internal/repository/pilot_decision.go#L49-L102) checks ownership and state while holding row locks.
 
 | Step | Request A | Request B |
 | --- | --- | --- |
@@ -17,13 +17,13 @@ The [decision endpoint](https://github.com/IvanZhutyaev/vector/blob/v0.11.0/cont
 | 3 | Accepts the pilot, releases the reserve, completes the task and records the events in one transaction. | Waits until A commits. |
 | 4 | Commits and releases the locks. | Reads `COMPLETED` and exits with `ErrPilotState` before changing the reserve. |
 
-Either request can acquire the first lock. The [HTTP handler](https://github.com/IvanZhutyaev/vector/blob/v0.11.0/backend/internal/handler/pilot.go#L153-L157) maps the rejected transition to `409 INVALID_PILOT_STATE`. A client that lost the first response should reload the pilot to learn the outcome. The server does not replay the original success response.
+Either request can acquire the first lock. The [HTTP handler](https://github.com/IvanZhutyaev/vector/blob/v1.0.0/backend/internal/handler/pilot.go#L153-L157) maps the rejected transition to `409 INVALID_PILOT_STATE`. A client that lost the first response should reload the pilot to learn the outcome. The server does not replay the original success response.
 
 ## What if settlement fails halfway through?
 
-The pilot row has already changed to `ACCEPTED` when the [settlement query](https://github.com/IvanZhutyaev/vector/blob/v0.11.0/backend/internal/repository/pilot.go#L435-L452) runs. It can update only a reserve in state `HELD`. If it updates zero rows, the function returns an error. The deferred rollback undoes the pilot update and its audit trigger. A valid retry can still succeed.
+The pilot row has already changed to `ACCEPTED` when the [settlement query](https://github.com/IvanZhutyaev/vector/blob/v1.0.0/backend/internal/repository/pilot_decision.go#L143-L162) runs. It can update only a reserve in state `HELD`. If it updates zero rows, the function returns an error. The deferred rollback undoes the pilot update and its audit trigger. A valid retry can still succeed.
 
-The [integration test](https://github.com/IvanZhutyaev/vector/blob/v0.11.0/backend/internal/repository/pilot_transaction_test.go#L57-L104) checks the resulting database state directly.
+The [integration test](https://github.com/IvanZhutyaev/vector/blob/v1.0.0/backend/internal/repository/pilot_transaction_test.go#L57-L112) checks the resulting database state directly.
 
 | Input | Expected result |
 | --- | --- |
@@ -31,7 +31,7 @@ The [integration test](https://github.com/IvanZhutyaev/vector/blob/v0.11.0/backe
 | Customer accepts with no reserve | Task remains active, pilot remains submitted, no acceptance or trust event survives |
 | Two customer approvals with a simulated ₽1,000 reserve and a 12% fee | One commit, one conflict, one acceptance event, one trust event and one audit entry. The fee is ₽120 and the payout is ₽880. |
 
-[Vector CI](https://github.com/IvanZhutyaev/vector/actions/runs/49869772949) runs this test on a disposable database. See the [database setup](quality.md#покрытие-go) and the [separate HTTP error mapping test](../backend/internal/handler/http_test.go).
+[Vector CI](https://github.com/IvanZhutyaev/vector/actions/workflows/ci.yml) runs this test on a disposable database. See the [database setup](quality.md#покрытие-go) and the [separate HTTP error mapping test](../backend/internal/handler/http_test.go).
 
 ## Where the guarantee ends
 

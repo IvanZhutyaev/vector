@@ -128,3 +128,23 @@ func BenchmarkScopedSearch(b *testing.B) {
 		})
 	}
 }
+
+func TestRussianLexemes(t *testing.T) {
+	db := testdb.Open(t)
+	owner, company := testdb.Company(t, db)
+	s := scope{db, owner, company}
+	const line = "Диспетчер назначает машину."
+	doc, err := s.save(t.Context(), "График", "hash", aiclient.Index{Encoder: "lexical", Chunks: []aiclient.Chunk{
+		{Part: aiclient.Part{Location: "§1", Text: line}},
+	}}, "", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// назначает → назнача. A second pass through the dictionary loses the last vowel.
+	for _, q := range []string{"назначает", "назначает | 'отмена' & !машину", "назначает: * (машину)"} {
+		got, err := s.search(t.Context(), doc.ID, q, aiclient.Vector{})
+		if err != nil || len(got.hits) != 1 || got.hits[0].Text != line {
+			t.Fatalf("%q: hits=%v error=%v", q, got.hits, err)
+		}
+	}
+}

@@ -1,6 +1,6 @@
 # Команда и вклад участников
 
-[Документация](README.md) · [Демо](https://ivanzhutyaev.github.io/vector/) · [Архитектура](architecture.md) · [Код приёмки](../backend/internal/repository/pilot_decision.go) · [Выпуск v0.11.0](https://github.com/IvanZhutyaev/vector/releases/tag/v0.11.0)
+[Документация](README.md) · [Демо](https://ivanzhutyaev.github.io/vector/) · [Архитектура](architecture.md) · [Код приёмки](../backend/internal/repository/pilot_decision.go) · [Выпуск v1.0.0](https://github.com/IvanZhutyaev/vector/releases/tag/v1.0.0)
 
 ## Как работала команда
 

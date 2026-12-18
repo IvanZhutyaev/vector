@@ -6,7 +6,7 @@
 
 ## Запуск всего сразу
 
-В чистой копии с Docker Compose 2.24.4 или новее можно обойтись без `.env` и ключей. [Конфигурация разработки](../infrastructure/docker-compose.yml) публикует порты на сетевых интерфейсах. Используйте учебные данные.
+В чистой копии с Docker Compose 2.24.4 или новее можно обойтись без `.env` и ключей. [Конфигурация разработки](../infrastructure/docker-compose.yml) по умолчанию открывает порты только на `127.0.0.1`. Используйте учебные данные.
 
 ```bash
 docker compose -p vector-dev -f infrastructure/docker-compose.yml up --build
@@ -27,6 +27,19 @@ docker compose -p vector-dev -f infrastructure/docker-compose.yml up --build
 docker compose -p vector-dev -f infrastructure/docker-compose.yml down
 ```
 
+## Постоянное окружение разработки
+
+Перед **первым** запуском с новым томом данных можно создать постоянные ключи подписи, 2FA и отдельный пароль PostgreSQL. Нужен Python 3.12 или 3.13.
+
+```bash
+python3 scripts/operations/init-dev.py
+docker compose -p vector-dev --env-file .env -f infrastructure/docker-compose.yml up --build
+```
+
+Скрипт оставляет существующий `.env` без изменений. Для ранее созданного тома сохраните его исходный пароль базы. Замена пароля в файле не меняет его в PostgreSQL. Без постоянного ключа в разработке доступ по JWT придётся обновлять после перезапуска, настройка 2FA требует постоянного секрета.
+
+Для показа в доверенной локальной сети задайте `VECTOR_WEB_BIND` равным адресу сетевого интерфейса компьютера. Через веб-прокси станет доступен и API. Порты базы, AI Core и прямого доступа к Go остаются на loopback. Не выставляйте Vite в интернет.
+
 ## Настройка ИИ
 
 Чтобы изменить порты или провайдера, скопируйте [шаблон](../.env.example) в `.env`, сохранив существующие настройки. Для демонстрационных ответов задайте `AI_USE_MOCK=1` и оставьте адрес локальной модели пустым. Для GigaChat укажите `AI_USE_MOCK=0` и `GIGACHAT_AUTH_KEY`. Перед подключением проверьте [передачу данных](ai.md#какие-данные-могут-покидать-сервер). Для [локальной модели](models.md) есть отдельная инструкция.
@@ -39,7 +52,7 @@ docker compose -p vector-dev --env-file .env -f infrastructure/docker-compose.ym
 
 ## Запуск по частям
 
-Go и Vite читают корневой `.env`. При запуске из каталога `ai/` Python читает `ai/.env` и переменные процесса. В Compose Python получает настройки из корневого файла через `env_file`. Для новой локальной копии используйте команды PowerShell ниже.
+Go и Vite читают корневой `.env`. При запуске из каталога `ai/` Python читает `ai/.env` и переменные процесса. Compose передаёт Python только настройки AI Core. Для корневого файла используйте `--env-file .env`. Для новой локальной копии используйте команды PowerShell ниже.
 
 ```powershell
 if (!(Test-Path .env)) { Copy-Item .env.example .env }
