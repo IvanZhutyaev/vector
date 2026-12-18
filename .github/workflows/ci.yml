@@ -65,6 +65,12 @@ jobs:
           GIGACHAT_AUTH_KEY=synthetic-ci-configuration docker compose --env-file .env.stage -f infrastructure/docker-compose.prod.yml -f infrastructure/staging/online.yml config --format json | python scripts/operations/check-release.py stage
           ./deploy.sh prod init vector.example.org
           GIGACHAT_AUTH_KEY=synthetic-ci-configuration docker compose --env-file .env.prod -f infrastructure/docker-compose.prod.yml config --format json | python scripts/operations/check-release.py prod
+      - name: Validate monitoring configuration and alerts
+        run: |
+          image=$(GIGACHAT_AUTH_KEY=offline-fixture docker compose --env-file .env.offline -f infrastructure/docker-compose.prod.yml config --images prometheus)
+          for check in "check config prometheus.yml" "test rules test.yml"; do
+            docker run --rm --network none --entrypoint /bin/promtool -v "$PWD/infrastructure/monitoring:/rules:ro" -w /rules "$image" $check
+          done
       - name: Test and build Vue
         working-directory: frontend
         run: |
@@ -106,7 +112,7 @@ jobs:
           MIGRATOR="$RUNNER_TEMP/covered/migrate" bash scripts/ci/verify-release-db.sh
           export APP_ENV=production CORS_ORIGIN=https://vector.example.org
           export DATABASE_URL="postgres://vector_app:$APP_DB_PASSWORD@127.0.0.1:5432/vector_test?sslmode=disable"
-          (cd backend && VECTOR_TEST_DATABASE_URL="$DATABASE_URL" go test -tags=integration -run '^(TestPilotDecisionTransaction|TestSearchSnapshot|TestLatestDiagnostics)$' -count=1 \
+          (cd backend && VECTOR_TEST_DATABASE_URL="$DATABASE_URL" go test -tags=integration -run '^(TestPilotDecisionTransaction|TestSearchSnapshot|TestLatestDiagnostics|TestAccountSuspension)$' -count=1 \
             -covermode=atomic -coverprofile="$RUNNER_TEMP/coverage/postgres.out" ./internal/repository ./internal/knowledge)
           (cd ai && unset APP_ENV && exec python -m uvicorn app.main:app --host 127.0.0.1 --port 8010) &
           ai_pid=$!
@@ -130,15 +136,18 @@ jobs:
 
           # Reuse the disposable DB and AI fixture, but measure the release binary without counters.
           unset GOCOVERDIR
-          "$RUNNER_TEMP/vector-api" &
+          METRICS_ADDR=127.0.0.1:9191 "$RUNNER_TEMP/vector-api" &
           api_pid=$!
           curl -fsS --retry 10 --retry-delay 1 --retry-all-errors --max-time 8 http://127.0.0.1:5173/health/ready
           set -o pipefail
           python scripts/operations/acceptance.py --local-port 5173 --clients 8 --cycles 10 \
             --summary "$GITHUB_STEP_SUMMARY" | tee "$RUNNER_TEMP/metrics/load.json"
+          python scripts/e2e/check-observability.py healthy
+          kill -TERM "$ai_pid"
+          wait "$ai_pid" || true
+          python scripts/e2e/check-observability.py ai-offline
           kill -TERM "$api_pid"
           wait "$api_pid"
-          kill "$ai_pid"
           trap - EXIT
       - name: Publish service coverage and performance reports
         if: always()

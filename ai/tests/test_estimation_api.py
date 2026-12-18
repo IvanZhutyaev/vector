@@ -94,7 +94,7 @@ class RouteTests(unittest.TestCase):
         log = self.output.getvalue()
         for value in ("private-id", "private@example.org", CUSTOMER):
             self.assertNotIn(value, log)
-        trace = json.loads(log.split("[ESTIMATE] ")[1])
+        trace = json.loads(log.split("[ESTIMATE] ")[1].splitlines()[0])
         self.assertEqual(trace["implementation_rub"], [50000, 95200])
         self.assertNotIn("sources", data["result"])
 

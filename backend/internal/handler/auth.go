@@ -1,12 +1,14 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
 	"net/mail"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/IvanZhutyaev/vector/backend/internal/middleware"
@@ -88,8 +90,14 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	u, tokens, err := h.authService.Login(r.Context(), strings.TrimSpace(req.Email), req.Password, strings.TrimSpace(req.Code))
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+	u, tokens, err := h.authService.Login(ctx, strings.TrimSpace(req.Email), req.Password, strings.TrimSpace(req.Code))
 	if factorError(w, err) {
+		return
+	}
+	if err != nil && !errors.Is(err, service.ErrInvalidCredentials) {
+		writeError(w, http.StatusServiceUnavailable, "AUTH_UNAVAILABLE", "", nil)
 		return
 	}
 	if err != nil {
@@ -119,7 +127,13 @@ func (h *AuthHandler) Refresh(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "INVALID_REQUEST", err.Error(), nil)
 		return
 	}
-	tokens, err := h.authService.Refresh(r.Context(), req.RefreshToken)
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+	tokens, err := h.authService.Refresh(ctx, req.RefreshToken)
+	if err != nil && !errors.Is(err, service.ErrInvalidRefresh) {
+		writeError(w, http.StatusServiceUnavailable, "AUTH_UNAVAILABLE", "", nil)
+		return
+	}
 	if err != nil {
 		writeError(w, http.StatusUnauthorized, "INVALID_REFRESH_TOKEN", "Сессия истекла. Войдите снова.", nil)
 		return
@@ -154,7 +168,7 @@ func (h *AuthHandler) Me(w http.ResponseWriter, r *http.Request) {
 	userID := r.Context().Value(middleware.UserIDKey).(string)
 	u, err := h.authService.GetMe(r.Context(), userID)
 	if err != nil {
-		writeError(w, http.StatusNotFound, "USER_NOT_FOUND", err.Error(), nil)
+		writeError(w, http.StatusServiceUnavailable, "AUTH_UNAVAILABLE", "", nil)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{

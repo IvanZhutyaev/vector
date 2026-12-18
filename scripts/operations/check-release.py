@@ -26,3 +26,9 @@ if any(s.get("ports") for name, s in services.items() if name != "caddy"):
     sys.exit("Unexpected public port")
 if sys.argv[1] != "prod" and any(p.get("host_ip") != "127.0.0.1" for p in services["caddy"]["ports"]):
     sys.exit("Staging ports must be loopback only")
+
+runtime = services["backend"]["environment"]
+if runtime.get("TRUSTED_PROXY_HOST") != "frontend" or runtime.get("METRICS_ADDR") != ":9090":
+    sys.exit("Incorrect private backend configuration")
+if set(services["prometheus"]["networks"]) != {"monitoring"}:
+    sys.exit("Prometheus requires the dedicated monitoring network")

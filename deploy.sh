@@ -13,7 +13,7 @@ case "$mode" in
     export GIGACHAT_AUTH_KEY=offline-fixture ;;
   stage) project=vector-stage; port=59443; args+=(-f infrastructure/staging/online.yml) ;;
   prod) project=vector-prod; site=${3:-} ;;
-  *) fail 'Usage: ./deploy.sh offline|stage|prod init|up|activate|status|check|backup|restore-check|metrics|probe|verify|stop|rollback' ;;
+  *) fail 'Usage: ./deploy.sh offline|stage|prod init|up|activate|status|check|backup|restore-check|metrics|alerts|monitor|probe|verify|stop|rollback' ;;
 esac
 envfile=.env.$mode
 state=.operations/$mode
@@ -106,6 +106,10 @@ probe() {
   [[ "$mode" != offline ]] || fail 'Real provider probe is disabled in offline mode'
   compose exec -T ai python -m app.check_provider
 }
+alerts() {
+  compose exec -T backend wget -Y off -T 8 -qO- http://prometheus:9090/api/v1/alerts |
+    python3 scripts/operations/check-alerts.py
+}
 case "$action" in
   up|activate|rollback)
     compose config --format json | python3 scripts/operations/check-release.py "$mode"
@@ -138,11 +142,16 @@ case "$action" in
   status) compose ps -a ;;
   check) check ;;
   probe) probe ;;
-  metrics) compose exec -T caddy wget -Y off -qO- http://127.0.0.1:2019/metrics ;;
+  metrics)
+    compose exec -T caddy wget -Y off -qO- http://127.0.0.1:2019/metrics
+    compose exec -T backend wget -Y off -T 8 -qO- http://127.0.0.1:9090/metrics
+    ;;
+  alerts) alerts ;;
   backup) backup ;;
   restore-check) restore_check ;;
   monitor)
     check
+    alerts
     [[ -s $state/latest ]] || fail 'No backup'
     last="$state/backups/$(cat "$state/latest")"
     [[ -s "$last" && $(find "$last" -mmin -1560 -print) ]] || fail 'Backup missing or older than 26 hours'

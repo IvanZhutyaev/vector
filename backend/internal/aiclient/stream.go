@@ -23,7 +23,7 @@ func (c *Client) StreamDiagnosticMessage(ctx context.Context, input DiagnosticMe
 	}
 	c.applyModel(req)
 	req.Header.Set("Content-Type", "application/json")
-	res, err := c.post.Do(req)
+	res, err := send(c.post, req)
 	if err != nil {
 		return empty, err
 	}

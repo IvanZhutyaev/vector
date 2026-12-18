@@ -45,7 +45,9 @@ func (h *Health) Dependencies(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Health) Ready(w http.ResponseWriter, r *http.Request) {
-	if h.db == nil || !h.db.Healthy(r.Context()) {
+	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+	defer cancel()
+	if !h.db.Healthy(ctx) {
 		response.Error(w, http.StatusServiceUnavailable, "DB_UNAVAILABLE", "postgres is not reachable", nil)
 		return
 	}

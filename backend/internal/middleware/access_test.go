@@ -17,8 +17,11 @@ func TestSessionAccess(t *testing.T) {
 	const session = "20000000-0000-4000-8000-000000000002"
 	key := []byte("only for test tokens")
 	expires := time.Now().Add(time.Hour).Unix()
-	signed := func(method jwt.SigningMethod, subject, sid string, exp int64) string {
+	signed := func(method jwt.SigningMethod, subject, sid string, exp int64, issued ...int64) string {
 		claims := jwt.MapClaims{"sub": subject, "sid": sid}
+		if len(issued) > 0 {
+			claims["iat"] = issued[0]
+		}
 		if exp != 0 {
 			claims["exp"] = exp
 		}
@@ -37,6 +40,8 @@ func TestSessionAccess(t *testing.T) {
 	}{
 		{"missing", "", false, false, nil, 401},
 		{"wrong scheme", "Basic example", false, false, nil, 401},
+		{"duplicate", valid, false, false, nil, 401},
+		{"future", signed(jwt.SigningMethodHS256, user, session, expires, expires), false, false, nil, 401},
 		{"expired", signed(jwt.SigningMethodHS256, user, session, 1), false, false, nil, 401},
 		{"no expiry", signed(jwt.SigningMethodHS256, user, session, 0), false, false, nil, 401},
 		{"wrong algorithm", signed(jwt.SigningMethodHS384, user, session, expires), false, false, nil, 401},
@@ -49,7 +54,10 @@ func TestSessionAccess(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			checked, served := false, false
-			auth := Auth(key, func(_ context.Context, sid, uid string) (bool, error) {
+			auth := Auth(key, func(ctx context.Context, sid, uid string) (bool, error) {
+				if _, ok := ctx.Deadline(); !ok {
+					t.Error("unbounded session lookup")
+				}
 				checked = true
 				if sid != session || uid != user {
 					t.Error("wrong session binding")
@@ -65,6 +73,9 @@ func TestSessionAccess(t *testing.T) {
 			})
 			req := httptest.NewRequest("GET", "/api/v1/auth/me", nil)
 			req.Header.Set("Authorization", tc.header)
+			if tc.name == "duplicate" {
+				req.Header.Add("Authorization", valid)
+			}
 			w := httptest.NewRecorder()
 			auth(next).ServeHTTP(w, req)
 			if w.Code != tc.want || checked != tc.lookup || served != (tc.want == 204) {
@@ -75,7 +86,7 @@ func TestSessionAccess(t *testing.T) {
 }
 
 func TestRateLimitSeparatesAccountsAndGuests(t *testing.T) {
-	handler := RateLimit(1, time.Minute)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(204) }))
+	handler := NewProxy("").RateLimit(1, time.Minute)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(204) }))
 	for _, tc := range []struct {
 		user, ip string
 		want     int
@@ -111,6 +122,33 @@ func TestValidateUUIDParams(t *testing.T) {
 		mux.ServeHTTP(w, httptest.NewRequest("GET", "/tasks/"+path, nil))
 		if w.Code != want {
 			t.Errorf("%s got %d", path, w.Code)
+		}
+	}
+}
+
+func TestForwardedClient(t *testing.T) {
+	const peer = "192.0.2.1"
+	p := NewProxy(peer)
+	for _, tc := range []struct {
+		proxy   *Proxy
+		headers []string
+		want    string
+	}{
+		{NewProxy(""), []string{"192.0.2.2"}, peer},
+		{NewProxy("192.0.2.3"), []string{"192.0.2.2"}, peer},
+		{p, []string{"192.0.2.2"}, "192.0.2.2"},
+		{p, []string{"192.0.2.2, 192.0.2.3"}, peer},
+		{p, []string{"192.0.2.2", "192.0.2.3"}, peer},
+		{p, []string{"fe80::1%lo"}, peer},
+		{p, []string{"::ffff:192.0.2.2"}, "192.0.2.2"},
+	} {
+		r := httptest.NewRequest("GET", "/", nil)
+		r.RemoteAddr = peer + ":3333"
+		for _, ip := range tc.headers {
+			r.Header.Add("X-Forwarded-For", ip)
+		}
+		if got := tc.proxy.rateLimitKey(r); got != "ip:"+tc.want {
+			t.Errorf("%v: %s", tc.headers, got)
 		}
 	}
 }

@@ -2,10 +2,11 @@ package middleware
 
 import (
 	"context"
-
 	"net/http"
 	"strings"
+	"time"
 
+	"github.com/IvanZhutyaev/vector/backend/internal/response"
 	"github.com/golang-jwt/jwt/v5"
 )
 
@@ -14,57 +15,45 @@ type contextKey string
 const UserIDKey contextKey = "user_id"
 const SessionIDKey contextKey = "session_id"
 
+type accessClaims struct {
+	jwt.RegisteredClaims
+	SessionID string `json:"sid"`
+}
+
+func unauthorized(w http.ResponseWriter) {
+	w.Header().Set("WWW-Authenticate", "Bearer")
+	response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Требуется действующая сессия.", nil)
+}
+
 func Auth(jwtSecret []byte, active func(context.Context, string, string) (bool, error)) func(http.Handler) http.Handler {
+	parser := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"}), jwt.WithExpirationRequired(), jwt.WithIssuedAt())
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			authHeader := r.Header.Get("Authorization")
-			if authHeader == "" {
-				http.Error(w, `{"success":false,"error":{"code":"UNAUTHORIZED","message":"missing authorization header"}}`, http.StatusUnauthorized)
+			scheme, raw, ok := strings.Cut(r.Header.Get("Authorization"), " ")
+			if len(r.Header.Values("Authorization")) != 1 || !ok || !strings.EqualFold(scheme, "Bearer") || len(jwtSecret) == 0 {
+				unauthorized(w)
+				return
+			}
+			var claims accessClaims
+			token, err := parser.ParseWithClaims(raw, &claims, func(*jwt.Token) (any, error) { return jwtSecret, nil })
+			if err != nil || !token.Valid || !uuidPattern.MatchString(claims.Subject) || !uuidPattern.MatchString(claims.SessionID) {
+				unauthorized(w)
 				return
 			}
 
-			parts := strings.SplitN(authHeader, " ", 2)
-			if len(parts) != 2 || parts[0] != "Bearer" {
-				http.Error(w, `{"success":false,"error":{"code":"UNAUTHORIZED","message":"invalid authorization header"}}`, http.StatusUnauthorized)
-				return
-			}
-
-			token, err := jwt.Parse(parts[1], func(*jwt.Token) (any, error) { return jwtSecret, nil },
-				jwt.WithValidMethods([]string{"HS256"}), jwt.WithExpirationRequired())
-			if err != nil || !token.Valid {
-				http.Error(w, `{"success":false,"error":{"code":"UNAUTHORIZED","message":"invalid token"}}`, http.StatusUnauthorized)
-				return
-			}
-
-			claims, ok := token.Claims.(jwt.MapClaims)
-			if !ok {
-				http.Error(w, `{"success":false,"error":{"code":"UNAUTHORIZED","message":"invalid claims"}}`, http.StatusUnauthorized)
-				return
-			}
-
-			userID, ok := claims["sub"].(string)
-			if !ok {
-				http.Error(w, `{"success":false,"error":{"code":"UNAUTHORIZED","message":"missing subject"}}`, http.StatusUnauthorized)
-				return
-			}
-
-			sid, _ := claims["sid"].(string)
-			if !uuidPattern.MatchString(sid) || !uuidPattern.MatchString(userID) {
-				http.Error(w, "invalid session", http.StatusUnauthorized)
-				return
-			}
-			valid, err := active(r.Context(), sid, userID)
+			lookup, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+			valid, err := active(lookup, claims.SessionID, claims.Subject)
+			cancel()
 			if err != nil {
-				http.Error(w, "session service unavailable", http.StatusServiceUnavailable)
+				response.Error(w, http.StatusServiceUnavailable, "AUTH_UNAVAILABLE", "Сервис временно недоступен.", nil)
 				return
 			}
 			if !valid {
-				http.Error(w, "session expired", http.StatusUnauthorized)
+				unauthorized(w)
 				return
 			}
-
-			ctx := context.WithValue(r.Context(), UserIDKey, userID)
-			ctx = context.WithValue(ctx, SessionIDKey, sid)
+			ctx := context.WithValue(r.Context(), UserIDKey, claims.Subject)
+			ctx = context.WithValue(ctx, SessionIDKey, claims.SessionID)
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}

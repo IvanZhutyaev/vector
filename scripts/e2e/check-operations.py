@@ -41,6 +41,11 @@ def otp(secret, offset=0):
 
 
 owner_login, owner = register()
+for resource in ("stats", "users", "models", "ai-usage", "verifications", "tasks", "pilots"):
+    call("admin/" + resource, owner, expected=403)
+call("admin/models", owner, {"model": "unavailable"}, 403)
+call("admin/users/00000000-0000-4000-8000-000000000001/moderate", owner, {"action": "block"}, 403)
+call("admin/companies/00000000-0000-4000-8000-000000000001/verification", owner, {"action": "verify"}, 403)
 user_login, member = register()
 org = call("companies", owner, dict(name="Мастерская", industry="art", employee_count=7,
                                     description="Тест"), 201)["id"]

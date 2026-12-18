@@ -53,6 +53,9 @@ func totp(secret []byte, step int64) string {
 }
 
 func (s *AuthService) factorCipher() (cipher.AEAD, error) {
+	if len(s.factorKey) == 0 {
+		return nil, errors.New("persistent MFA key required")
+	}
 	mac := hmac.New(sha256.New, s.factorKey)
 	mac.Write([]byte("vector/account-factor/v1"))
 	block, err := aes.NewCipher(mac.Sum(nil))

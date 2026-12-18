@@ -57,13 +57,16 @@ func (r *UserRepository) GetByEmail(ctx context.Context, email string) (*model.U
 	return u, nil
 }
 
-func (r *UserRepository) Update(ctx context.Context, u *model.User) error {
+func (r *UserRepository) UpdateProfile(ctx context.Context, u *model.User) error {
 	err := r.db.QueryRow(ctx, `
 		UPDATE users
-		SET first_name = $1, last_name = $2, status = $3, updated_at = NOW()
-		WHERE id = $4
+		SET first_name = $1, last_name = $2, updated_at = NOW()
+		WHERE id = $3 AND status = 'active'
 		RETURNING updated_at
-	`, u.FirstName, u.LastName, u.Status, u.ID).Scan(&u.UpdatedAt)
+	`, u.FirstName, u.LastName, u.ID).Scan(&u.UpdatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrUserNotFound
+	}
 	return err
 }
 

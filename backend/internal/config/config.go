@@ -11,6 +11,8 @@ import (
 )
 
 type Config struct {
+	MetricsAddr               string
+	TrustedProxyHost          string
 	MFASecret                 string
 	Production                bool
 	Port                      string
@@ -56,6 +58,8 @@ func Load() Config {
 		loadEnvFiles()
 	}
 	return Config{
+		MetricsAddr:               os.Getenv("METRICS_ADDR"),
+		TrustedProxyHost:          os.Getenv("TRUSTED_PROXY_HOST"),
 		MFASecret:                 os.Getenv("MFA_SECRET"),
 		Production:                os.Getenv("APP_ENV") == "production",
 		Port:                      getenv("BACKEND_PORT", "8080"),

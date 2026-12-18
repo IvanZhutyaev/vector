@@ -53,12 +53,16 @@ func TestRejectInvalidInputsBeforeCallingService(t *testing.T) {
 
 func TestMapWorkflowErrors(t *testing.T) {
 	tasks, pilots := NewTaskHandler(nil), NewPilotHandler(nil)
+	admin := NewAdminHandler(nil, nil)
 	for _, tc := range []struct {
 		handler func(http.ResponseWriter, error)
 		err     error
 		status  int
 		code    string
 	}{
+		{admin.writeError, service.ErrAdminForbidden, 403, "FORBIDDEN"},
+		{admin.writeError, service.ModerationError("invalid action"), 400, "VALIDATION_ERROR"},
+		{admin.writeError, errors.New("private database detail"), 503, "ADMIN_UNAVAILABLE"},
 		{tasks.writeServiceError, service.ErrTaskRoleRequired, 403, "FORBIDDEN"},
 		{tasks.writeServiceError, repository.ErrDraftConflict, 409, "DRAFT_CONFLICT"},
 		{tasks.writeServiceError, service.ErrTaskNotFound, 404, "NOT_FOUND"},

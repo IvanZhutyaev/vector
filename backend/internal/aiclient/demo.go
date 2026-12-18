@@ -33,7 +33,7 @@ func (c *Client) Scenarios(ctx context.Context) ([]Scenario, error) {
 	if err != nil {
 		return nil, err
 	}
-	res, err := c.http.Do(req)
+	res, err := send(c.http, req)
 	if err != nil {
 		return nil, err
 	}

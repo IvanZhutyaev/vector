@@ -710,6 +710,8 @@ paths:
           description: После проверки пароля нужен код приложения или резервный код (FACTOR_REQUIRED)
         "429":
           description: Достигнут лимит попыток
+        "503":
+          description: Проверка сессии временно недоступна (AUTH_UNAVAILABLE)
   /api/v1/auth/factor:
     post:
       operationId: changeFactor
@@ -792,6 +794,8 @@ paths:
           description: Новая пара токенов
         "401":
           description: Недействительный refresh-токен
+        "503":
+          description: Проверка сессии временно недоступна (AUTH_UNAVAILABLE)
   /api/v1/auth/logout:
     post:
       operationId: authLogout
@@ -818,6 +822,8 @@ paths:
           description: Данные пользователя
         "401":
           description: Не авторизован
+        "503":
+          description: Проверка сессии временно недоступна (AUTH_UNAVAILABLE)
   /api/v1/companies:
     get:
       operationId: listCompanies

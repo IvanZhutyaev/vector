@@ -1,0 +1,37 @@
+groups:
+  - name: vector
+    rules:
+      - alert: VectorAPIDown
+        expr: up{job="vector-api"} == 0 or absent(up{job="vector-api"})
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: API не отдаёт метрики
+      - alert: VectorDependencyDown
+        expr: vector_dependency_up{job="vector-api"} == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: 'Нет связи с {{ $labels.dependency }}'
+      - alert: VectorServerErrors
+        expr: sum(increase(vector_http_requests_total{job="vector-api",route=~".+ /api/.*",status=~"5.."}[5m])) >= 5
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: Ошибки 5xx в прикладном API
+      - alert: VectorHandlerPanic
+        expr: increase(vector_http_panics_total{job="vector-api"}[5m]) > 0
+        labels: {severity: critical}
+        annotations:
+          summary: Аварийное завершение обработчика API
+      - alert: VectorPoolPressure
+        expr: vector_db_connections_in_use{job="vector-api"} / vector_db_connections_max{job="vector-api"} >= 0.9
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: Занято не менее 90% пула PostgreSQL
+      - alert: VectorAuthRateLimited
+        expr: sum(increase(vector_http_requests_total{job="vector-api",route=~"POST /api/v1/auth/.*",status="429"}[5m])) >= 20
+        labels: {severity: warning}
+        annotations:
+          summary: Частое ограничение запросов авторизации

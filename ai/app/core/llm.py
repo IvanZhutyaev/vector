@@ -10,6 +10,7 @@ import httpx
 from openai import OpenAI
 from app.core.config import settings
 from app.core import runtime
+from app.core.observability import request_id
 from app.core.mock import get_mock_response
 from app.core.security import mask_pii, unmask_pii
 
@@ -85,7 +86,8 @@ def log_usage(kind: str, source: str, latency_ms: float,
     """Пишет одну JSON-строку в stdout — собирается в docker logs (ai_usage_logs)."""
     entry = _usage_entry(kind, source, latency_ms, prompt_tokens, completion_tokens, model)
     entry["ts"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    print(f"[USAGE] {json.dumps(entry, ensure_ascii=False)}", flush=True)
+    entry.update(event="ai_usage", request_id=request_id.get())
+    print(json.dumps(entry, ensure_ascii=False), flush=True)
 
 
 def client_for(provider: runtime.Provider) -> OpenAI:

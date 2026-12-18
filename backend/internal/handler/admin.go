@@ -145,13 +145,16 @@ func (h *AdminHandler) ModerateCompany(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *AdminHandler) writeError(w http.ResponseWriter, err error) {
+	var invalid service.ModerationError
 	switch {
 	case errors.Is(err, repository.ErrAdminForbidden), errors.Is(err, service.ErrAdminForbidden):
 		writeError(w, http.StatusForbidden, "FORBIDDEN", err.Error(), nil)
 	case errors.Is(err, repository.ErrUserNotFound), errors.Is(err, repository.ErrExecutorNotFound), errors.Is(err, repository.ErrCompanyNotFound):
 		writeError(w, http.StatusNotFound, "NOT_FOUND", err.Error(), nil)
-	default:
+	case errors.As(err, &invalid):
 		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error(), nil)
+	default:
+		writeError(w, http.StatusServiceUnavailable, "ADMIN_UNAVAILABLE", "", nil)
 	}
 }
 

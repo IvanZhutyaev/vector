@@ -6,6 +6,7 @@ from app.api.routes import router
 from app.api.internal import internal_router
 from app.core.config import settings
 from app.core.limiter import limiter
+from app.core.observability import RequestLog
 import os
 import uvicorn
 
@@ -21,6 +22,8 @@ app = FastAPI(
     version=__version__,
     openapi_url=None if settings.APP_ENV == "production" else "/openapi.json",
 )
+
+app.add_middleware(RequestLog)
 
 # Rate limiting
 app.state.limiter = limiter
@@ -57,5 +60,6 @@ if __name__ == "__main__":
         "app.main:app" if os.getenv("AI_RELOAD") == "1" else app,
         host=settings.AI_HOST,
         port=settings.AI_PORT,
+        access_log=False,
         reload=os.getenv("AI_RELOAD") == "1",
     )

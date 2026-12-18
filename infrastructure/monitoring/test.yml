@@ -1,0 +1,47 @@
+rule_files: [alerts.yml]
+evaluation_interval: 15s
+tests:
+  - interval: 15s
+    input_series:
+      - series: 'up{job="vector-api"}'
+        values: '1x8 0x5'
+      - series: 'vector_dependency_up{job="vector-api",dependency="ai"}'
+        values: '0x4 1x9'
+      - series: 'vector_dependency_up{job="vector-api",dependency="postgres"}'
+        values: '1x13'
+      - series: 'vector_http_requests_total{job="vector-api",route="GET /readyz",status="503"}'
+        values: '0+8x13'
+      - series: 'vector_http_requests_total{job="vector-api",route="GET /api/v1/auth/me",status="503"}'
+        values: '0x5 1+2x7'
+      - series: 'vector_http_panics_total{job="vector-api"}'
+        values: '0x2 1x10'
+    alert_rule_test:
+      - eval_time: 45s
+        alertname: VectorDependencyDown
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: VectorDependencyDown
+        exp_alerts:
+          - exp_labels: {job: vector-api, dependency: ai, severity: critical}
+            exp_annotations: {summary: Нет связи с ai}
+      - eval_time: 90s
+        alertname: VectorDependencyDown
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: VectorHandlerPanic
+        exp_alerts:
+          - exp_labels: {job: vector-api, severity: critical}
+            exp_annotations: {summary: Аварийное завершение обработчика API}
+      - eval_time: 90s
+        alertname: VectorServerErrors
+        exp_alerts: []
+      - eval_time: 195s
+        alertname: VectorServerErrors
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations: {summary: Ошибки 5xx в прикладном API}
+      - eval_time: 195s
+        alertname: VectorAPIDown
+        exp_alerts:
+          - exp_labels: {job: vector-api, severity: critical}
+            exp_annotations: {summary: API не отдаёт метрики}

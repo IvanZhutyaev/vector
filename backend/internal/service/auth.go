@@ -32,11 +32,6 @@ type Tokens struct {
 }
 
 func NewAuthService(userRepo *repository.UserRepository, notifications *NotificationService, jwtSecret, factorKey string, accessTTL, refreshTTL time.Duration) *AuthService {
-	// Environments created before migration 035 can pin the current signing
-	// secret as MFA_SECRET when rotating their JWT secret.
-	if factorKey == "" {
-		factorKey = jwtSecret
-	}
 	return &AuthService{
 		factorKey:     []byte(factorKey),
 		userRepo:      userRepo,
@@ -98,17 +93,23 @@ func (s *AuthService) Register(ctx context.Context, email, password, firstName, 
 
 func (s *AuthService) Login(ctx context.Context, email, password, code string) (*model.User, *Tokens, error) {
 	u, err := s.userRepo.GetByEmail(ctx, email)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil, ErrInvalidCredentials
+	}
 	if err != nil {
-		return nil, nil, errors.New("invalid credentials")
+		return nil, nil, err
 	}
 	if u.PasswordHash == "" || u.Status != model.StatusActive {
-		return nil, nil, errors.New("password not set for this account")
+		return nil, nil, ErrInvalidCredentials
 	}
 	if err := bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(password)); err != nil {
-		return nil, nil, errors.New("invalid credentials")
+		return nil, nil, ErrInvalidCredentials
 	}
 
 	tokens, err := s.issueTokens(ctx, u.ID, code)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil, ErrInvalidCredentials
+	}
 	if err != nil {
 		return nil, nil, err
 	}
@@ -118,6 +119,9 @@ func (s *AuthService) Login(ctx context.Context, email, password, code string) (
 func (s *AuthService) Refresh(ctx context.Context, refreshToken string) (*Tokens, error) {
 	next := rand.Text()
 	sid, uid, err := s.userRepo.RotateSession(ctx, hashToken(refreshToken), hashToken(next), time.Now().Add(s.refreshTTL))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrInvalidRefresh
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -173,3 +177,6 @@ func hashToken(token string) string { return fmt.Sprintf("%x", sha256.Sum256([]b
 
 var ErrUserAlreadyExists = errors.New("email already registered")
 var ErrInvalidRole = errors.New("role must be customer or executor")
+
+var ErrInvalidCredentials = errors.New("invalid credentials")
+var ErrInvalidRefresh = errors.New("invalid refresh token")

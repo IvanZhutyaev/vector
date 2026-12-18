@@ -48,7 +48,7 @@ func sanitizeMessage(status int, message string) string {
 	lower := strings.ToLower(message)
 	for _, marker := range internalMarkers {
 		if strings.Contains(lower, strings.ToLower(marker)) {
-			slog.Warn("internal error details hidden from client", "original", message)
+			slog.Warn("internal error details hidden from client")
 			return "Внутренняя ошибка сервера"
 		}
 	}

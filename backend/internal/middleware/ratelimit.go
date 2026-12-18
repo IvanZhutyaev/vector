@@ -1,17 +1,56 @@
 package middleware
 
 import (
+	"context"
 	"net"
 	"net/http"
+	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 )
 
+// A Compose proxy can change addresses after a restart. Only trust the
+// configured peer and fall back to the socket address on DNS failure.
+type Proxy struct {
+	host    string
+	mu      sync.Mutex
+	expires time.Time
+	peers   []netip.Addr
+}
+
+func NewProxy(host string) *Proxy { return &Proxy{host: host} }
+
+func (p *Proxy) trusted(ctx context.Context, host string) bool {
+	if p == nil || p.host == "" {
+		return false
+	}
+	peer, err := netip.ParseAddr(host)
+	if err != nil {
+		return false
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if time.Now().After(p.expires) {
+		lookup, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
+		defer cancel()
+		ips, err := net.DefaultResolver.LookupNetIP(lookup, "ip", p.host)
+		p.expires = time.Now().Add(10 * time.Second)
+		p.peers = nil
+		if err == nil {
+			for _, ip := range ips {
+				p.peers = append(p.peers, ip.Unmap())
+			}
+		}
+	}
+	return slices.Contains(p.peers, peer.Unmap())
+}
+
 // RateLimit ограничивает число запросов на ключ (user_id из JWT или IP)
 // в фиксированном окне. При превышении возвращает 429 с Retry-After.
-func RateLimit(maxRequests int, window time.Duration) func(http.Handler) http.Handler {
+func (proxy *Proxy) RateLimit(maxRequests int, window time.Duration) func(http.Handler) http.Handler {
 	if maxRequests <= 0 {
 		maxRequests = 1
 	}
@@ -25,7 +64,7 @@ func RateLimit(maxRequests int, window time.Duration) func(http.Handler) http.Ha
 
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			key := rateLimitKey(r)
+			key := proxy.rateLimitKey(r)
 			now := time.Now()
 
 			mu.Lock()
@@ -65,20 +104,18 @@ func RateLimit(maxRequests int, window time.Duration) func(http.Handler) http.Ha
 	}
 }
 
-func rateLimitKey(r *http.Request) string {
+func (proxy *Proxy) rateLimitKey(r *http.Request) string {
 	if userID, ok := r.Context().Value(UserIDKey).(string); ok && userID != "" {
 		return "user:" + userID
-	}
-	// За прокси (vite/nginx) RemoteAddr — адрес прокси, все юзеры попадают
-	// в один IP-бакет и делят лимит. Берём реальный IP из X-Forwarded-For.
-	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-		if ip := net.ParseIP(strings.TrimSpace(xff)); ip != nil {
-			return "ip:" + ip.String()
-		}
 	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		return "ip:" + r.RemoteAddr
+	}
+	if values := r.Header.Values("X-Forwarded-For"); len(values) == 1 && proxy.trusted(r.Context(), host) {
+		if ip, err := netip.ParseAddr(strings.TrimSpace(values[0])); err == nil && ip.Zone() == "" {
+			return "ip:" + ip.Unmap().String()
+		}
 	}
 	return "ip:" + host
 }

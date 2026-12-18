@@ -2,11 +2,14 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -19,15 +22,16 @@ import (
 	"github.com/IvanZhutyaev/vector/backend/internal/migrate"
 	"github.com/IvanZhutyaev/vector/backend/internal/repository"
 	"github.com/IvanZhutyaev/vector/backend/internal/service"
+	"github.com/IvanZhutyaev/vector/backend/internal/telemetry"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func main() {
 	cfg := config.Load()
-	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
+	logger := telemetry.Logger(os.Stdout)
 	slog.SetDefault(logger)
 	if err := cfg.Validate(); err != nil {
-		logger.Error("invalid configuration", "err", err)
+		logger.Error("invalid configuration", "reason", err.Error())
 		os.Exit(1)
 	}
 
@@ -46,8 +50,8 @@ func main() {
 		}
 	}
 
-	if cfg.Production && database == nil {
-		logger.Error("production database unavailable")
+	if cfg.DatabaseURL != "" && database == nil {
+		logger.Error("database unavailable")
 		os.Exit(1)
 	}
 	if database != nil {
@@ -89,12 +93,15 @@ func main() {
 
 	// Сервисы
 	jwtSecret := cfg.JWTSecret
-	if jwtSecret == "" {
-		jwtSecret = "dev-secret-change-me"
-		slog.Warn("using default JWT_SECRET, set JWT_SECRET env var")
+	factorKey := cfg.MFASecret
+	if jwtSecret == "" || strings.Contains(jwtSecret, "change-me") {
+		jwtSecret = rand.Text() + rand.Text()
+		slog.Warn("temporary JWT key, set JWT_SECRET to persist sessions")
+	} else if factorKey == "" {
+		factorKey = jwtSecret
 	}
 	notificationService := service.NewNotificationService(notificationRepo, userRepo)
-	authService := service.NewAuthService(userRepo, notificationService, jwtSecret, cfg.MFASecret, 15*time.Minute, 7*24*time.Hour)
+	authService := service.NewAuthService(userRepo, notificationService, jwtSecret, factorKey, 15*time.Minute, 7*24*time.Hour)
 	companyService := service.NewCompanyService(companyRepo)
 	trustScoring := service.TrustScoring{
 		CriterionWeights:   cfg.Scoring.TrustCriterionWeights,
@@ -151,15 +158,16 @@ func main() {
 	authMiddleware := func(h http.Handler) http.Handler {
 		return jwtAuth(middleware.ValidateUUIDParams(h))
 	}
-	authLimiter := middleware.RateLimit(cfg.AuthRateLimitPerMinute, time.Minute)
-	aiLimiter := middleware.RateLimit(cfg.AIRateLimitPerMinute, time.Minute)
+	proxy := middleware.NewProxy(cfg.TrustedProxyHost)
+	authLimiter := proxy.RateLimit(cfg.AuthRateLimitPerMinute, time.Minute)
+	aiLimiter := proxy.RateLimit(cfg.AIRateLimitPerMinute, time.Minute)
 
 	health := handler.NewHealth(client, database)
 
 	mux := http.NewServeMux()
 
 	// Публичные health (без изменений)
-	mux.Handle("GET /api/v1/demo/scenarios", middleware.RateLimit(60, time.Minute)(handler.DemoScenarios(client)))
+	mux.Handle("GET /api/v1/demo/scenarios", proxy.RateLimit(60, time.Minute)(handler.DemoScenarios(client)))
 	mux.HandleFunc("GET /health", health.Backend)
 	mux.HandleFunc("GET /readyz", health.Available)
 	mux.HandleFunc("GET /health/dependencies", health.Dependencies)
@@ -293,9 +301,30 @@ func main() {
 		go func() { defer close(finished); repository.Maintain(jobs, databasePool) }()
 		defer func() { stopJobs(); <-finished }()
 	}
+	observer := telemetry.New(logger)
+	if cfg.MetricsAddr != "" {
+		observer.Probe("postgres", database.Healthy)
+		observer.Probe("ai", func(ctx context.Context) bool { _, err := client.Health(ctx); return err == nil })
+		if databasePool != nil {
+			observer.Pool(databasePool)
+		}
+		listener, err := net.Listen("tcp", cfg.MetricsAddr)
+		if err != nil {
+			logger.Error("metrics listener unavailable", "err", err)
+			os.Exit(1)
+		}
+		metrics := &http.Server{Handler: observer.Handler(), ReadHeaderTimeout: 3 * time.Second, WriteTimeout: 7 * time.Second, IdleTimeout: 30 * time.Second}
+		defer metrics.Close()
+		go func() {
+			if err := metrics.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				logger.Error("metrics server stopped", "err", err)
+			}
+		}()
+	}
+
 	server := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           withCORS(cfg.CORSOrigin, mux),
+		Handler:           observer.Wrap(withCORS(cfg.CORSOrigin, mux)),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      240 * time.Second,
@@ -305,7 +334,6 @@ func main() {
 
 	logger.Info("backend listening",
 		"port", cfg.Port,
-		"ai_base_url", cfg.AIBaseURL,
 		"database_configured", cfg.DatabaseURL != "",
 		"database_connected", database != nil,
 	)
@@ -338,6 +366,7 @@ func withCORS(origin string, next http.Handler) http.Handler {
 		w.Header().Set("Access-Control-Allow-Origin", origin)
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+		w.Header().Set("Access-Control-Expose-Headers", "X-Request-ID, Retry-After")
 		w.Header().Set("Access-Control-Max-Age", "600")
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)

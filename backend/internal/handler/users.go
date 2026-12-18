@@ -20,7 +20,7 @@ func NewUsersHandler(users *repository.UserRepository) *UsersHandler {
 func (h *UsersHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 	user, err := h.users.GetByID(r.Context(), r.Context().Value(middleware.UserIDKey).(string))
 	if err != nil {
-		writeError(w, http.StatusNotFound, "NOT_FOUND", err.Error(), nil)
+		writeError(w, http.StatusServiceUnavailable, "AUTH_UNAVAILABLE", "", nil)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"success": true, "data": user, "error": nil})
@@ -44,7 +44,7 @@ func (h *UsersHandler) UpdateMe(w http.ResponseWriter, r *http.Request) {
 	}
 	user, err := h.users.GetByID(r.Context(), userID)
 	if err != nil {
-		writeError(w, http.StatusNotFound, "NOT_FOUND", err.Error(), nil)
+		writeError(w, http.StatusServiceUnavailable, "AUTH_UNAVAILABLE", "", nil)
 		return
 	}
 	if req.FirstName != nil {
@@ -63,7 +63,7 @@ func (h *UsersHandler) UpdateMe(w http.ResponseWriter, r *http.Request) {
 		}
 		user.LastName = name
 	}
-	if err := h.users.Update(r.Context(), user); err != nil {
+	if err := h.users.UpdateProfile(r.Context(), user); err != nil {
 		if errors.Is(err, repository.ErrUserNotFound) {
 			writeError(w, http.StatusNotFound, "NOT_FOUND", err.Error(), nil)
 		} else {

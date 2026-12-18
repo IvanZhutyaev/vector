@@ -8,6 +8,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+
+	"github.com/IvanZhutyaev/vector/backend/internal/requestid"
 )
 
 type Health struct {
@@ -77,7 +79,7 @@ func (c *Client) Health(ctx context.Context) (Health, error) {
 		return Health{}, err
 	}
 
-	res, err := c.http.Do(req)
+	res, err := send(c.http, req)
 	if err != nil {
 		return Health{}, err
 	}
@@ -132,7 +134,7 @@ func postJSON[T any](ctx context.Context, c *Client, path string, body any) (T, 
 	}
 	c.applyModel(req)
 	req.Header.Set("Content-Type", "application/json")
-	res, err := c.post.Do(req)
+	res, err := send(c.post, req)
 	if err != nil {
 		return result, err
 	}
@@ -144,4 +146,11 @@ func postJSON[T any](ctx context.Context, c *Client, path string, body any) (T, 
 		return result, fmt.Errorf("ai core returned an unreadable body: %w", err)
 	}
 	return result, nil
+}
+
+func send(client *http.Client, req *http.Request) (*http.Response, error) {
+	if id := requestid.From(req.Context()); id != "" {
+		req.Header.Set(requestid.Header, id)
+	}
+	return client.Do(req)
 }

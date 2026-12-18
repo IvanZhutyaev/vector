@@ -2,7 +2,7 @@ package service
 
 import (
 	"context"
-	"errors"
+
 	"fmt"
 	"strings"
 
@@ -11,6 +11,10 @@ import (
 )
 
 var ErrAdminForbidden = repository.ErrAdminForbidden
+
+type ModerationError string
+
+func (e ModerationError) Error() string { return string(e) }
 
 type AdminService struct {
 	users         *repository.UserRepository
@@ -28,7 +32,7 @@ func (s *AdminService) RequireAdmin(ctx context.Context, userID string) error {
 	if err != nil {
 		return err
 	}
-	if user.Role != model.RoleAdmin {
+	if user.Role != model.RoleAdmin || user.Status != model.StatusActive {
 		return ErrAdminForbidden
 	}
 	return nil
@@ -124,7 +128,7 @@ func (s *AdminService) ModerateCompany(ctx context.Context, userID, companyID, a
 	}
 	note = strings.TrimSpace(note)
 	if len(note) > 1000 {
-		return errors.New("note must be at most 1000 characters")
+		return ModerationError("note must be at most 1000 characters")
 	}
 	action = strings.ToLower(strings.TrimSpace(action))
 	var status string
@@ -134,7 +138,7 @@ func (s *AdminService) ModerateCompany(ctx context.Context, userID, companyID, a
 	case "reject":
 		status = "rejected"
 	default:
-		return errors.New("unsupported moderation action")
+		return ModerationError("unsupported moderation action")
 	}
 	ownerID, err := s.admin.SetCompanyVerification(ctx, companyID, status, note)
 	if err != nil {
@@ -160,14 +164,14 @@ func (s *AdminService) Moderate(ctx context.Context, userID, targetID, action st
 	switch action {
 	case "block":
 		if target.ID == userID {
-			return errors.New("admin cannot block own account")
+			return ModerationError("admin cannot block own account")
 		}
 		return s.admin.SetUserStatus(ctx, targetID, "blocked")
 	case "unblock":
 		return s.admin.SetUserStatus(ctx, targetID, model.StatusActive)
 	case "verify", "reject":
 		if target.Role != model.RoleExecutor {
-			return errors.New(action + " action requires an executor account")
+			return ModerationError(action + " action requires an executor account")
 		}
 		status := "verified"
 		if action == "reject" {
@@ -183,6 +187,6 @@ func (s *AdminService) Moderate(ctx context.Context, userID, targetID, action st
 			"/profile")
 		return nil
 	default:
-		return errors.New("unsupported moderation action")
+		return ModerationError("unsupported moderation action")
 	}
 }

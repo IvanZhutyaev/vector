@@ -45,3 +45,10 @@ func TestFactorBindingSurvivesJWTKeyRotation(t *testing.T) {
 		t.Fatal("modified factor accepted")
 	}
 }
+
+func TestFactorNeedsPersistentKey(t *testing.T) {
+	s := NewAuthService(nil, nil, "temporary", "", time.Minute, time.Hour)
+	if _, err := s.factorCipher(); err == nil {
+		t.Fatal("temporary key accepted for MFA")
+	}
+}

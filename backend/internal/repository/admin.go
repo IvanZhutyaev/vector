@@ -137,16 +137,24 @@ func (r *AdminRepository) Stats(ctx context.Context) (*model.AdminStats, error) 
 }
 
 func (r *AdminRepository) SetUserStatus(ctx context.Context, userID, status string) error {
-	command, err := r.db.Exec(ctx, `
-		UPDATE users SET status = $2, updated_at = NOW() WHERE id = $1
-	`, userID, status)
-	if err != nil {
+	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		// Serialize with WithAccount. Also clear legacy sessions on unblock.
+		var previous string
+		err := tx.QueryRow(ctx, "SELECT status FROM users WHERE id=$1 FOR UPDATE", userID).Scan(&previous)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrUserNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if previous != model.StatusActive || status != model.StatusActive {
+			if _, err := tx.Exec(ctx, "UPDATE refresh_tokens SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL", userID); err != nil {
+				return err
+			}
+		}
+		_, err = tx.Exec(ctx, "UPDATE users SET status=$2,updated_at=now() WHERE id=$1", userID, status)
 		return err
-	}
-	if command.RowsAffected() == 0 {
-		return ErrUserNotFound
-	}
-	return nil
+	})
 }
 
 func (r *AdminRepository) SetExecutorVerification(ctx context.Context, userID, status string) error {
