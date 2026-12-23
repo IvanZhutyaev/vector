@@ -2,7 +2,7 @@
 # /api проксируется на backend по внутренней docker-сети — снаружи
 # виден только nginx:80, Caddy терминирует HTTPS.
 
-FROM node:24-alpine AS build
+FROM node:26-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN --mount=type=secret,id=build_ca \
