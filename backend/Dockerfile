@@ -7,7 +7,7 @@ COPY cmd ./cmd
 COPY internal ./internal
 RUN CGO_ENABLED=0 go build -trimpath -o /out/ ./cmd/api ./cmd/migrate
 
-FROM alpine:3.24
+FROM alpine:3.25
 WORKDIR /app
 COPY --from=build /out/ /app/
 EXPOSE 8080
